@@ -1103,7 +1103,24 @@ const handleSaveAssessment = async () => {
             earned_score: newScore,
             accuracy_percentage: newScore,
             bonus_points: bonusPoints,
-            score_override: isOverrideScore ? newScore : null
+            score_override: isOverrideScore ? newScore : null,
+            rawAnswers: [
+              ...(s.rawAnswers || []).filter(
+                (answer: any) => !Object.prototype.hasOwnProperty.call(essayScores, String(answer.question_id))
+              ),
+              ...Object.entries(essayScores).map(([questionId, teacherScore]) => {
+                const existingAnswer = (s.rawAnswers || []).find(
+                  (answer: any) => String(answer.question_id) === questionId
+                )
+                return {
+                  ...existingAnswer,
+                  session_id: s.id,
+                  question_id: questionId,
+                  teacher_score: teacherScore,
+                  teacher_bonus: essayBonuses[questionId] ? 1 : 0,
+                }
+              }),
+            ],
           }
         }
         return s
