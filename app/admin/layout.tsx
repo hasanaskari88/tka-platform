@@ -38,8 +38,8 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
           return
         }
 
-        // Guru kelas aktif boleh membuka halaman Rekap Nilai saja.
-        // Endpoint server memeriksa teacher_signatories.user_id.
+        // Semua guru/admin terverifikasi boleh membuka Rekap Nilai.
+        // Penugasan kelas hanya menentukan filter awal, bukan hak akses.
         const isRekapNilaiPath =
           pathname === '/admin/rekap-nilai' ||
           pathname.startsWith('/admin/rekap-nilai/')
