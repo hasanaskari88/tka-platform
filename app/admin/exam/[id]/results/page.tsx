@@ -880,18 +880,7 @@ const getFilteredGradingQuestions = () => {
 
       const savedScore = answerScoreMap[q.id]
       const rawAnswer = map[q.id]
-      const hasAnswer =
-        rawAnswer !== null &&
-        rawAnswer !== undefined &&
-        (
-          typeof rawAnswer === 'string'
-            ? rawAnswer.trim() !== ''
-            : Array.isArray(rawAnswer)
-              ? rawAnswer.length > 0
-              : typeof rawAnswer === 'object'
-                ? Object.values(rawAnswer).some((value: any) => value !== null && value !== undefined && String(value).trim() !== '')
-                : true
-        )
+      const hasAnswer = hasMeaningfulGradingAnswer(rawAnswer)
 
       initialEssayScores[q.id] = savedScore !== undefined ? savedScore : hasAnswer ? 1 : 0
       const savedAnswer = (session.rawAnswers || []).find((ans: any) => String(ans.question_id) === String(q.id))
@@ -1077,9 +1066,15 @@ const handleSaveAssessment = async () => {
     for (const [qId, eScore] of Object.entries(essayScores)) {
       const { error: answerError } = await supabase
         .from('answers')
-        .update({ teacher_score: eScore, teacher_bonus: essayBonuses[qId] ? 1 : 0 })
-        .eq('session_id', selectedSessionForDetail.id)
-        .eq('question_id', qId)
+        .upsert(
+          {
+            session_id: selectedSessionForDetail.id,
+            question_id: qId,
+            teacher_score: eScore,
+            teacher_bonus: essayBonuses[qId] ? 1 : 0,
+          },
+          { onConflict: 'session_id,question_id' }
+        )
 
       if (answerError) throw answerError
     }
@@ -1258,7 +1253,7 @@ const handleSaveAllQuestionScores = async () => {
 
       // Kolom dalam setiap baris batch dibuat seragam agar nilai lama
       // tidak tertimpa NULL ketika hanya bonus atau hanya skor yang berubah.
-      update.teacher_score = hasScoreChange && hasAnswer
+      update.teacher_score = hasScoreChange
         ? Math.max(0, Math.min(maxScore, Number(manualScore) || 0))
         : (answer?.teacher_score ?? null)
 
@@ -1314,11 +1309,8 @@ const handleSaveAllQuestionScores = async () => {
           (ans: any) => String(ans.question_id) === String(question.id)
         )
         if (String(question.id) === String(currentQuestion.id)) {
-          currentEssayScores[question.id] = hasCurrentAnswer
-            ? safeCurrentScore
-            : (savedAnswer?.teacher_score !== null && savedAnswer?.teacher_score !== undefined
-                ? Number(savedAnswer.teacher_score)
-                : 0)
+          // Nilai manual guru tetap berlaku meskipun jawaban siswa kosong.
+          currentEssayScores[question.id] = safeCurrentScore
           currentEssayBonuses[question.id] = currentBonus
         } else {
           currentEssayScores[question.id] =
@@ -1370,7 +1362,7 @@ const handleSaveAllQuestionScores = async () => {
       }
       const updatedAnswer = {
         ...existingAnswer,
-        ...(hasCurrentAnswer && Object.prototype.hasOwnProperty.call(questionScores, `${session.id}_${currentQuestion.id}`)
+        ...(Object.prototype.hasOwnProperty.call(questionScores, `${session.id}_${currentQuestion.id}`)
           ? { teacher_score: safeCurrentScore }
           : {}),
         ...(hasBonusChanges ? { teacher_bonus: currentBonus } : {}),
@@ -2572,7 +2564,6 @@ const handleSaveAllQuestionScores = async () => {
                                     max={item.maxScore}
                                     step="0.5"
                                     value={currentScore}
-                                    disabled={!item.hasAnswer}
                                     onChange={(e) => {
                                       const value = e.target.value
                                       const numericValue =
