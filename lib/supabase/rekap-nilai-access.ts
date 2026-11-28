@@ -38,11 +38,13 @@ export async function getRekapNilaiAccess(): Promise<RekapNilaiAccess> {
 
   // Penugasan bukan syarat otorisasi. Kegagalan query hanya menghilangkan
   // filter awal, bukan mengunci guru dari halaman atau data kelas lain.
-  const assignedClassCodes = assignmentError
+  const assignedClassCodes: string[] = assignmentError
     ? []
-    : [...new Set((assignments || [])
-        .map((row: any) => String(row.class_code || '').trim())
-        .filter(Boolean))]
+    : Array.from(new Set<string>(
+        (assignments || [])
+          .map((row: any): string => String(row.class_code || '').trim())
+          .filter((classCode: string) => classCode.length > 0)
+      ))
 
   return {
     authorized: true,
