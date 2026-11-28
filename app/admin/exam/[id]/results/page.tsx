@@ -109,7 +109,9 @@ function evaluateAnswer(q: any, rawAns: any) {
 
   if (qType === 'essay' || qType === 'uraian') {
     const textAns = typeof parsed === 'string' ? parsed.trim() : String(parsed || '').trim()
-    const isAnswered = textAns.length > 0 && textAns !== 'null' && textAns !== 'undefined'
+    // Keberadaan jawaban ditentukan dari konten yang benar-benar dikirim,
+    // bukan penilaian semantik. Tanda baca tetap dihitung sebagai jawaban.
+    const isAnswered = hasMeaningfulGradingAnswer(parsed)
     return {
       isCorrect: false,
       isUnanswered: !isAnswered,
@@ -1239,7 +1241,6 @@ const handleSaveAllQuestionScores = async () => {
         answer?.user_answer ??
         answer?.selected_answers ??
         answer?.selected_option
-      const hasAnswer = hasMeaningfulGradingAnswer(rawAnswer)
       const scoreKey = `${session.id}_${currentQuestion.id}`
       const hasScoreChange = Object.prototype.hasOwnProperty.call(questionScores, scoreKey)
       const manualScore = questionScores[scoreKey] ??
@@ -1278,11 +1279,6 @@ const handleSaveAllQuestionScores = async () => {
       const currentAnswer = (session.rawAnswers || []).find(
         (ans: any) => String(ans.question_id) === String(currentQuestion.id)
       )
-      const rawCurrentAnswer =
-        currentAnswer?.user_answer ??
-        currentAnswer?.selected_answers ??
-        currentAnswer?.selected_option
-      const hasCurrentAnswer = hasMeaningfulGradingAnswer(rawCurrentAnswer)
       const scoreKey = `${session.id}_${currentQuestion.id}`
       const currentManualScore = questionScores[scoreKey] ??
         (currentAnswer?.teacher_score !== null && currentAnswer?.teacher_score !== undefined
@@ -1332,7 +1328,7 @@ const handleSaveAllQuestionScores = async () => {
           ? Number(session.score_override)
           : calculatedScore
 
-      return { session, finalScore, safeCurrentScore, hasCurrentAnswer, currentBonus }
+      return { session, finalScore, safeCurrentScore, currentBonus }
     })
 
     // Perbarui nilai akhir secara paralel dalam kelompok kecil.
@@ -1351,7 +1347,7 @@ const handleSaveAllQuestionScores = async () => {
 
     // Perbarui tampilan lokal tanpa memuat ulang semua data ujian.
     const updatedById: Record<string, any> = {}
-    sessionScoreUpdates.forEach(({ session, finalScore, safeCurrentScore, hasCurrentAnswer, currentBonus }) => {
+    sessionScoreUpdates.forEach(({ session, finalScore, safeCurrentScore, currentBonus }) => {
       const existingAnswers = [...(session.rawAnswers || [])]
       const answerIndex = existingAnswers.findIndex(
         (ans: any) => String(ans.question_id) === String(currentQuestion.id)
