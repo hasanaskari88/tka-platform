@@ -1237,10 +1237,6 @@ const handleSaveAllQuestionScores = async () => {
       const answer = (session.rawAnswers || []).find(
         (ans: any) => String(ans.question_id) === String(currentQuestion.id)
       )
-      const rawAnswer =
-        answer?.user_answer ??
-        answer?.selected_answers ??
-        answer?.selected_option
       const scoreKey = `${session.id}_${currentQuestion.id}`
       const hasScoreChange = Object.prototype.hasOwnProperty.call(questionScores, scoreKey)
       const manualScore = questionScores[scoreKey] ??
