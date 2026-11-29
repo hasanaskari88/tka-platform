@@ -442,18 +442,38 @@ const handleQuickExamAuthorSave = async (examId: string) => {
       const { data: { user }, error: userError } = await supabase.auth.getUser()
       if (userError || !user) throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
 
-      const copiedQuestions: any[] = []
-      const pageSize = 500
-      for (let offset = 0; ; offset += pageSize) {
-        const { data, error } = await supabase
-          .from('questions')
-          .select('question_text,image_url,options,correct_option,explanation,difficulty,question_type,max_score,correct_answers,indicator,cognitive_level,target_x,target_y,maze_width,maze_height,start_x,start_y,obstacles,answer_mode,correct_answer')
-          .eq('exam_id', exam.id)
-          .range(offset, offset + pageSize - 1)
-        if (error) throw new Error(`Gagal membaca soal sumber: ${error.message}`)
-        copiedQuestions.push(...(data || []))
-        if (!data || data.length < pageSize) break
+      const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(exam.id)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      })
+      const questionPayload = await questionResponse.json().catch(() => null)
+      if (!questionResponse.ok) {
+        throw new Error(questionPayload?.error || 'Gagal membaca soal sumber.')
       }
+      const copiedQuestions: any[] = Array.isArray(questionPayload?.questions)
+        ? questionPayload.questions.map((question: any) => ({
+            question_text: question.question_text,
+            image_url: question.image_url,
+            options: question.options,
+            correct_option: question.correct_option,
+            explanation: question.explanation,
+            difficulty: question.difficulty,
+            question_type: question.question_type,
+            max_score: question.max_score,
+            correct_answers: question.correct_answers,
+            indicator: question.indicator,
+            cognitive_level: question.cognitive_level,
+            target_x: question.target_x,
+            target_y: question.target_y,
+            maze_width: question.maze_width,
+            maze_height: question.maze_height,
+            start_x: question.start_x,
+            start_y: question.start_y,
+            obstacles: question.obstacles,
+            answer_mode: question.answer_mode,
+            correct_answer: question.correct_answer,
+          }))
+        : []
 
       const confirmed = confirm(
         `Duplikasi paket "${exam.title}"?\\n\\n` +
