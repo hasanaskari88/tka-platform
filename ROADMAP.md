@@ -1197,4 +1197,9 @@ Status: **sudah diterapkan di Production dan lulus simulasi database pasca-migra
 - Filter kelas tetap hanya preferensi tampilan. Seluruh kelas tetap tersedia bagi Admin/Guru.
 - Tipe state edit role di Manajemen Pengguna diselaraskan dengan role yang didukung API: `student`, `admin`, dan `teacher`.
 - Perubahan kode batch ini hanya menyentuh halaman Penghargaan, Manajemen Pengguna, dan catatan roadmap. Tidak mengubah alur CBT, Practice, Maze, Flashcard, database, atau kebijakan akses.
-- Commit kode dan hasil deployment akan dicatat setelah build Production selesai.
+- Commit kode: `1030024f5d6aed15a85b7c49ec659f879a071cc9` (parent: `a389eabe1d7bb78ff03dfdeda66c7c78cc8f62eb`).
+- Deployment Production: `dpl_gsAhw8sntKrK3ihDCi5x1Dj4rHbt`, status **READY**, target `main`, alias Production `https://grisan.vercel.app/`.
+- Build: kompilasi berhasil, TypeScript selesai, 75 halaman statis berhasil dibuat.
+- Smoke HTTP pascadeploy: `/`, `/admin/raport/penghargaan`, dan `/admin/users` merespons **200 OK**. Halaman admin berhenti pada pemeriksaan hak akses karena tidak tersedia sesi browser login untuk uji interaksi.
+- Pemantauan runtime 1 jam: tidak ditemukan runtime error pada agregasi Vercel.
+- QA interaktif setelah login tetap belum dilakukan; status READY dan HTTP 200 tidak dianggap sebagai pengganti pengujian alur kelas/pengguna.
