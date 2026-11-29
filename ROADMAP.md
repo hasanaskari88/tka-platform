@@ -1,6 +1,6 @@
 # ROADMAP TKA PLATFORM — PRODUCTION (MAIN)
 
-Pembaruan: 10 November 2026  
+Pembaruan: 29 November 2026  
 Repository: `hasanaskari88/tka-platform`  
 Branch Production: `main`  
 URL Production: https://grisan.vercel.app/
@@ -308,7 +308,7 @@ Catatan ini menegaskan maksud pengguna dan **mengoreksi asumsi audit sebelumnya*
 - Porting selektif: `app/admin/page.tsx`, `app/admin/bank-soal/page.tsx`, `app/admin/konten/page.tsx`, `app/admin/pengaturan-dokumen/page.tsx`, `app/admin/peserta/[id]/page.tsx`, dan `app/admin/raport/page.tsx`.
 - Fungsi dashboard yang dipindah ke halaman khusus: pengelolaan paket/soal/subtes, konten/pengumuman/materi, riwayat peserta, raport, dan pengaturan dokumen.
 - Fitur Production yang tetap dipertahankan: halaman pengguna `/admin/users` beserta API Production, halaman Practice, Live Monitor, layout/admin guard, hasil ujian/penilaian, dan integrasi Google Drive. Tidak dilakukan penggantian massal terhadap API pengguna, library Supabase, CSS global, atau mesin game.
-- **Batas database:** tidak ada migration/SQL atau perubahan Supabase yang dijalankan. Halaman Raport dan Pengaturan Dokumen sudah tersedia, tetapi penyimpanan identitas sekolah/penandatangan membutuhkan migration dan RPC yang belum diterapkan pada Production; halaman akan menampilkan peringatan sampai perubahan database disetujui dan dijalankan terpisah.
+- **Batas database (status saat catatan 10 November, diperbarui 29 November 2026):** pada saat porting awal memang belum ada migration/SQL yang dijalankan. Sejak itu, dukungan Production untuk pengaturan dokumen dan penandatangan telah diterapkan melalui migration yang tercatat di bagian pengamanan akses tabel inti dan kebijakan guru di bawah; catatan lama ini tidak lagi menggambarkan status database saat ini.
 - Build dan QA runtime belum dikonfirmasi pada saat pencatatan ini. Status commit bukan klaim bahwa seluruh halaman telah lulus QA.
 
 
@@ -1169,7 +1169,7 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 
 ## 2026-11-29 — Pengamanan akses tabel inti CBT dan latihan
 
-Status kandidat: implementasi disiapkan; menunggu penerapan migrasi dan verifikasi akhir.
+Status: **sudah diterapkan di Production dan lulus simulasi database pasca-migrasi**. Catatan ini diperbarui 29 November 2026; QA browser penuh masih belum dilakukan.
 
 - Kunci jawaban dan pembahasan sudah memiliki penyimpanan privat serta penilaian CBT/practice sisi server pada rangkaian migrasi sebelumnya.
 - Pemeriksaan langsung database menemukan kebijakan PUBLIC yang masih permisif dan hak TRUNCATE/CRUD untuk anon serta authenticated pada tabel inti. Migrasi pengamanan berikutnya mengganti kebijakan tersebut dengan akses siswa per sesi dan akses guru/admin global.
@@ -1179,3 +1179,22 @@ Status kandidat: implementasi disiapkan; menunggu penerapan migrasi dan verifika
 - Akses kunci soal dan pembahasan untuk ujian/latihan kuis dilayani melalui endpoint server. Konten penjelasan untuk Maze/Flashcard diambil melalui endpoint khusus yang hanya melayani aktivitas belajar tersebut.
 - practice_attempt_answers tidak diberikan akses langsung ke browser; penyimpanan dan penilaian tetap melalui fungsi server.
 - QA wajib setelah migrasi: anon ditolak; siswa hanya dapat membaca sesi/jawaban sendiri; autosave dan submit CBT tetap berhasil; force-submit dan pemulihan sesi tetap berjalan; guru dapat mengelola semua kelas, memantau, memberi nilai essay termasuk jawaban kosong, bonus, override, dan menghapus sesi; latihan kuis, Maze, dan Flashcard tetap berjalan.
+
+### Verifikasi Production pasca-penerapan — 29 November 2026
+
+- [x] Migration pengamanan tabel inti diterapkan; versi yang tercatat pada riwayat Supabase adalah `20261129092724`, dengan file repositori `supabase/migrations/20261129180000_harden_core_table_access.sql`.
+- [x] Migration `20261129120130_align_teacher_global_admin_and_exam_writes` diterapkan untuk menyelaraskan kebijakan global Admin/Guru, akses dokumen sekolah, penandatangan, foto jawaban, dan kebijakan tulis paket ujian.
+- [x] Role `teacher` telah ditambahkan melalui migration `20261129170000_add_teacher_global_admin_role`. Tidak ada akun siswa yang otomatis diubah menjadi Guru.
+- [x] Simulasi transaksi rollback: siswa berhasil membuat sesi CBT sendiri dan menyimpan jawaban; perubahan nilai/bonus oleh siswa tetap ditolak; siswa tidak dapat membaca kunci jawaban atau data sesi peserta lain.
+- [x] Simulasi role Guru: akses global ke paket, soal, sesi, jawaban, dan percobaan latihan berhasil; operasi uji dibatalkan dengan rollback.
+- [x] Snapshot pemeriksaan: 1.672 soal, 1.672 kunci privat, 0 kunci hilang; 425 percobaan latihan berstatus `in_progress` pada saat snapshot. Angka ini adalah snapshot pemeriksaan, bukan klaim jumlah tetap.
+- [ ] QA browser satu siklus CBT siswa, autosave, submit, hasil, dan regresi Practice/Maze/Flashcard tetap perlu dilakukan pada penggunaan nyata. Tidak ada klaim bahwa simulasi SQL menggantikan QA browser.
+- [ ] QA login dengan akun Guru nyata belum dilakukan karena belum ada akun yang ditetapkan ber-role `teacher`. Penetapan akun harus dilakukan pada pengguna yang benar melalui Manajemen Pengguna.
+
+### Koreksi preferensi kelas dan konsistensi tipe role — 29 November 2026
+
+- Menyamakan preferensi kelas awal pada Penghargaan dengan pola Raport: satu kelas tugas aktif dipilih otomatis; lebih dari satu kelas tidak dipilih secara sewenang-wenang; tanpa penugasan, `profiles.class_code` menjadi fallback.
+- Filter kelas tetap hanya preferensi tampilan. Seluruh kelas tetap tersedia bagi Admin/Guru.
+- Tipe state edit role di Manajemen Pengguna diselaraskan dengan role yang didukung API: `student`, `admin`, dan `teacher`.
+- Perubahan kode batch ini hanya menyentuh halaman Penghargaan, Manajemen Pengguna, dan catatan roadmap. Tidak mengubah alur CBT, Practice, Maze, Flashcard, database, atau kebijakan akses.
+- Commit kode dan hasil deployment akan dicatat setelah build Production selesai.

@@ -50,7 +50,7 @@ function AdminUsersContent() {
   const [editingUser, setEditingUser] = useState<any | null>(null)
   const [editFullName, setEditFullName] = useState('')
   const [editClassCode, setEditClassCode] = useState('')
-  const [editRole, setEditRole] = useState<'student' | 'admin'>('student')
+  const [editRole, setEditRole] = useState<'student' | 'admin' | 'teacher'>('student')
   const [editPassword, setEditPassword] = useState('')
   const [confirmEditPassword, setConfirmEditPassword] = useState('')
   const [showEditPassword, setShowEditPassword] = useState(false)

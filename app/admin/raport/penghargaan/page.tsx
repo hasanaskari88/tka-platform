@@ -89,9 +89,31 @@ export default function AwardPage() {
         if (!alive) return
         setStudents((p.data || []) as Student[])
         setExams((e.data || []) as Exam[])
-        // Filter kelas hanya sebagai preferensi tampilan awal, bukan pembatas data/akses.
-        const assignedClass = currentProfile.data?.class_code
-        if (assignedClass) setClassChoice(assignedClass)
+        // Penugasan wali kelas hanya menjadi preferensi tampilan awal, bukan pembatas data/akses.
+        // Jika memiliki lebih dari satu kelas, biarkan Semua Kelas agar tidak memilih secara sewenang-wenang.
+        let assignedClasses: string[] = []
+        if (user) {
+          const assignmentResult = await db
+            .from('teacher_signatories')
+            .select('class_code')
+            .eq('user_id', user.id)
+            .eq('position', 'class_teacher')
+            .eq('is_active', true)
+
+          if (!assignmentResult.error) {
+            assignedClasses = [...new Set(
+              (assignmentResult.data || [])
+                .map((item: { class_code: string | null }) => String(item.class_code || '').trim())
+                .filter(Boolean),
+            )]
+          }
+        }
+        if (assignedClasses.length === 1) {
+          setClassChoice(assignedClasses[0])
+        } else if (assignedClasses.length === 0) {
+          const profileClass = String(currentProfile.data?.class_code || '').trim()
+          if (profileClass) setClassChoice(profileClass)
+        }
         if (people.error) setError('Data penandatangan belum dapat dimuat. Periksa tabel teacher_signatories di Supabase.')
         setSignatories((people.data || []) as Signatory[])
         setPrincipalId((people.data || []).find((x: any) => x.position === 'principal')?.id || '')
