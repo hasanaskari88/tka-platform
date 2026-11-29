@@ -15,15 +15,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (originError) return originError
 
     const auth = await requireTrustedAdmin()
-    if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status })
-    }
+    if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
     const { id } = await context.params
     const body = await request.json()
     const enabled = body.enabled
     const requireFullscreen = body.requireFullscreen
     const maxViolations = Number(body.maxViolations)
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : ''
+    const pauseSessions = body.pauseSessions === true
 
     if (typeof enabled !== 'boolean' || typeof requireFullscreen !== 'boolean' ||
       !Number.isInteger(maxViolations) || maxViolations < 1 || maxViolations > 50) {
@@ -32,7 +32,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const { data: existingExam, error: examLookupError } = await auth.adminClient
       .from('exams')
-      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations')
+      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_settings_version')
       .eq('id', id)
       .maybeSingle()
 
@@ -40,44 +40,33 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ error: 'Paket ujian tidak ditemukan.' }, { status: 404 })
     }
 
-    const settingsChanged =
-      existingExam.proctor_enabled !== enabled ||
-      existingExam.proctor_require_fullscreen !== requireFullscreen ||
-      Number(existingExam.proctor_max_violations) !== maxViolations
+    const { data: result, error } = await auth.adminClient.rpc('apply_exam_proctor_settings', {
+      p_exam_id: id,
+      p_actor_id: auth.userId,
+      p_enabled: enabled,
+      p_require_fullscreen: requireFullscreen,
+      p_max_violations: maxViolations,
+      p_reason: reason || null,
+      p_pause_sessions: pauseSessions,
+      p_expected_version: Number(existingExam.proctor_settings_version) || 1,
+    })
 
-    if (!settingsChanged) {
-      return NextResponse.json({ settings: existingExam })
+    if (error) {
+      const conflict = /telah diubah oleh guru lain/i.test(error.message)
+      return NextResponse.json({ error: error.message }, { status: conflict ? 409 : 400 })
     }
 
-    const { count: existingSessionCount, error: sessionLookupError } = await auth.adminClient
-      .from('exam_sessions')
-      .select('id', { count: 'exact', head: true })
-      .eq('exam_id', id)
-
-    if (sessionLookupError) {
-      return NextResponse.json({ error: 'Status sesi ujian belum dapat diperiksa. Pengaturan tidak diubah.' }, { status: 503 })
-    }
-    if ((existingSessionCount || 0) > 0) {
-      return NextResponse.json({
-        error: 'Pengaturan pengawasan sudah dikunci karena sesi ujian telah dibuat. Perubahan hanya dapat dilakukan sebelum peserta mulai ujian.',
-      }, { status: 409 })
-    }
-
-    const { data, error } = await auth.adminClient
+    const { data: settings, error: settingsError } = await auth.adminClient
       .from('exams')
-      .update({
-        proctor_enabled: enabled,
-        proctor_require_fullscreen: requireFullscreen,
-        proctor_max_violations: maxViolations,
-      })
+      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_settings_version')
       .eq('id', id)
-      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations')
       .single()
 
-    if (error || !data) {
-      return NextResponse.json({ error: error?.message || 'Paket ujian tidak ditemukan.' }, { status: 400 })
+    if (settingsError || !settings) {
+      return NextResponse.json({ error: 'Perubahan tersimpan, tetapi konfigurasi terbaru belum dapat dibaca. Muat ulang halaman.' }, { status: 503 })
     }
-    return NextResponse.json({ settings: data })
+
+    return NextResponse.json({ success: true, result, settings })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Kesalahan server.'
     return NextResponse.json({ error: message }, { status: 500 })
