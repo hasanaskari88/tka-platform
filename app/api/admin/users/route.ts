@@ -90,7 +90,7 @@ export async function POST(req: Request) {
       )
     }
 
-    if (role !== 'student' && role !== 'admin') {
+    if (role !== 'student' && role !== 'admin' && role !== 'teacher') {
       return NextResponse.json(
         { error: 'Role pengguna tidak valid.' },
         { status: 400 }
@@ -238,7 +238,7 @@ export async function PUT(req: Request) {
       )
     }
 
-    if (role !== 'student' && role !== 'admin') {
+    if (role !== 'student' && role !== 'admin' && role !== 'teacher') {
       return NextResponse.json(
         { error: 'Role pengguna tidak valid.' },
         { status: 400 }
@@ -262,7 +262,7 @@ export async function PUT(req: Request) {
     const updates: {
       full_name: string
       class_code: string
-      role: 'student' | 'admin'
+      role: 'student' | 'admin' | 'teacher'
       plain_password?: string
     } = {
       full_name: fullName,
