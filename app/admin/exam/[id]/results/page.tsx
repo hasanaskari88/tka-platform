@@ -368,7 +368,7 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     if (!questionResponse.ok) {
       throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
     }
-    const questionData = Array.isArray(questionPayload?.questions)
+    const questionData: any[] = Array.isArray(questionPayload?.questions)
       ? questionPayload.questions
       : []
 
