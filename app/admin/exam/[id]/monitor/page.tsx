@@ -1384,102 +1384,80 @@ function MonitorContent() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-black text-slate-700">Riwayat Pelanggaran & Arsip</h3>
-                <p className="mt-1 text-[10px] text-slate-500">Hanya perpindahan tab/aplikasi yang dihitung. Arsip dihapus otomatis setelah 30 hari.</p>
+                <p className="mt-1 text-[10px] text-slate-500">Hanya perpindahan tab/aplikasi yang dihitung. Arsip pelanggaran otomatis dihapus setelah 30 hari.</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={proctorEventActionLoading} onClick={() => setProctorEventView('active')} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorEventView === 'active' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
-                  Aktif ({proctorEvents.length})
-                </button>
-                <button type="button" disabled={proctorEventActionLoading} onClick={() => setProctorEventView('archived')} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorEventView === 'archived' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>
-                  Arsip ({proctorArchivedEvents.length})
-                </button>
+                <button type="button" onClick={() => { setProctorEventView('active'); setEventPage(1); setSelectedEventIds([]) }} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorEventView === 'active' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Aktif ({proctorEvents.length})</button>
+                <button type="button" onClick={() => { setProctorEventView('archived'); setEventPage(1); setSelectedEventIds([]) }} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorEventView === 'archived' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Arsip ({proctorArchivedEvents.length})</button>
               </div>
             </div>
-
             {proctorHistoryStatus === 'error' ? (
               <p className="text-[11px] text-rose-700">Riwayat pelanggaran gagal dimuat. Coba muat ulang.</p>
             ) : proctorHistoryStatus === 'loading' ? (
               <p className="text-[11px] text-slate-500">Memuat riwayat pelanggaran...</p>
-            ) : proctorEventView === 'active' ? (
-              proctorEvents.length > 0 ? (
-                <div className="max-h-64 space-y-1 overflow-y-auto">
-                  {proctorEvents.slice(0, 100).map((event) => {
-                    const student = profiles.find((profile) => profile.id === event.user_id)
-                    return (
-                      <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px]">
-                        <div>
-                          <span className="font-bold text-slate-700">{student?.full_name || 'Siswa'} · Berpindah tab/aplikasi</span>
-                          <p className="text-slate-500">Pelanggaran {event.violation_number} · {new Date(event.occurred_at).toLocaleString('id-ID')}</p>
-                        </div>
-                        <div className="flex gap-1">
-                          <button type="button" disabled={proctorEventActionLoading} onClick={() => handleManageProctorEvents('archive', [event.id])} className="rounded-md bg-amber-100 px-2 py-1 font-bold text-amber-800 disabled:opacity-50">Arsipkan</button>
-                          <button type="button" disabled={proctorEventActionLoading} onClick={() => handleManageProctorEvents('delete', [event.id])} className="rounded-md bg-rose-100 px-2 py-1 font-bold text-rose-700 disabled:opacity-50">Hapus</button>
+            ) : (
+              <>
+                <HistoryPager search={eventSearch} onSearch={(v: string) => { setEventSearch(v); setEventPage(1) }} page={eventPageData.page} pageCount={eventPageData.pageCount} onPage={setEventPage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setEventPage(1) }} total={filteredEvents.length} selectedCount={selectedEventIds.length} allVisibleSelected={eventPageData.rows.length > 0 && eventPageData.rows.every((x: any) => selectedEventIds.includes(x.id))} onToggleVisible={() => toggleVisibleSelection(eventPageData.rows, selectedEventIds, setSelectedEventIds)} />
+                <div className="my-2 flex flex-wrap gap-2">
+                  <button type="button" disabled={!selectedEventIds.length || proctorEventActionLoading || proctorEventView === 'archived'} onClick={() => handleManageProctorEvents('archive', selectedEventIds)} className="rounded-md bg-amber-100 px-3 py-1.5 text-[10px] font-bold text-amber-800 disabled:opacity-40">Arsipkan terpilih</button>
+                  <button type="button" disabled={!selectedEventIds.length || proctorEventActionLoading || proctorEventView === 'active'} onClick={() => handleManageProctorEvents('restore', selectedEventIds)} className="rounded-md bg-emerald-100 px-3 py-1.5 text-[10px] font-bold text-emerald-800 disabled:opacity-40">Pulihkan terpilih</button>
+                  <button type="button" disabled={!selectedEventIds.length || proctorEventActionLoading} onClick={() => handleManageProctorEvents('delete', selectedEventIds)} className="rounded-md bg-rose-100 px-3 py-1.5 text-[10px] font-bold text-rose-700 disabled:opacity-40">Hapus terpilih</button>
+                  {proctorEventView === 'archived' && <button type="button" disabled={!proctorArchivedEvents.length || proctorEventActionLoading} onClick={() => handleManageProctorEvents('delete_all_archived')} className="rounded-md bg-rose-600 px-3 py-1.5 text-[10px] font-bold text-white disabled:opacity-40">Hapus semua arsip</button>}
+                </div>
+                {eventPageData.rows.length ? eventPageData.rows.map((event: any) => {
+                  const student = profileMap.get(event.user_id)
+                  const daysLeft = event.archived_at ? Math.max(0, 30 - Math.floor((Date.now() - new Date(event.archived_at).getTime()) / 86400000)) : null
+                  return (
+                    <article key={event.id} className={`mb-2 rounded-lg px-3 py-2 text-[11px] ${event.archived_at ? 'bg-amber-50/70' : 'bg-slate-50'}`}>
+                      <div className="flex items-start gap-2">
+                        <input type="checkbox" checked={selectedEventIds.includes(event.id)} onChange={(e) => setSelectedEventIds((prev) => e.target.checked ? [...prev, event.id] : prev.filter((id) => id !== event.id))} />
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-slate-700">{student?.full_name || 'Siswa'} · {student?.class_code || '-'} · {event.event_type === 'tab_hidden' ? 'Berpindah tab/aplikasi' : 'Catatan lama Full Screen (bukan pelanggaran)'}</span>
+                          <p className="text-slate-500">{event.archived_at ? `Diarsipkan ${new Date(event.archived_at).toLocaleString('id-ID')} · Sisa maksimal ${daysLeft} hari` : `Pelanggaran ${event.violation_number} · ${new Date(event.occurred_at).toLocaleString('id-ID')}`}</p>
                         </div>
                       </div>
-                    )
-                  })}
-                  {proctorEvents.length > 100 && (
-                    <p className="p-2 text-center text-[10px] text-slate-500">Menampilkan 100 dari {proctorEvents.length} catatan terbaru.</p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-[11px] text-slate-500">Belum ada pelanggaran perpindahan tab/aplikasi yang tercatat.</p>
-              )
-            ) : (
-              <div className="space-y-2">
-                {proctorArchivedEvents.length > 0 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2">
-                    <p className="text-[10px] text-amber-900">Arsip otomatis dihapus 30 hari setelah tanggal pengarsipan. Catatan lama Full Screen juga berada di sini dan bukan pelanggaran aktif.</p>
-                    <button type="button" disabled={proctorEventActionLoading} onClick={() => handleManageProctorEvents('delete_all_archived')} className="rounded-lg bg-rose-600 px-3 py-1.5 text-[10px] font-black text-white disabled:opacity-50">Hapus semua arsip</button>
-                  </div>
-                )}
-                {proctorArchivedEvents.length > 0 ? (
-                  <div className="max-h-64 space-y-1 overflow-y-auto">
-                    {proctorArchivedEvents.map((event) => {
-                      const student = profiles.find((profile) => profile.id === event.user_id)
-                      const daysLeft = Math.max(0, 30 - Math.floor((Date.now() - new Date(event.archived_at).getTime()) / 86400000))
-                      return (
-                        <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50/70 px-3 py-2 text-[11px]">
-                          <div>
-                            <span className="font-bold text-slate-700">{student?.full_name || 'Siswa'} · {event.event_type === 'tab_hidden' ? 'Perpindahan tab/aplikasi' : 'Catatan lama: keluar Full Screen (bukan pelanggaran)'}</span>
-                            <p className="text-slate-500">Diarsipkan {new Date(event.archived_at).toLocaleString('id-ID')} · Sisa maksimal {daysLeft} hari</p>
-                          </div>
-                          <div className="flex gap-1">
-                            {event.event_type === 'tab_hidden' && (
-                              <button type="button" disabled={proctorEventActionLoading} onClick={() => handleManageProctorEvents('restore', [event.id])} className="rounded-md bg-emerald-100 px-2 py-1 font-bold text-emerald-800 disabled:opacity-50">Pulihkan</button>
-                            )}
-                            <button type="button" disabled={proctorEventActionLoading} onClick={() => handleManageProctorEvents('delete', [event.id])} className="rounded-md bg-rose-100 px-2 py-1 font-bold text-rose-700 disabled:opacity-50">Hapus</button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-slate-500">Belum ada catatan di arsip.</p>
-                )}
-              </div>
+                    </article>
+                  )
+                }) : <p className="rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">Tidak ada pelanggaran pada halaman/filter ini.</p>}
+              </>
             )}
-
-            {proctorEventActions.length > 0 ? (
-              <div className="mt-3 border-t border-slate-100 pt-3">
-                <h3 className="mb-2 text-xs font-black text-slate-700">Jejak Pengelolaan Catatan</h3>
-                <div className="max-h-36 space-y-1 overflow-y-auto">
-                  {proctorEventActions.slice(0, 20).map((action) => (
-                    <div key={action.id} className="rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
-                      <span className="font-bold text-slate-800">{profiles.find((profile) => profile.id === action.actor_id)?.full_name || 'Sistem/Guru'}</span>
-                      {' · '}
-                      {action.action === 'archived' ? 'mengarsipkan' :
-                        action.action === 'restored' ? 'memulihkan' :
-                        action.action === 'deleted' ? 'menghapus' :
-                        action.action === 'bulk_deleted' ? 'menghapus seluruh arsip' :
-                        action.action === 'auto_deleted' ? 'menghapus arsip kedaluwarsa' : action.action}
-                      {' · '}
-                      {new Date(action.created_at).toLocaleString('id-ID')}
-                    </div>
-                  ))}
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-xs font-black text-slate-700">Jejak Pengelolaan Catatan Pelanggaran</h3>
+              <p className="mb-2 text-[10px] text-slate-500">Log audit bersifat permanen dan tidak dapat diedit/dihapus, tetapi dapat dicari dan ditelusuri.</p>
+              <HistoryPager search={eventActionSearch} onSearch={(v: string) => { setEventActionSearch(v); setEventActionPage(1) }} page={eventActionPageData.page} pageCount={eventActionPageData.pageCount} onPage={setEventActionPage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setEventActionPage(1) }} total={filteredEventActions.length} selectedCount={0} allVisibleSelected={false} onToggleVisible={() => {}} />
+              {eventActionPageData.rows.map((action: any) => (
+                <div key={action.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
+                  <span className="font-bold text-slate-800">{profileMap.get(action.actor_id)?.full_name || 'Sistem/Guru'}</span>
+                  {' · '}{action.action === 'archived' ? 'mengarsipkan' : action.action === 'restored' ? 'memulihkan' : action.action === 'deleted' ? 'menghapus' : action.action === 'bulk_deleted' ? 'menghapus arsip secara massal' : action.action === 'auto_deleted' ? 'menghapus arsip kedaluwarsa' : action.action}
+                  {' · '}{new Date(action.created_at).toLocaleString('id-ID')}
+                  {action.reason ? <p className="mt-1 text-slate-500">Alasan: {action.reason}</p> : null}
                 </div>
-              </div>
-            ) : null}
+              ))}
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-xs font-black text-slate-700">Jejak Pengelolaan Catatan Siswa</h3>
+              <HistoryPager search={noteActionSearch} onSearch={(v: string) => { setNoteActionSearch(v); setNoteActionPage(1) }} page={noteActionPageData.page} pageCount={noteActionPageData.pageCount} onPage={setNoteActionPage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setNoteActionPage(1) }} total={filteredNoteActions.length} selectedCount={0} allVisibleSelected={false} onToggleVisible={() => {}} />
+              {noteActionPageData.rows.map((action: any) => (
+                <div key={action.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
+                  <span className="font-bold text-slate-800">{profileMap.get(action.actor_id)?.full_name || 'Sistem/Guru'}</span>
+                  {' · '}{action.action === 'archived' ? 'mengarsipkan' : action.action === 'restored' ? 'memulihkan' : action.action === 'deleted' ? 'menghapus' : action.action === 'bulk_deleted' ? 'menghapus catatan secara massal' : action.action}
+                  {' · '}{new Date(action.created_at).toLocaleString('id-ID')}
+                  {action.reason ? <p className="mt-1 text-slate-500">Alasan: {action.reason}</p> : null}
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-xs font-black text-slate-700">Jejak Pengelolaan Riwayat Pengaturan</h3>
+              <HistoryPager search={changeActionSearch} onSearch={(v: string) => { setChangeActionSearch(v); setChangeActionPage(1) }} page={changeActionPageData.page} pageCount={changeActionPageData.pageCount} onPage={setChangeActionPage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setChangeActionPage(1) }} total={filteredChangeActions.length} selectedCount={0} allVisibleSelected={false} onToggleVisible={() => {}} />
+              {changeActionPageData.rows.map((action: any) => (
+                <div key={action.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
+                  <span className="font-bold text-slate-800">{profileMap.get(action.actor_id)?.full_name || 'Sistem/Guru'}</span>
+                  {' · '}{action.action === 'archived' ? 'mengarsipkan' : action.action === 'restored' ? 'memulihkan' : action.action}
+                  {' · '}{new Date(action.created_at).toLocaleString('id-ID')}
+                  {action.reason ? <p className="mt-1 text-slate-500">Alasan: {action.reason}</p> : null}
+                </div>
+              ))}
+            </div>
           </div>
             </div>
           </details>
