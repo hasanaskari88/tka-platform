@@ -1102,7 +1102,9 @@ function MonitorContent() {
         <div className="space-y-3">
           <details className="group rounded-2xl border border-indigo-200 bg-white shadow-sm">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-black text-slate-800 [&::-webkit-details-marker]:hidden">
-              <span>🔐 Pengaturan Pengawasan Ujian</span><span className="text-[10px] font-bold text-slate-400 group-open:hidden">Buka pengaturan ▾</span><span className="hidden text-[10px] font-bold text-slate-400 group-open:inline">Tutup ▴</span>
+              <span>🔐 Pengaturan Pengawasan Ujian</span>
+              <span className="text-[10px] font-bold text-slate-400 group-open:hidden">Buka pengaturan ▾</span>
+              <span className="hidden text-[10px] font-bold text-slate-400 group-open:inline">Tutup ▴</span>
             </summary>
             <div className="space-y-4 border-t border-slate-100 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1156,14 +1158,7 @@ function MonitorContent() {
             </div>
           )}
           {proctorChanges.length > 0 && (
-            </div>
-          </details>
-          <details className="group rounded-2xl border border-amber-200 bg-white shadow-sm">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-black text-slate-800 [&::-webkit-details-marker]:hidden">
-              <span>📝 Catatan Siswa & Pelanggaran ({proctorEvents.length} aktif · {proctorArchivedEvents.length} arsip)</span><span className="text-[10px] font-bold text-slate-400 group-open:hidden">Buka catatan ▾</span><span className="hidden text-[10px] font-bold text-slate-400 group-open:inline">Tutup ▴</span>
-            </summary>
-            <div className="space-y-4 border-t border-slate-100 p-4">
-          <div className="border-t border-slate-100 pt-3">
+            <div className="border-t border-slate-100 pt-3">
               <h3 className="mb-2 text-xs font-black text-slate-700">🕘 Riwayat Perubahan Pengawasan</h3>
               <div className="max-h-64 space-y-2 overflow-y-auto">
                 {proctorChanges.map((change) => (
@@ -1179,6 +1174,15 @@ function MonitorContent() {
               </div>
             </div>
           )}
+            </div>
+          </details>
+          <details className="group rounded-2xl border border-amber-200 bg-white shadow-sm">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-black text-slate-800 [&::-webkit-details-marker]:hidden">
+              <span>📝 Catatan Siswa & Pelanggaran ({proctorEvents.length} aktif · {proctorArchivedEvents.length} arsip)</span>
+              <span className="text-[10px] font-bold text-slate-400 group-open:hidden">Buka catatan ▾</span>
+              <span className="hidden text-[10px] font-bold text-slate-400 group-open:inline">Tutup ▴</span>
+            </summary>
+            <div className="space-y-4 border-t border-slate-100 p-4">
           <div className="border-t border-slate-100 pt-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-black text-slate-700">📝 Catatan Pribadi Siswa</h3>
