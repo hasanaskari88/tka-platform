@@ -1079,3 +1079,19 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 - [ ] Belum mengubah RLS/kolom tabel `answers` dan `exam_sessions`; jangan anggap seluruh celah keamanan sudah tertutup.
 
 **Batas aman tahap 3:** jangan deploy ke Production sebelum build dan uji integrasi lengkap. Perubahan CBT ini belum aktif di situs live; CBT live masih menggunakan bundle sebelumnya.
+
+## 10. Pengamanan ringkasan hasil CBT — 29 November 2026
+
+- [x] Ditambahkan RPC private.get_exam_summary_payload(uuid, uuid, uuid) dan wrapper public.get_exam_summary_payload(...) untuk mengambil payload hasil hanya melalui server dengan role service_role.
+- [x] RPC memverifikasi sesi berdasarkan ID sesi, paket ujian, pemilik siswa, dan status completed.
+- [x] Hak EXECUTE RPC dicabut dari public, anon, dan authenticated; verifikasi Production menunjukkan ketiganya tidak dapat mengeksekusi, sedangkan service_role dapat.
+- [x] Ditambahkan endpoint GET /api/exam/summary. Endpoint mengambil identitas user dari cookie sesi server, memanggil RPC menggunakan service-role key, menghitung hasil di server, dan menghapus semua kolom kunci dari payload sebelum dikirim ke browser.
+- [x] Kunci jawaban dan pembahasan hanya disertakan jika show_results dan show_explanations sama-sama mengizinkan. Jika pengaturan tidak mengizinkan, field kunci tidak dikirim.
+- [x] Halaman app/exam/[id]/summary/page.tsx kini memuat hasil melalui endpoint server, bukan lagi query langsung questions.select('*').
+- [x] Perhitungan server mempertahankan skor PG, PG kompleks parsial dengan pengurangan pilihan salah, matriks benar/salah parsial, serta penilaian essay manual termasuk jawaban kosong yang mendapat teacher_score.
+- [ ] Build aplikasi dan QA browser belum dijalankan. Belum ada deployment Vercel dari perubahan ini.
+- [ ] Pengamanan Practice masih terbuka. Jangan mencabut akses kunci publik sampai seluruh consumer termasuk Practice dan halaman guru/admin telah dipindahkan dan diuji.
+- [ ] Jangan menganggap tahap ini sebagai rilis Production tervalidasi sampai build dan smoke test runtime selesai.
+
+Commit kode: f8481efbc8b2a4b0d6dfbe7f93d9dc2a47958c3b (endpoint) dan 65d89bdad510167d6ac976fc30cc3373b3c4bcc2 (integrasi halaman).
+Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131000_expose_service_only_exam_summary_rpc.
