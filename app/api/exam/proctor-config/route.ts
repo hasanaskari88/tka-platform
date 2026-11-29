@@ -1,0 +1,70 @@
+import { NextResponse } from 'next/server'
+import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
+import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js'
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export async function GET(request: Request) {
+  try {
+    const sessionClient = await createServerSupabaseClient()
+    const { data: { user }, error: authError } = await sessionClient.auth.getUser()
+    if (authError || !user) return NextResponse.json({ error: 'Sesi login tidak valid.' }, { status: 401 })
+
+    const params = new URL(request.url).searchParams
+    const sessionId = params.get('sessionId') || ''
+    const afterVersion = Math.max(0, Number.parseInt(params.get('afterVersion') || '0', 10) || 0)
+    if (!UUID_PATTERN.test(sessionId)) return NextResponse.json({ error: 'ID sesi tidak valid.' }, { status: 400 })
+
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+    if (!url || !serviceKey) return NextResponse.json({ error: 'Layanan pengawasan belum dikonfigurasi.' }, { status: 503 })
+
+    const adminClient = createSupabaseAdminClient(url, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+    const { data: session, error: sessionError } = await adminClient
+      .from('exam_sessions')
+      .select('id, exam_id, user_id, status')
+      .eq('id', sessionId)
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (sessionError || !session || !['ongoing', 'paused'].includes(session.status)) {
+      return NextResponse.json({ error: 'Sesi ujian aktif tidak ditemukan.' }, { status: 404 })
+    }
+
+    const { data: exam, error: examError } = await adminClient
+      .from('exams')
+      .select('proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_settings_version')
+      .eq('id', session.exam_id)
+      .single()
+    if (examError || !exam) return NextResponse.json({ error: 'Konfigurasi ujian tidak ditemukan.' }, { status: 503 })
+
+    const version = Math.max(1, Number(exam.proctor_settings_version) || 1)
+    let changes: any[] = []
+    if (version > afterVersion) {
+      const { data, error } = await adminClient
+        .from('exam_proctor_changes')
+        .select('version, reason, created_at')
+        .eq('exam_id', session.exam_id)
+        .gt('version', afterVersion)
+        .order('version', { ascending: true })
+        .limit(50)
+      if (error) return NextResponse.json({ error: 'Pemberitahuan perubahan belum dapat dimuat.' }, { status: 503 })
+      changes = data || []
+    }
+
+    return NextResponse.json({
+      version,
+      settings: {
+        enabled: Boolean(exam.proctor_enabled),
+        requireFullscreen: Boolean(exam.proctor_require_fullscreen),
+        maxViolations: Number(exam.proctor_max_violations) || 3,
+      },
+      changes,
+    }, { headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    console.error('Proctor config polling error:', error)
+    return NextResponse.json({ error: 'Gagal memeriksa pembaruan pengawasan.' }, { status: 500 })
+  }
+}
