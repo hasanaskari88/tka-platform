@@ -875,3 +875,62 @@ Catatan ini melengkapi arsip generator materi pada bagian sebelumnya. Tidak memb
 
 - Status deployment untuk perubahan font: seluruh perubahan kode berada di `main`, dengan commit kode terakhir `77970d2cc7085d1775e4ee1ffbe40a1b68fd31f0`. Deployment Production terbaru yang dibuat otomatis berasal dari commit sebelumnya, sehingga belum memuat koreksi font paling akhir.
 - Upaya membuat deployment Production untuk commit terakhir ditolak Vercel dengan HTTP 402 `api-deployments-free-per-day` (batas lebih dari 100 deployment per hari; Vercel meminta menunggu 24 jam). Tidak ada perubahan pengaturan billing/plan yang dilakukan. Setelah kuota tersedia, deploy ulang `main` ke Production; jangan gunakan Preview.
+
+## 11. Audit akses, konsistensi guru, dan penilaian essay — 28–29 November 2026
+
+### Perubahan penilaian essay yang sudah masuk ke main
+
+- Commit: `79607382798eadf16e074b4fac366369598ec09a` — `Fix essay grading finalization and preserve CBT scores`.
+- File aplikasi: `app/admin/exam/[id]/results/page.tsx` dan `app/exam/[id]/summary/page.tsx`.
+- Pemeriksaan keberadaan jawaban menggunakan nilai yang benar-benar dikirim, dengan mengabaikan markup editor kosong dan whitespace. Tanda baca atau teks tidak lazim tetap dihitung sebagai jawaban; foto jawaban juga diperhitungkan.
+- Nilai essay sementara 1 tidak otomatis disimpan sebagai nilai resmi. Guru dapat secara eksplisit mengesahkan nilai 1 untuk essay terjawab yang belum diedit melalui checkbox yang default-nya tidak dicentang.
+- Perubahan nilai manual oleh guru, termasuk nilai 0, ditandai sebagai tindakan eksplisit dan disimpan. Guru juga tetap dapat memberi nilai manual pada jawaban kosong.
+- Jika essay terjawab masih menunggu penilaian, nilai CBT yang sudah tersimpan dipertahankan; nilai pratinjau essay tidak menimpa `exam_sessions.score`. `score_override`, `bonus_points`, `teacher_score`, dan bonus guru tetap memakai jalur penyimpanan yang tersedia.
+- Halaman ringkasan siswa mendahulukan nilai manual yang tersimpan sebelum menyimpulkan jawaban kosong bernilai 0.
+- Tidak ada perubahan schema, migration, RLS, policy, grant, RPC, trigger, maupun data Supabase.
+- Pemeriksaan statis kandidat mencakup aturan penyimpanan nilai sementara/manual dan pelestarian skor CBT. Uji fungsional/browser belum dilakukan; build READY saja tidak boleh dianggap sebagai QA runtime.
+- Deployment yang dipicu dari commit ini tercatat sebagai `dpl_8zpVEFDbhNhtuTbjq79VUPZviAZb`. Status READY dan alias Production belum diverifikasi dengan bukti status deployment pada catatan ini; jangan mengklaim rilis/QA runtime selesai sebelum verifikasi tersebut.
+
+### Konsistensi akses guru
+
+- Pemeriksaan kode sebelumnya pada `lib/supabase/rekap-nilai-access.ts` dan `lib/supabase/trusted-admin.ts` menunjukkan akses admin tepercaya diberikan berdasarkan role admin, bukan pembatasan kelas.
+- Penugasan kelas hanya digunakan sebagai filter/prioritas tampilan. Guru tetap dapat membantu dan berkolaborasi lintas kelas; tidak boleh dibuat menjadi batas otorisasi.
+- Jika query penugasan kelas gagal, helper Rekap Nilai tidak mengubahnya menjadi penolakan akses global.
+- Keputusan produk yang harus dipertahankan: seluruh guru memiliki hak admin setara, baik memiliki kelas tugas maupun tidak. Jangan memperkenalkan role guru terbatas atau membatasi operasi berdasarkan class assignment.
+- Status: aturan inti helper sudah diperiksa; pemetaan seluruh halaman/API yang memakai pemeriksaan role masih perlu diselesaikan dalam audit akses menyeluruh. Tidak ada perubahan akses tambahan pada tahap audit ini.
+
+### Snapshot audit database Production — 29 November 2026
+
+Pemeriksaan bersifat read-only. Tidak ada SQL, migration, perubahan policy/grant/function/trigger, atau perubahan data yang dijalankan.
+
+- Supabase Production tercatat memiliki 39 migration entries; folder migration pada `main` memiliki 28 file. Perbandingan versi saja menghasilkan 14 versi yang sama, 25 versi yang hanya tercatat di Production, dan 14 versi yang hanya ada di `main`. **Perbedaan versi ini belum membuktikan migration SQL hilang atau belum diterapkan**; isi migration dan riwayat aktual harus direkonsiliasi sebelum keputusan apa pun.
+- Query policy menemukan policy dengan role `PUBLIC` dan operasi `ALL` pada sejumlah tabel, termasuk `answers`, `exam_sessions`, `exams`, `profiles`, `questions`, dan `subtests`. Temuan tersebut belum boleh langsung diberi label eksploit kritis tanpa menggabungkan status RLS per tabel, kondisi `USING/WITH CHECK`, grant efektif, serta jalur pemanggilan aplikasi.
+- Pemeriksaan grant menunjukkan hak luas pada beberapa tabel untuk role `anon` dan `authenticated`, tetapi belum seluruh kombinasi tabel/operasi/kolom dipetakan terhadap kebutuhan aplikasi. RLS dan GRANT adalah dua lapisan terpisah; mencabut grant secara membabi buta dapat memutus operasi browser yang memang digunakan aplikasi.
+- Trigger Production yang teridentifikasi antara lain proteksi perubahan role profil, proteksi field proktor/sesi ujian, timestamp server, label sitting ujian, dan penetapan sort order soal. Keberadaan trigger tersebut dicatat sebagai mekanisme yang harus dipertahankan dan dipahami sebelum perubahan terkait.
+- Jalur browser yang sudah teridentifikasi mencakup CBT membaca paket/soal/sesi dan menyimpan jawaban; halaman ringkasan membaca sesi/jawaban/soal; halaman hasil guru mengelola penilaian; serta Live Monitor melakukan sebagian operasi sesi. Pemetaan pemanggil untuk semua tabel, RPC, API, Practice, Maze, Flashcard, XP, dan fitur lain belum lengkap.
+- Area yang perlu diperiksa secara spesifik, bukan diasumsikan sebagai celah: apakah query soal siswa mengekspos kunci jawaban; apakah update profil sendiri dapat mengubah field sensitif selain role; apakah percobaan Practice dapat mengubah skor/status/XP secara langsung; serta ACL dan perilaku RPC SECURITY DEFINER.
+- Rujukan teknis yang dipakai untuk menafsirkan temuan: dokumentasi resmi Supabase RLS dan Securing your API serta dokumentasi PostgreSQL Row Security. Prinsip penting: grant dan RLS berbeda; policy permissive digabung dengan OR; policy tanpa target role eksplisit berlaku untuk PUBLIC; dan operasi UPDATE juga membutuhkan policy SELECT yang sesuai.
+
+### Evaluasi dan keputusan audit
+
+- Jangan menganggap seluruh policy `PUBLIC ALL` atau grant luas sebagai temuan kritis secara otomatis. Tingkat risiko ditentukan dari akses efektif yang dapat dilakukan oleh role nyata, kondisi policy, kolom yang dapat dibaca/ditulis, dan jalur aplikasi yang terpapar.
+- Jangan melakukan revoke grant, mengganti policy, memindahkan seluruh operasi browser ke API, atau membuat lapisan otorisasi baru sebelum matriks kebutuhan akses setiap fitur selesai dan diuji.
+- Pertahankan operasi browser yang memang aman dan dibutuhkan melalui RLS yang tepat; operasi sensitif harus memakai jalur server tepercaya yang sudah ada bila memang diperlukan. Jangan mengubah arsitektur hanya demi keseragaman.
+- Tidak ada perubahan database atau kode tambahan yang dilakukan selama audit read-only 29 November.
+
+### Status pekerjaan dan batas pemeriksaan
+
+| Area | Status saat catatan ini dibuat | Keputusan |
+|---|---|---|
+| Koreksi nilai essay dan pelestarian skor CBT | Implementasi masuk `main`; pemeriksaan statis dilakukan; QA runtime belum dikonfirmasi | Pertahankan implementasi; verifikasi deployment dan uji kasus penilaian dalam satu sesi |
+| Akses guru lintas kelas | Helper utama telah diperiksa; seluruh caller belum dipetakan | Pertahankan hak setara guru; selesaikan pemetaan caller tanpa membatasi kelas |
+| Inventaris policy dan grant | Temuan awal terkumpul; efektivitas per tabel belum lengkap | Evaluasi berdasarkan akses efektif; jangan melakukan revoke massal |
+| Rekonsiliasi migration | Perbandingan versi tersedia; perbandingan isi belum selesai | Jangan menerapkan atau menghapus migration berdasarkan hitungan versi |
+| RPC, API, dan akses kolom sensitif | Sebagian jalur teridentifikasi; inventaris lengkap belum selesai | Periksa caller dan dampak fitur sebelum keputusan |
+| CBT, Live Monitor, Practice, Maze/Flashcard, XP, LJK, histori | Sebagian jalur sudah teridentifikasi; matriks lengkap belum selesai | Pertahankan alur yang berjalan; jangan ubah area yang belum terbukti bermasalah |
+
+**Status keseluruhan:** audit keamanan lintas fitur belum boleh dinyatakan selesai. Inventaris awal sudah terkumpul, tetapi evaluasi akses efektif dan pemetaan caller belum lengkap. Status ini adalah kelanjutan dari pemeriksaan yang sudah dilakukan, bukan perintah untuk mengulang audit dari awal. Setiap area yang telah memiliki bukti dan keputusan di atas dianggap tercatat; buka kembali hanya jika ada bukti baru atau perubahan kode/database yang relevan.
+
+**Langkah kerja berikutnya yang sudah ditetapkan:** lanjutkan dari hasil yang tercatat dengan menyelesaikan matriks akses efektif untuk tabel inti (`answers`, `exam_sessions`, `questions`, `profiles`) dan pemanggil kode terkait; setelah itu tutup evaluasi area tersebut dan masukkan keputusan final di dokumen ini. Jangan memperluas pencarian ke area lain sebelum hasil area inti dicatat. Tidak ada perubahan database, kode, merge, atau deployment tambahan yang otomatis disetujui oleh catatan ini.
+
+---
