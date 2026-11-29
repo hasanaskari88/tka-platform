@@ -881,7 +881,7 @@ function AdminPracticeContent() {
 
       try {
         if (targetQuestionId !== null) {
-          await mutateAdminQuestions({ action: 'update', examId: activeMazeExam.id, questionId: targetQuestionId, patch: missionPayload })
+          await mutateAdminQuestions({ action: 'update', examId: activeMazeExam.id, questionId: String(targetQuestionId), patch: missionPayload })
         } else {
           await mutateAdminQuestions({ action: 'insert', examId: activeMazeExam.id, questions: [missionPayload] })
         }
