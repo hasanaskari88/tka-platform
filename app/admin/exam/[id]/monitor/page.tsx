@@ -7,6 +7,32 @@ import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
 
+
+function HistoryPager({ search, onSearch, page, pageCount, onPage, pageSize, onPageSize, total, selectedCount, allVisibleSelected, onToggleVisible }: any) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+      <input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Cari nama siswa, kelas, atau keterangan..." className="min-w-[180px] flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[10px]" />
+      <label className="flex items-center gap-1 text-[10px] text-slate-600">
+        Tampil
+        <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className="rounded border border-slate-300 bg-white px-1.5 py-1">
+          {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <button type="button" onClick={onToggleVisible} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700">
+        {allVisibleSelected ? 'Batal pilih halaman' : 'Pilih halaman'}
+      </button>
+      <span className="text-[10px] text-slate-500">{total} data · {selectedCount} dipilih</span>
+      <div className="ml-auto flex items-center gap-1">
+        <button type="button" disabled={page <= 1} onClick={() => onPage(1)} className="rounded border px-2 py-1 text-[10px] disabled:opacity-30">«</button>
+        <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className="rounded border px-2 py-1 text-[10px] disabled:opacity-30">‹</button>
+        <span className="px-1 text-[10px] font-bold text-slate-600">{page} / {pageCount}</span>
+        <button type="button" disabled={page >= pageCount} onClick={() => onPage(page + 1)} className="rounded border px-2 py-1 text-[10px] disabled:opacity-30">›</button>
+        <button type="button" disabled={page >= pageCount} onClick={() => onPage(pageCount)} className="rounded border px-2 py-1 text-[10px] disabled:opacity-30">»</button>
+      </div>
+    </div>
+  )
+}
+
 function MonitorContent() {
   const params = useParams()
   const examId = params?.id as string
@@ -42,10 +68,30 @@ function MonitorContent() {
   const [proctorChangeReason, setProctorChangeReason] = useState('')
   const [proctorPauseActiveSessions, setProctorPauseActiveSessions] = useState(false)
   const [proctorChanges, setProctorChanges] = useState<any[]>([])
+  const [proctorChangeActions, setProctorChangeActions] = useState<any[]>([])
+  const [sessionNoteActions, setSessionNoteActions] = useState<any[]>([])
   const [proctorEvents, setProctorEvents] = useState<any[]>([])
   const [proctorArchivedEvents, setProctorArchivedEvents] = useState<any[]>([])
   const [proctorEventActions, setProctorEventActions] = useState<any[]>([])
   const [proctorEventView, setProctorEventView] = useState<'active' | 'archived'>('active')
+  const [proctorChangeView, setProctorChangeView] = useState<'active' | 'archived'>('active')
+  const [sessionNoteView, setSessionNoteView] = useState<'active' | 'archived'>('active')
+  const [eventSearch, setEventSearch] = useState('')
+  const [noteSearch, setNoteSearch] = useState('')
+  const [changeSearch, setChangeSearch] = useState('')
+  const [eventActionSearch, setEventActionSearch] = useState('')
+  const [noteActionSearch, setNoteActionSearch] = useState('')
+  const [changeActionSearch, setChangeActionSearch] = useState('')
+  const [eventPage, setEventPage] = useState(1)
+  const [notePage, setNotePage] = useState(1)
+  const [changePage, setChangePage] = useState(1)
+  const [eventActionPage, setEventActionPage] = useState(1)
+  const [noteActionPage, setNoteActionPage] = useState(1)
+  const [changeActionPage, setChangeActionPage] = useState(1)
+  const [historyPageSize, setHistoryPageSize] = useState(10)
+  const [selectedEventIds, setSelectedEventIds] = useState<string[]>([])
+  const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([])
+  const [selectedChangeIds, setSelectedChangeIds] = useState<string[]>([])
   const [proctorEventActionLoading, setProctorEventActionLoading] = useState(false)
   const [sessionNotes, setSessionNotes] = useState<any[]>([])
   const [proctorHistoryStatus, setProctorHistoryStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
@@ -131,8 +177,10 @@ function MonitorContent() {
         setProctorEvents(Array.isArray(eventPayload.events) ? eventPayload.events : [])
         setProctorArchivedEvents(Array.isArray(eventPayload.archivedEvents) ? eventPayload.archivedEvents : [])
         setProctorEventActions(Array.isArray(eventPayload.actions) ? eventPayload.actions : [])
+        setProctorChangeActions(Array.isArray(eventPayload.changeActions) ? eventPayload.changeActions : [])
         setProctorChanges(Array.isArray(eventPayload.changes) ? eventPayload.changes : [])
         setSessionNotes(Array.isArray(notePayload.notes) ? notePayload.notes : [])
+        setSessionNoteActions(Array.isArray(notePayload.actions) ? notePayload.actions : [])
         setProctorHistoryStatus('loaded')
       }
     } catch (error) {
@@ -175,6 +223,50 @@ function MonitorContent() {
   // Map Profile
   const profileMap = new Map()
   profiles.forEach((p) => profileMap.set(p.id, p))
+
+
+  const pageRows = (rows: any[], page: number) => {
+    const pageCount = Math.max(1, Math.ceil(rows.length / historyPageSize))
+    const safePage = Math.min(page, pageCount)
+    return { rows: rows.slice((safePage - 1) * historyPageSize, safePage * historyPageSize), pageCount, page: safePage }
+  }
+  const eventSource = (proctorEventView === 'active' ? proctorEvents : proctorArchivedEvents)
+  const filteredEvents = eventSource.filter((event) => {
+    const student = profileMap.get(event.user_id)
+    const haystack = [student?.full_name, student?.class_code, event.event_type, event.violation_number, event.occurred_at].join(' ').toLowerCase()
+    return haystack.includes(eventSearch.toLowerCase())
+  })
+  const eventPageData = pageRows(filteredEvents, eventPage)
+  const filteredNotes = sessionNotes.filter((note) => Boolean(note.archived_at) === (sessionNoteView === 'archived')).filter((note) => {
+    const student = profileMap.get(note.user_id)
+    return [student?.full_name, student?.class_code, note.content, note.updated_at].join(' ').toLowerCase().includes(noteSearch.toLowerCase())
+  })
+  const notePageData = pageRows(filteredNotes, notePage)
+  const filteredChanges = proctorChanges.filter((change) => Boolean(change.archived_at) === (proctorChangeView === 'archived')).filter((change) => {
+    const actor = profileMap.get(change.changed_by)
+    return [actor?.full_name, change.reason, change.version, change.created_at].join(' ').toLowerCase().includes(changeSearch.toLowerCase())
+  })
+  const changePageData = pageRows(filteredChanges, changePage)
+  const filteredEventActions = proctorEventActions.filter((action) => {
+    const actor = profileMap.get(action.actor_id)
+    return [actor?.full_name, action.action, action.reason, action.created_at, action.user_id].join(' ').toLowerCase().includes(eventActionSearch.toLowerCase())
+  })
+  const eventActionPageData = pageRows(filteredEventActions, eventActionPage)
+  const filteredNoteActions = sessionNoteActions.filter((action) => {
+    const actor = profileMap.get(action.actor_id)
+    return [actor?.full_name, action.action, action.reason, action.created_at, action.user_id].join(' ').toLowerCase().includes(noteActionSearch.toLowerCase())
+  })
+  const noteActionPageData = pageRows(filteredNoteActions, noteActionPage)
+  const filteredChangeActions = proctorChangeActions.filter((action) => {
+    const actor = profileMap.get(action.actor_id)
+    return [actor?.full_name, action.action, action.reason, action.created_at].join(' ').toLowerCase().includes(changeActionSearch.toLowerCase())
+  })
+  const changeActionPageData = pageRows(filteredChangeActions, changeActionPage)
+  const toggleVisibleSelection = (rows: any[], selected: string[], setter: (ids: string[]) => void) => {
+    const ids = rows.map((row) => row.id)
+    const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id))
+    setter(allSelected ? selected.filter((id) => !ids.includes(id)) : Array.from(new Set([...selected, ...ids])))
+  }
 
   // Daftar Kelas Unik
   const uniqueClasses = Array.from(
@@ -240,6 +332,53 @@ function MonitorContent() {
     } finally {
       setProctorEventActionLoading(false)
     }
+  }
+
+
+  const handleManageSessionNotes = async (action: 'archive' | 'restore' | 'delete' | 'delete_all_archived', noteIds?: string[]) => {
+    const archived = sessionNotes.filter((note) => note.archived_at)
+    const count = action === 'delete_all_archived' ? archived.length : (noteIds?.length || 0)
+    if (!count) return
+    const labels: Record<string, string> = {
+      archive: `Arsipkan ${count} catatan siswa terpilih?`,
+      restore: `Pulihkan ${count} catatan siswa terpilih?`,
+      delete: `Hapus permanen ${count} catatan siswa terpilih? Jejak penghapusan tetap disimpan.`,
+      delete_all_archived: `Hapus permanen seluruh ${count} catatan siswa di arsip? Jejak penghapusan tetap disimpan.`,
+    }
+    if (!confirm(labels[action])) return
+    setProctorEventActionLoading(true)
+    try {
+      const response = await fetch(`/api/admin/exams/${examId}/session-notes`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, noteIds }),
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Catatan siswa gagal dikelola.')
+      setSelectedNoteIds([])
+      await fetchData()
+      alert(`${payload.affected || 0} catatan siswa berhasil diproses.`)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Pengelolaan catatan siswa gagal.')
+    } finally { setProctorEventActionLoading(false) }
+  }
+
+  const handleManageProctorChanges = async (action: 'archive' | 'restore', changeIds: string[]) => {
+    if (!changeIds.length) return
+    if (!confirm(`${action === 'archive' ? 'Arsipkan' : 'Pulihkan'} ${changeIds.length} riwayat perubahan pengawasan terpilih?`)) return
+    setProctorEventActionLoading(true)
+    try {
+      const response = await fetch(`/api/admin/exams/${examId}/proctor-changes`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, changeIds }),
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Riwayat perubahan gagal dikelola.')
+      setSelectedChangeIds([])
+      await fetchData()
+      alert(`${payload.affected || 0} riwayat berhasil diproses.`)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Pengelolaan riwayat perubahan gagal.')
+    } finally { setProctorEventActionLoading(false) }
   }
 
   const handleSaveProctorSettings = async () => {
