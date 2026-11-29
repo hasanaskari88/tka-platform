@@ -435,15 +435,25 @@ function QuestionManagerContent() {
       .eq('id', examId)
       .single()
 
-    const { data: questionData } = await supabase
-      .from('questions')
-      .select('*')
-      .eq('exam_id', examId)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true })
+    const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(examId)}`, {
+      method: 'GET',
+      cache: 'no-store',
+    })
+    const questionPayload = await questionResponse.json().catch(() => null)
+    if (!questionResponse.ok) {
+      console.error('[Admin exam] Gagal memuat soal:', questionPayload?.error)
+      setLoading(false)
+      return
+    }
+    const questionData: any[] = Array.isArray(questionPayload?.questions) ? questionPayload.questions : []
+    questionData.sort((a, b) => {
+      const orderA = Number(a.sort_order ?? Number.MAX_SAFE_INTEGER)
+      const orderB = Number(b.sort_order ?? Number.MAX_SAFE_INTEGER)
+      return orderA - orderB || String(a.created_at || '').localeCompare(String(b.created_at || ''))
+    })
 
     if (examData) setExam(examData)
-    if (questionData) setQuestions(questionData)
+    setQuestions(questionData)
 
     const { data: typeOrderData, error: typeOrderError } = await supabase.rpc('get_cbt_question_type_order')
     if (!typeOrderError && Array.isArray(typeOrderData)) {
