@@ -108,6 +108,7 @@ function ExamEngineContent() {
   const [photoUploadInProgress, setPhotoUploadInProgress] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [isOnline, setIsOnline] = useState(true)
+  const [screenWakeLockActive, setScreenWakeLockActive] = useState(false)
   const [forceSubmitDeadline, setForceSubmitDeadline] = useState<string | null>(null)
   const [forceSubmitSeconds, setForceSubmitSeconds] = useState(0)
   const [participantName, setParticipantName] = useState('')
@@ -852,6 +853,86 @@ function ExamEngineContent() {
     const interval = setInterval(tick, 1000)
     return () => clearInterval(interval)
   }, [forceSubmitDeadline])
+
+  // Minta browser mempertahankan layar tetap menyala selama sesi ujian aktif.
+  // Fitur ini hanya membantu mencegah screen timeout; tidak memblokir perpindahan aplikasi.
+  useEffect(() => {
+    if (loading || !sessionId || sessionStatus !== 'ongoing' || isSubmitting || timeLeft === 0) {
+      setScreenWakeLockActive(false)
+      return
+    }
+
+    type WakeLockHandle = {
+      released: boolean
+      release: () => Promise<void>
+      addEventListener: (type: 'release', listener: () => void) => void
+    }
+    type WakeLockNavigator = Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<WakeLockHandle> }
+    }
+
+    const wakeLockApi = (navigator as WakeLockNavigator).wakeLock
+    if (!wakeLockApi) {
+      setScreenWakeLockActive(false)
+      return
+    }
+
+    let wakeLock: WakeLockHandle | null = null
+    let requesting = false
+    let disposed = false
+
+    const acquireWakeLock = async () => {
+      if (disposed || requesting || document.visibilityState !== 'visible') return
+      if (wakeLock && !wakeLock.released) return
+
+      requesting = true
+      try {
+        const lock = await wakeLockApi.request('screen')
+        if (disposed) {
+          await lock.release().catch(() => undefined)
+          return
+        }
+        wakeLock = lock
+        setScreenWakeLockActive(true)
+        lock.addEventListener('release', () => {
+          if (wakeLock === lock) wakeLock = null
+          if (!disposed) setScreenWakeLockActive(false)
+        })
+      } catch (error) {
+        // Browser/OS boleh menolak permintaan, misalnya karena hemat daya atau baterai rendah.
+        setScreenWakeLockActive(false)
+        console.info('Screen Wake Lock tidak tersedia saat ini:', error)
+      } finally {
+        requesting = false
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void acquireWakeLock()
+      } else {
+        // Browser otomatis melepas wake lock ketika halaman menjadi tersembunyi.
+        wakeLock = null
+        setScreenWakeLockActive(false)
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pageshow', acquireWakeLock)
+    void acquireWakeLock()
+
+    return () => {
+      disposed = true
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pageshow', acquireWakeLock)
+      const activeLock = wakeLock
+      wakeLock = null
+      if (activeLock && !activeLock.released) {
+        void activeLock.release().catch(() => undefined)
+      }
+      setScreenWakeLockActive(false)
+    }
+  }, [loading, sessionId, sessionStatus, isSubmitting, timeLeft])
 
   // Pantau koneksi. Saat tersambung kembali, kirim ulang snapshot jawaban sesi aktif.
   useEffect(() => {
@@ -2025,6 +2106,12 @@ function ExamEngineContent() {
         <div role="status" aria-live="polite" className="fixed top-4 left-4 right-4 z-[90] mx-auto max-w-xl rounded-xl border border-sky-300 bg-sky-50 p-3 text-center text-xs font-bold text-sky-950 shadow-xl">
           <div>{proctorChangeNotice}</div>
           <button type="button" onClick={() => setProctorChangeNotice(null)} className="mt-2 rounded-lg border border-sky-300 px-3 py-1.5 text-[11px] font-black hover:bg-sky-100">Mengerti</button>
+        </div>
+      )}
+
+      {screenWakeLockActive && sessionStatus === 'ongoing' && (
+        <div role="status" aria-live="polite" className="fixed top-3 right-3 z-[60] rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[10px] font-bold text-emerald-800 shadow-md">
+          ☀️ Layar dijaga tetap menyala
         </div>
       )}
 
