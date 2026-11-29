@@ -11,6 +11,8 @@ import Link from 'next/link'
 // 🛠️ HELPER EVALUASI PRESISI UNTUK 4 TIPE SOAL (PG, PG KOMPLEKS, MATRIKS, ESSAY)
 
 const evaluateQuestion = (q: any, userAns: any, teacherScore: number | null = null) => {
+  if (q?.server_review_result) return q.server_review_result;
+
   const qType = q.question_type || 'multiple_choice'
   const qMaxScore = Number(q.max_score) || 1
 
@@ -263,55 +265,25 @@ function ExamSummaryContent() {
           return
         }
 
-        // Hasil selalu terikat pada sesi spesifik, pemilik, paket, dan status selesai.
-        const { data: session, error: sessionError } = await supabase
-          .from('exam_sessions')
-          .select('*')
-          .eq('id', sessionId)
-          .eq('exam_id', examId)
-          .eq('user_id', authData.user.id)
-          .single()
-        if (sessionError || !session) {
-          throw new Error('Sesi hasil tidak ditemukan atau bukan milik akun ini. Jawaban tidak diubah.')
+        // Data hasil dan kunci jawaban hanya disediakan endpoint server setelah
+        // memverifikasi pemilik sesi serta status completed.
+        const query = new URLSearchParams({ session_id: sessionId, exam_id: examId })
+        const response = await fetch(`/api/exam/summary?${query.toString()}`, {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin',
+        })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          throw new Error(payload.error || 'Ringkasan ujian gagal dimuat.')
         }
-        if (session.status !== 'completed') {
-          throw new Error('Sesi ini belum berstatus selesai. Silakan kembali ke ruang ujian atau hubungi pengawas.')
-        }
-
-        const [examResult, questionResult, answersResult] = await Promise.all([
-          supabase.from('exams').select('*').eq('id', examId).single(),
-          supabase.from('questions').select('*').eq('exam_id', examId).order('created_at', { ascending: true }),
-          supabase.from('answers').select('*').eq('session_id', session.id),
-        ])
-        if (examResult.error || !examResult.data) {
-          throw new Error(`Gagal memuat paket ujian: ${examResult.error?.message || 'Data tidak ditemukan'}`)
-        }
-        if (questionResult.error) throw new Error(`Gagal memuat daftar soal: ${questionResult.error.message}`)
-        if (answersResult.error) throw new Error(`Gagal memuat jawaban: ${answersResult.error.message}`)
         if (cancelled) return
 
-        const map: { [key: string]: any } = {}
-        const scores: { [key: string]: number | null } = {}
-        ;(answersResult.data || []).forEach((ans: any) => {
-          let rawVal = ans.user_answer !== undefined && ans.user_answer !== null ? ans.user_answer : ans.selected_option
-          if (typeof rawVal === 'string') {
-            try { const parsed = JSON.parse(rawVal); if (parsed !== null) rawVal = parsed } catch { /* string biasa */ }
-          }
-          map[ans.question_id] = rawVal
-          scores[ans.question_id] = ans.teacher_score === null || ans.teacher_score === undefined
-            ? null
-            : (() => {
-                const questionMax = Number(questionResult.data?.find((q: any) => q.id === ans.question_id)?.max_score) || 1
-                const manualScore = Math.max(0, Number(ans.teacher_score) || 0)
-                const bonusValue = Math.max(0, Number(ans.teacher_bonus) || 0)
-                return Math.min(questionMax, manualScore + Math.min(questionMax, bonusValue))
-              })()
-        })
-        setExam(examResult.data)
-        setQuestions(questionResult.data || [])
-        setSessionData(session)
-        setUserAnswersMap(map)
-        setTeacherScoresMap(scores)
+        setExam(payload.exam || null)
+        setQuestions(Array.isArray(payload.questions) ? payload.questions : [])
+        setSessionData(payload.session || null)
+        setUserAnswersMap(payload.answers || {})
+        setTeacherScoresMap(payload.teacherScores || {})
         triggerVictoryConfetti()
       } catch (error) {
         if (!cancelled) {
