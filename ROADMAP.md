@@ -1148,7 +1148,8 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [x] Ditambahkan RPC `public.get_admin_practice_question_bank(uuid, integer)` dan endpoint server yang memerlukan `requireTrustedAdmin()`. RPC hanya dapat dieksekusi oleh `service_role`; pemanggilan anon/authenticated tidak diberikan.
 - [x] Migration Production `20261129160000_admin_practice_question_bank_private_keys` berhasil diterapkan. Uji Production mengembalikan 150 soal dengan kunci dan metadata paket; privilege EXECUTE hanya untuk postgres/service_role.
 - [x] Filter prioritas wali kelas pada halaman hasil dipulihkan: satu kelas otomatis dipilih; beberapa kelas mendapat opsi gabungan prioritas; guru tetap dapat memilih kelas lain atau Semua Kelas.
-- [ ] Build dan QA browser untuk seluruh halaman admin yang dialihkan masih harus dipastikan pada deployment terbaru.
+- [x] Build Production commit `5386925d1e5277507ebf4329fc05301903552e09` berstatus READY; perubahan halaman admin dan role Guru ikut terkompilasi dalam build tersebut.
+- [ ] QA browser untuk seluruh halaman admin yang dialihkan masih belum dilakukan.
 - [ ] Masih ada operasi INSERT/UPDATE soal yang menulis kolom kunci langsung dari browser pada editor dan bank soal. Jangan mencabut akses tulis kolom kunci publik sebelum operasi tulis tersebut dipindahkan ke endpoint server.
 - [ ] Halaman preview/pemantauan dan Practice lama harus diuji regresi, termasuk import bank soal, ekspor, cetak LJK, dan pemindaian.
 - [ ] Akses kunci publik belum dicabut. Tahap ini baru memindahkan pembacaan pada konsumen admin yang teridentifikasi, bukan menutup celah sepenuhnya.
@@ -1163,4 +1164,5 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [x] Trigger `prevent_profile_role_escalation()` tetap melindungi perubahan role dari browser; hanya layanan admin tepercaya/service role yang dapat menetapkan role.
 - [ ] Belum ada akun yang otomatis diubah menjadi `teacher`. Snapshot Production sebelum tahap ini hanya memperlihatkan role `admin` dan `student`; dua akun yang terhubung ke penugasan wali kelas sudah ber-role admin. Beberapa baris penugasan guru tidak memiliki `user_id` yang cocok dengan profil, sehingga tidak aman menebak akun pemiliknya.
 - [ ] Admin perlu menetapkan role `teacher` pada akun guru yang benar melalui Manajemen Pengguna. Setelah ditetapkan, guru memperoleh hak global setara admin walaupun tidak memiliki penugasan kelas; penugasan hanya menentukan filter prioritas.
-- [ ] Build Production untuk rangkaian perubahan role Guru dan QA login guru belum selesai. Jangan menganggap role baru sudah siap dipakai sampai deployment READY dan uji akses dilakukan.
+- [x] Build Production commit `5386925d1e5277507ebf4329fc05301903552e09` berstatus READY dan mencakup perubahan role Guru.
+- [ ] QA login menggunakan akun role `teacher` belum dilakukan karena belum ada akun guru yang ditetapkan dengan role tersebut. Jangan menetapkan akun siswa secara massal.
