@@ -1,12 +1,13 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, connection } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js'
 
-export const dynamic = 'force-dynamic'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export async function GET(request: Request) {
+  // Prevent Cache Components from prerendering this authenticated, cookie-dependent endpoint.
+  await connection()
   try {
     const sessionClient = await createServerSupabaseClient()
     const { data: { user }, error: authError } = await sessionClient.auth.getUser()
