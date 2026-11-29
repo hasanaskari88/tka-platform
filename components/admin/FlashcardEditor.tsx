@@ -18,6 +18,7 @@ type BankRow = {
   question_text: string
   options: any
   correct_option: string | null
+  question_type?: string | null
   explanation: string | null
   image_url: string | null
   exams?: { id: string; title: string; subtest: string | null } | null
@@ -83,7 +84,8 @@ export default function FlashcardEditor({ exam, onClose }: { exam: { id: string;
       const response = await fetch(`/api/admin/practice/question-bank?excludeExamId=${encodeURIComponent(exam.id)}`, { cache: 'no-store' })
       const payload = await response.json().catch(() => null)
       if (!response.ok) throw new Error(payload?.error || 'Bank soal gagal dimuat.')
-      setBankRows((Array.isArray(payload?.questions) ? payload.questions : []) as BankRow[])
+      const rows = Array.isArray(payload?.questions) ? payload.questions : []
+      setBankRows(rows.filter((row: BankRow) => ['multiple_choice', 'complex_multiple_choice'].includes(String(row.question_type || 'multiple_choice'))))
     } catch (error: any) { setError(error.message || 'Bank soal gagal dimuat.') }
     setBankLoading(false)
   }
