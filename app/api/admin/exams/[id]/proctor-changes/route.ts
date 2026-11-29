@@ -63,7 +63,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     const [{ data: change, error: changeError }, { data: exam, error: examError }] = await Promise.all([
       auth.adminClient.from('exam_proctor_changes')
-        .select('id, new_settings').eq('exam_id', id).eq('id', changeId).maybeSingle(),
+        .select('id, version, new_settings').eq('exam_id', id).eq('id', changeId).maybeSingle(),
       auth.adminClient.from('exams')
         .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_scope, proctor_violation_action, proctor_settings_version')
         .eq('id', id).maybeSingle(),
@@ -86,7 +86,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       p_enabled: enabled,
       p_require_fullscreen: requireFullscreen,
       p_max_violations: maxViolations,
-      p_reason: `Penerapan ulang konfigurasi versi riwayat ${changeId}: ${reason}`,
+      p_reason: `Penerapan ulang konfigurasi versi ${change.version}: ${reason}`,
       p_pause_sessions: false,
       p_expected_version: Number(exam.proctor_settings_version) || 1,
       p_scope: scope,
