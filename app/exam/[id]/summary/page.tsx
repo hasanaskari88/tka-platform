@@ -206,10 +206,10 @@ if (qType === 'true_false_matrix') {
   // Essay / Uraian - menunggu penilaian guru/admin
   if (qType === 'essay' || qType === 'uraian') {
     const essayText = typeof userAns === 'string'
-      ? userAns.replace(/<br\s*\/?\s*>/gi, ' ').replace(/<\/p\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').replace(/[\u00a0\u200b\uFEFF]/g, ' ').trim()
+      ? userAns.replace(/<br\s*\/?\s*>/gi, ' ').replace(/<\/p\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').replace(/[\u00a0\u200b-\u200d\uFEFF]/gi, ' ').trim()
       : String(userAns ?? '').trim()
     const isFilled = essayText.length > 0
-    if (isFilled && teacherScore !== null && teacherScore !== undefined) {
+    if (teacherScore !== null && teacherScore !== undefined) {
       return { isCorrect: Number(teacherScore) > 0, isUnanswered: false, isPending: false, isGraded: true, ratio: qMaxScore > 0 ? Number(teacherScore) / qMaxScore : 0, points: Number(teacherScore) }
     }
     return { isCorrect: false, isUnanswered: !isFilled, isPending: isFilled, isGraded: false, ratio: 0, points: 0 }

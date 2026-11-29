@@ -48,18 +48,18 @@ function SmartLogo({
   )
 }
 
-// 🟢 HELPER EVALUASI MULTI-TIPE SOAL
-function hasMeaningfulGradingAnswer(value: any): boolean {
+// Jawaban dianggap terkirim jika ada isi selain markup kosong/spasi.
+// Tanda baca dan teks tidak lazim tetap dihitung sebagai jawaban.
+function hasSubmittedAnswer(value: any): boolean {
   if (value === null || value === undefined) return false
-  if (Array.isArray(value)) return value.some((item) => hasMeaningfulGradingAnswer(item))
-  if (typeof value === 'object') return Object.values(value).some((item) => hasMeaningfulGradingAnswer(item))
-
+  if (Array.isArray(value)) return value.some((item) => hasSubmittedAnswer(item))
+  if (typeof value === 'object') return Object.values(value).some((item) => hasSubmittedAnswer(item))
   const text = String(value)
     .replace(/<br\s*\/?\s*>/gi, ' ')
     .replace(/<\/p>|<\/div>/gi, ' ')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/&nbsp;|&#160;|&#xA0;/gi, ' ')
+    .replace(/[\u00a0\u200B-\u200D\uFEFF]/g, '')
     .trim()
   return text.length > 0
 }
@@ -111,7 +111,7 @@ function evaluateAnswer(q: any, rawAns: any) {
     const textAns = typeof parsed === 'string' ? parsed.trim() : String(parsed || '').trim()
     // Keberadaan jawaban ditentukan dari konten yang benar-benar dikirim,
     // bukan penilaian semantik. Tanda baca tetap dihitung sebagai jawaban.
-    const isAnswered = hasMeaningfulGradingAnswer(parsed)
+    const isAnswered = hasSubmittedAnswer(parsed)
     return {
       isCorrect: false,
       isUnanswered: !isAnswered,
@@ -292,6 +292,8 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
   const [sessionAnswersMap, setSessionAnswersMap] = useState<{ [qId: string]: any }>({})
   const [sessionAnswerPhotos, setSessionAnswerPhotos] = useState<Record<string, { id: string; signedUrl: string; created_at: string }[]>>({})
   const [essayScores, setEssayScores] = useState<{ [qId: string]: number }>({})
+  const [essayScoreTouched, setEssayScoreTouched] = useState<Record<string, boolean>>({})
+  const [confirmDefaultEssayScore, setConfirmDefaultEssayScore] = useState<boolean>(false)
   const [essayBonuses, setEssayBonuses] = useState<{ [qId: string]: boolean }>({})
   const [aiEssaySuggestions, setAiEssaySuggestions] = useState<Record<string, { suggestedScore: number; maxScore: number; provider: string; feedback: string; strengths: string; improvements: string; error?: string }>>({})
   const [aiEssayLoading, setAiEssayLoading] = useState<Record<string, boolean>>({})
@@ -591,6 +593,7 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         temporary_score: Math.min(100, Math.max(0, temporaryScore + (Number(session.bonus_points) || 0))),
         final_score: Math.min(100, Math.max(0, calculatedFinalScore + (Number(session.bonus_points) || 0))),
         pending_essay_count: pendingEssayCount,
+        stored_score: Number(session.score) || 0,
         rawAnswers: userAnswers,
       }
     })
@@ -859,6 +862,8 @@ const getFilteredGradingQuestions = () => {
 
 
   const handleOpenDetailModal = async (session: any) => {
+    setEssayScoreTouched({})
+    setConfirmDefaultEssayScore(false)
     answerPhotoLoadRef.current = session.id
     setSessionAnswerPhotos({})
     const map: { [key: string]: any } = {}
@@ -882,7 +887,7 @@ const getFilteredGradingQuestions = () => {
 
       const savedScore = answerScoreMap[q.id]
       const rawAnswer = map[q.id]
-      const hasAnswer = hasMeaningfulGradingAnswer(rawAnswer)
+      const hasAnswer = hasSubmittedAnswer(rawAnswer)
 
       initialEssayScores[q.id] = savedScore !== undefined ? savedScore : hasAnswer ? 1 : 0
       const savedAnswer = (session.rawAnswers || []).find((ans: any) => String(ans.question_id) === String(q.id))
@@ -983,6 +988,7 @@ const goToGradingSession = (nextIndex: number) => {
     const val = Math.max(0, Math.min(value, maxScore))
     const updatedEssayScores = { ...essayScores, [qId]: val }
     setEssayScores(updatedEssayScores)
+    setEssayScoreTouched((current) => ({ ...current, [qId]: true }))
     setGradingHasChanges(true)
 
     if (!isOverrideScore) {
@@ -1061,27 +1067,86 @@ const handleSaveAssessment = async () => {
   setIsSavingScore(true)
 
   const supabase = createClient()
-  const newScore = Math.max(0, Math.min(100, Number(customFinalScore) || 0))
+  const requestedScore = Math.max(0, Math.min(100, Number(customFinalScore) || 0))
+  const persistedEssayScores: Record<string, number> = {}
+  const pendingAnsweredEssayIds: string[] = []
+  const updatedAnswerRows: Record<string, any> = {}
 
   try {
-    // 1. Simpan nilai manual setiap soal uraian
-    for (const [qId, eScore] of Object.entries(essayScores)) {
-      const { error: answerError } = await supabase
-        .from('answers')
-        .upsert(
-          {
-            session_id: selectedSessionForDetail.id,
-            question_id: qId,
-            teacher_score: eScore,
-            teacher_bonus: essayBonuses[qId] ? 1 : 0,
-          },
-          { onConflict: 'session_id,question_id' }
-        )
+    for (const q of essayQuestions) {
+      const qId = String(q.id)
+      const existingAnswer = (selectedSessionForDetail.rawAnswers || []).find(
+        (answer: any) => String(answer.question_id) === qId
+      )
+      const existingScore = existingAnswer?.teacher_score
+      const hasAnswer =
+        hasSubmittedAnswer(sessionAnswersMap[qId]) ||
+        (sessionAnswerPhotos[qId]?.length || 0) > 0
+      const wasEdited = essayScoreTouched[qId] === true
+      const shouldSetDefault =
+        confirmDefaultEssayScore &&
+        hasAnswer &&
+        (existingScore === null || existingScore === undefined) &&
+        !wasEdited
 
-      if (answerError) throw answerError
+      let scoreToPersist: number | null =
+        existingScore !== null && existingScore !== undefined
+          ? Number(existingScore)
+          : null
+
+      if (wasEdited) {
+        scoreToPersist = Math.max(0, Math.min(Number(q.max_score) || 1, Number(essayScores[qId]) || 0))
+      } else if (shouldSetDefault) {
+        scoreToPersist = 1
+      }
+
+      if (scoreToPersist !== null) {
+        persistedEssayScores[qId] = scoreToPersist
+      } else if (hasAnswer) {
+        pendingAnsweredEssayIds.push(qId)
+      }
+
+      const bonusValue = essayBonuses[qId] ? 1 : 0
+      const bonusChanged = Number(existingAnswer?.teacher_bonus || 0) !== bonusValue
+      if (wasEdited || shouldSetDefault || bonusChanged) {
+        const { error: answerError } = await supabase
+          .from('answers')
+          .upsert(
+            {
+              session_id: selectedSessionForDetail.id,
+              question_id: qId,
+              teacher_score: scoreToPersist,
+              teacher_bonus: bonusValue,
+            },
+            { onConflict: 'session_id,question_id' }
+          )
+        if (answerError) throw answerError
+        updatedAnswerRows[qId] = {
+          ...existingAnswer,
+          session_id: selectedSessionForDetail.id,
+          question_id: qId,
+          teacher_score: scoreToPersist,
+          teacher_bonus: bonusValue,
+        }
+      } else if (existingAnswer) {
+        updatedAnswerRows[qId] = existingAnswer
+      }
     }
 
-    // 2. Simpan nilai akhir, bonus, dan override
+    const hasPendingAnsweredEssay = pendingAnsweredEssayIds.length > 0
+    const calculatedOfficialScore = calculateAutoScore(
+      sessionAnswersMap,
+      persistedEssayScores,
+      bonusPoints,
+      essayBonuses
+    )
+    // Essay yang masih menunggu penilaian tidak boleh mengubah nilai CBT tersimpan.
+    const newScore = isOverrideScore
+      ? requestedScore
+      : hasPendingAnsweredEssay
+        ? Number(selectedSessionForDetail.stored_score) || 0
+        : calculatedOfficialScore
+
     const { error: sessionError } = await supabase
       .from('exam_sessions')
       .update({
@@ -1090,56 +1155,37 @@ const handleSaveAssessment = async () => {
         score_override: isOverrideScore ? newScore : null
       })
       .eq('id', selectedSessionForDetail.id)
-
     if (sessionError) throw sessionError
 
-    // 3. Perbarui tampilan daftar hasil
     setSessions((prev) =>
-      prev.map((s) => {
-        if (s.id === selectedSessionForDetail.id) {
-          return {
-            ...s,
-            score: newScore,
-            earned_score: newScore,
-            accuracy_percentage: newScore,
-            bonus_points: bonusPoints,
-            score_override: isOverrideScore ? newScore : null,
-            rawAnswers: [
-              ...(s.rawAnswers || []).filter(
-                (answer: any) => !Object.prototype.hasOwnProperty.call(essayScores, String(answer.question_id))
-              ),
-              ...Object.entries(essayScores).map(([questionId, teacherScore]) => {
-                const existingAnswer = (s.rawAnswers || []).find(
-                  (answer: any) => String(answer.question_id) === questionId
-                )
-                return {
-                  ...existingAnswer,
-                  session_id: s.id,
-                  question_id: questionId,
-                  teacher_score: teacherScore,
-                  teacher_bonus: essayBonuses[questionId] ? 1 : 0,
-                }
-              }),
-            ],
-          }
+      prev.map((session) => {
+        if (session.id !== selectedSessionForDetail.id) return session
+        const retainedRows = (session.rawAnswers || []).filter(
+          (answer: any) => !Object.prototype.hasOwnProperty.call(updatedAnswerRows, String(answer.question_id))
+        )
+        return {
+          ...session,
+          score: newScore,
+          stored_score: newScore,
+          earned_score: newScore,
+          accuracy_percentage: newScore,
+          bonus_points: bonusPoints,
+          score_override: isOverrideScore ? newScore : null,
+          rawAnswers: [...retainedRows, ...Object.values(updatedAnswerRows)],
         }
-        return s
       })
     )
 
-    alert(
-  `✅ Nilai ${selectedSessionForDetail.full_name} berhasil diperbarui menjadi ${newScore}!`
-    )
-    
+    alert(`✅ Nilai ${selectedSessionForDetail.full_name} berhasil diperbarui menjadi ${newScore}!`)
     setGradingHasChanges(false)
     setSelectedSessionForDetail(null)
-    
-    } catch (e: any) {
-      alert(`Gagal menyimpan nilai: ${e.message}`)
-    } finally {
-      setIsSavingScore(false)
-    }
-    }
+  } catch (e: any) {
+    alert(`Gagal menyimpan nilai: ${e.message}`)
+  } finally {
+    setIsSavingScore(false)
+  }
+}
+
 // menampilkan nilai dan jawaban seluruh peserta
 const getQuestionGradingData = () => {
   const currentQuestion = essayQuestions[gradingQuestionIndex]
@@ -1153,7 +1199,7 @@ const getQuestionGradingData = () => {
     const rawAnswer = answer
       ? answer.user_answer ?? answer.selected_answers ?? answer.selected_option
       : null
-    const hasAnswer = hasMeaningfulGradingAnswer(rawAnswer)
+    const hasAnswer = hasSubmittedAnswer(rawAnswer)
     const savedScore =
       answer?.teacher_score !== null && answer?.teacher_score !== undefined
         ? Number(answer.teacher_score)
@@ -1555,7 +1601,7 @@ const handleSaveAllQuestionScores = async () => {
         const rawAnswer = answer
           ? answer.user_answer ?? answer.selected_answers ?? answer.selected_option
           : null
-        return hasMeaningfulGradingAnswer(rawAnswer) &&
+        return hasSubmittedAnswer(rawAnswer) &&
           (answer?.teacher_score === null || answer?.teacher_score === undefined)
       }).length
 
@@ -2316,7 +2362,7 @@ const handleSaveAllQuestionScores = async () => {
                               ans?.selected_answers ??
                               ans?.selected_option
             
-                            return hasMeaningfulGradingAnswer(answer)
+                            return hasSubmittedAnswer(answer)
                           }).length
             
                           const pendingEssays = essayQuestions.filter((q) => {
@@ -2328,7 +2374,7 @@ const handleSaveAllQuestionScores = async () => {
                               ans?.selected_answers ??
                               ans?.selected_option
             
-                            return hasMeaningfulGradingAnswer(answer) &&
+                            return hasSubmittedAnswer(answer) &&
                               (ans?.teacher_score === null || ans?.teacher_score === undefined)
                           }).length
             
@@ -3375,6 +3421,22 @@ const handleSaveAllQuestionScores = async () => {
                 </label>
               </div>
 
+              {gradingMode === 'student' && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
+                  <label className="flex items-start gap-2 font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confirmDefaultEssayScore}
+                      onChange={(e) => setConfirmDefaultEssayScore(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded"
+                    />
+                    <span>Tetapkan nilai otomatis 1 sebagai nilai resmi untuk essay yang belum diubah</span>
+                  </label>
+                  <p className="mt-1 pl-6 text-[10px] font-normal">
+                    Jika tidak dicentang, nilai 1 hanya pratinjau dan essay tetap menunggu penilaian guru.
+                  </p>
+                </div>
+              )}
               <div className="flex justify-between items-center gap-2">
                 <div className="flex items-center space-x-2">
                   <span className="font-bold text-slate-700">Nilai Akhir Terhitung:</span>
