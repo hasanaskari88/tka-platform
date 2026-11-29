@@ -1123,3 +1123,17 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [ ] QA browser dengan akun siswa untuk PG, PG kompleks, matriks, skip/review, XP, dan finish belum dilakukan. Build READY bukan bukti alur runtime telah lolos.
 - [ ] Maze/Maze V2 masih memakai finish_practice_attempt lama; Flashcard menggunakan RPC sesi tersendiri. Consumer admin/guru, monitor, analisis, LJK, dan bank soal belum seluruhnya dimigrasikan.
 - [ ] Akses kunci publik belum dicabut. Tunggu seluruh consumer dimigrasikan dan regresi lengkap sebelum perubahan ACL kolom publik.
+
+## 12. Migrasi halaman hasil dan penilaian guru — 29 November 2026
+
+- [x] Ditambahkan RPC `public.get_admin_exam_questions(uuid)` untuk menggabungkan konten soal dari `public.questions` dengan kunci/pembahasan dari `private.question_answer_keys`. EXECUTE hanya diberikan kepada `service_role`; anon dan authenticated tidak dapat memanggil RPC.
+- [x] Ditambahkan endpoint `GET /api/admin/exam/questions?examId=...`. Endpoint memverifikasi sesi dan role admin melalui `requireTrustedAdmin()`, memvalidasi UUID ujian, memanggil RPC memakai service-role client, serta mengirim respons dengan cache dinonaktifkan.
+- [x] Halaman `app/admin/exam/[id]/results/page.tsx` tidak lagi meminta `questions.select('*')` dari browser. Soal beserta kunci untuk analisis dan penilaian guru dimuat melalui endpoint server terverifikasi.
+- [x] Filter kelas pada halaman hasil dimulai dari `Semua Kelas`. Opsi/cakupan khusus `ASSIGNED` dan pembatasan bulk grading berdasarkan daftar penugasan wali kelas dihapus. Guru/admin dapat memilih filter kelas apa pun; penugasan kelas bukan batas akses.
+- [x] Aturan nilai essay yang sudah ada tidak diubah: essay kosong tetap dapat diberi `teacher_score`, `teacher_bonus`, bonus sesi, dan `score_override`; penyimpanan penilaian manual tetap memakai jalur yang telah ada.
+- [x] Verifikasi Production database: 1.672 soal publik, 1.672 kunci privat, 0 kunci hilang. Uji fungsi pada ujian sintetis yang sudah ada mengembalikan 50 soal termasuk kolom kunci dan pembahasan. ACL: anon=false, authenticated=false, service_role=true.
+- [x] Tidak ada data ujian, sesi CBT, jawaban siswa, atau attempt Practice yang diubah oleh pengujian ini.
+- [ ] Build Production untuk commit `44e5d173ab5066b992d674d84f14e12e1f7a0563` sedang berjalan; tunggu hasil READY/ERROR sebelum menyatakan deployment berhasil.
+- [ ] QA browser halaman hasil/penilaian belum dilakukan, termasuk membuka detail peserta, menyimpan nilai essay kosong, bonus, override, bulk grading, dan ekspor.
+- [ ] Hak akses global saat ini tetap mengikuti role `admin` pada `requireTrustedAdmin()`. Snapshot Production menunjukkan role profil hanya `admin` (9 akun) dan `student` (30 akun); dua akun yang tertaut ke penugasan guru saat ini juga ber-role admin. Belum ada identitas role `teacher` terpisah yang dapat dipakai untuk mengotorisasi guru non-admin tanpa menebak akun siswa. Perlu penetapan identitas/role guru secara eksplisit sebelum membuka akses global kepada akun non-admin.
+- [ ] Akses kunci lama pada `public.questions` belum dicabut. Konsumen admin lain (analisis terpisah, editor/bank soal, pratinjau, LJK, Live Monitor, Maze/Maze V2, dan consumer lainnya) masih harus dimigrasikan dan diuji.
