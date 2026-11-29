@@ -45,7 +45,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const allowedActions=['archive','restore','delete','delete_all_archived']
     if(!allowedActions.includes(action))return NextResponse.json({error:'Tindakan pengelolaan catatan tidak valid.'},{status:400})
     if(action!=='delete_all_archived'&&(!eventIds?.length||eventIds.length>500))return NextResponse.json({error:'Pilih minimal satu dan maksimal 500 catatan.'},{status:400})
-    if(eventIds&&eventIds.some((value)=>!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)))return NextResponse.json({error:'ID catatan tidak valid.'},{status:400})
+    if(eventIds&&eventIds.some((value: string)=>!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)))return NextResponse.json({error:'ID catatan tidak valid.'},{status:400})
     const {data,error}=await auth.adminClient.rpc('manage_exam_proctor_events',{
       p_exam_id:id,p_actor_id:auth.userId,p_action:action,p_event_ids:eventIds,
       p_reason:typeof body?.reason==='string'?body.reason.slice(0,500):null,
