@@ -488,8 +488,8 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
       let autoMaxPoints = 0
       let pendingEssayCount = 0
 
-      // Nilai sementara hanya memakai soal otomatis. Essay yang sudah dinilai
-      // baru digabungkan ke nilai final dan essay kosong dihitung nol.
+      // Nilai sementara memakai bobot seluruh soal. Essay yang belum dinilai
+      // tetap masuk penyebut dan menyumbang 0 sampai guru menetapkan nilainya.
       if (questionData && questionData.length > 0) {
         questionData.forEach((q) => {
           const qMaxScore = Number(q.max_score) || 1
@@ -522,10 +522,9 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         })
       }
 
-      const temporaryScore = autoMaxPoints > 0
-        ? Math.round((autoPointsEarned / autoMaxPoints) * 100)
-        : 0
-      const calculatedFinalScore = totalMaxPoints > 0
+      // Essay yang belum dinilai sudah dihitung 0 pada totalPointsEarned,
+      // tetapi bobotnya tetap berada dalam totalMaxPoints.
+      const provisionalOrFinalScore = totalMaxPoints > 0
         ? Math.round((totalPointsEarned / totalMaxPoints) * 100)
         : 0
       const isProvisional = pendingEssayCount > 0
@@ -534,7 +533,7 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
           ? Number(session.score_override)
           : Math.min(
               100,
-              Math.max(0, (isProvisional ? temporaryScore : calculatedFinalScore) + (Number(session.bonus_points) || 0))
+              Math.max(0, provisionalOrFinalScore + (Number(session.bonus_points) || 0))
             )
 
       const finishTime = session.end_time || session.submitted_at || session.completed_at || null
@@ -889,7 +888,9 @@ const getFilteredGradingQuestions = () => {
       const rawAnswer = map[q.id]
       const hasAnswer = hasSubmittedAnswer(rawAnswer)
 
-      initialEssayScores[q.id] = savedScore !== undefined ? savedScore : hasAnswer ? 1 : 0
+      // Jawaban essay yang belum dinilai bernilai 0 dalam nilai sementara.
+      // Nilai 1 hanya diberikan jika guru mengaktifkan opsi penetapan otomatis.
+      initialEssayScores[q.id] = savedScore !== undefined ? savedScore : 0
       const savedAnswer = (session.rawAnswers || []).find((ans: any) => String(ans.question_id) === String(q.id))
       initialEssayBonuses[q.id] = Number(savedAnswer?.teacher_bonus) > 0
     })
@@ -937,18 +938,11 @@ const getFilteredGradingQuestions = () => {
       })
       setSessionAnswerPhotos(grouped)
 
-      const updatedEssayScores = { ...initialEssayScores }
-      Object.keys(grouped).forEach((questionId) => {
-        if (answerScoreMap[questionId] !== undefined) return
-        const textAnswer = map[questionId]
-        const hasText = typeof textAnswer === 'string'
-          ? textAnswer.replace(/<[^>]*>/g, ' ').trim().length > 0
-          : Boolean(textAnswer)
-        if (!hasText) updatedEssayScores[questionId] = 1
-      })
-      setEssayScores(updatedEssayScores)
+      // Foto jawaban tanpa nilai guru tetap menunggu penilaian dan bernilai 0 sementara.
+      // Jangan mengisi nilai pratinjau 1 secara otomatis.
+      setEssayScores(initialEssayScores)
       if (!overrideActive) {
-        setCustomFinalScore(calculateAutoScore(map, updatedEssayScores, savedBonus, initialEssayBonuses))
+        setCustomFinalScore(calculateAutoScore(map, initialEssayScores, savedBonus, initialEssayBonuses))
       }
     } catch (error) {
       console.error('Gagal memuat foto jawaban siswa:', error)
@@ -1140,12 +1134,10 @@ const handleSaveAssessment = async () => {
       bonusPoints,
       essayBonuses
     )
-    // Essay yang masih menunggu penilaian tidak boleh mengubah nilai CBT tersimpan.
-    const newScore = isOverrideScore
-      ? requestedScore
-      : hasPendingAnsweredEssay
-        ? Number(selectedSessionForDetail.stored_score) || 0
-        : calculatedOfficialScore
+    // Nilai sementara menghitung seluruh bobot ujian. Essay yang belum dinilai
+    // menyumbang 0, tetapi tetap ditandai menunggu. Setelah semua dinilai,
+    // rumus yang sama menjadi nilai final. Override hanya berlaku jika guru aktifkan.
+    const newScore = isOverrideScore ? requestedScore : calculatedOfficialScore
 
     const { error: sessionError } = await supabase
       .from('exam_sessions')
@@ -1176,7 +1168,11 @@ const handleSaveAssessment = async () => {
       })
     )
 
-    alert(`✅ Nilai ${selectedSessionForDetail.full_name} berhasil diperbarui menjadi ${newScore}!`)
+    alert(
+      hasPendingAnsweredEssay && !isOverrideScore
+        ? `✅ Nilai sementara ${selectedSessionForDetail.full_name} tersimpan: ${newScore}. Masih ada ${pendingAnsweredEssayIds.length} essay menunggu penilaian.`
+        : `✅ Nilai final ${selectedSessionForDetail.full_name} berhasil diperbarui menjadi ${newScore}!`
+    )
     setGradingHasChanges(false)
     setSelectedSessionForDetail(null)
   } catch (e: any) {
