@@ -33,7 +33,7 @@ function evaluate(question: any, answer: any, teacherScore: number | null) {
   const type = question.question_type || 'multiple_choice'
   const max = Number(question.max_score) || 1
   if (type === 'essay' || type === 'uraian') {
-    const text = typeof answer === 'string' ? answer.replace(/<[^>]*>/g, ' ').trim() : String(answer ?? '').trim()
+    const text = typeof answer === 'string' ? answer.replace(/<br\\s*\\/?\\s*>/gi, ' ').replace(/<\\/p\\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').replace(/[\\u00a0\\u200b-\\u200d\\uFEFF]/gi, ' ').trim() : String(answer ?? '').trim()
     if (teacherScore !== null) {
       const points = Math.max(0, Math.min(max, teacherScore))
       return { isCorrect: points > 0, isUnanswered: false, isPending: false, isGraded: true, ratio: max > 0 ? points / max : 0, points }
@@ -76,8 +76,8 @@ function evaluate(question: any, answer: any, teacherScore: number | null) {
 }
 
 export async function GET(request: Request) {
+  await connection()
   try {
-    await connection()
     const url = new URL(request.url)
     const sessionId = url.searchParams.get('session_id') || ''
     const examId = url.searchParams.get('exam_id') || ''
