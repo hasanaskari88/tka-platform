@@ -1045,3 +1045,17 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 - [x] Tidak ada perubahan aplikasi atau deployment. Alur CBT/Practice yang berjalan tetap memakai jalur lama.
 - [ ] Belum dilakukan uji anon/siswa terhadap tabel privat melalui Data API; belum dilakukan karena belum ada consumer server baru. Privilege tabel telah dibatasi ke `service_role`.
 - [ ] Tahap berikutnya: implementasi jalur server-side untuk CBT dan Force Submit, kemudian Practice serta konsumen admin/hasil. Setelah seluruh konsumen beralih dan diuji, baru tutup akses publik pada kolom kunci di `public.questions`.
+
+
+#### Tahap 2 — Force Submit membaca kunci privat
+
+- [x] Fungsi `private.finalize_timed_out_force_submissions()` dialihkan dari kolom kunci di `public.questions` ke `private.question_answer_keys`.
+- [x] Fungsi memeriksa kelengkapan kunci privat untuk seluruh soal non-essay sebelum memfinalisasi sesi. Jika ada kunci yang hilang, proses gagal-tertutup dan tidak menghasilkan nilai yang keliru.
+- [x] Rumus PG, PG kompleks (parsial dengan pengurangan pilihan salah), dan matriks dipertahankan; essay/uraian tetap di luar penilaian otomatis.
+- [x] Simulasi transaksi dengan data ujian sintetis: PG benar, PG salah, PG kompleks parsial, matriks parsial. Hasil yang diharapkan 62,5 dan 1 jawaban benar; fungsi menghasilkan hasil tersebut.
+- [x] Seluruh fixture simulasi di-ROLLBACK; tidak ada ujian, sesi, atau jawaban simulasi yang tertinggal di Production.
+- [x] Migration Production berhasil diterapkan: `20261129095000_force_submit_uses_private_answer_keys`.
+- [x] Verifikasi pascamigrasi: definisi fungsi membaca `private.question_answer_keys`; 1.672 soal dan 1.672 kunci privat tetap utuh.
+- [x] Kondisi CBT nyata sebelum/sesudah: 1 sesi aktif dan 28 jawaban aktif tetap sama; 3.727 jawaban bernilai manual tetap sama.
+- [ ] Belum menutup akses publik pada kunci lama. Browser CBT, ringkasan, Practice, dan admin masih perlu dialihkan secara bertahap sebelum pembatasan kolom kunci publik.
+- [ ] Tidak ada deployment aplikasi pada tahap ini; hanya fungsi database terjadwal yang berubah. Ujian aktif tidak disentuh.
