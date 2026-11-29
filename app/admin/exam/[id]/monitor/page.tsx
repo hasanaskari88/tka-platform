@@ -38,6 +38,9 @@ function MonitorContent() {
   const [proctorRequireFullscreen, setProctorRequireFullscreen] = useState(true)
   const [proctorMaxViolations, setProctorMaxViolations] = useState(3)
   const [proctorSaving, setProctorSaving] = useState(false)
+  const [proctorChangeReason, setProctorChangeReason] = useState('')
+  const [proctorPauseActiveSessions, setProctorPauseActiveSessions] = useState(false)
+  const [proctorChanges, setProctorChanges] = useState<any[]>([])
   const [proctorEvents, setProctorEvents] = useState<any[]>([])
   const [sessionNotes, setSessionNotes] = useState<any[]>([])
   const [proctorHistoryStatus, setProctorHistoryStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
@@ -120,6 +123,7 @@ function MonitorContent() {
           noteResponse.json(),
         ])
         setProctorEvents(Array.isArray(eventPayload.events) ? eventPayload.events : [])
+        setProctorChanges(Array.isArray(eventPayload.changes) ? eventPayload.changes : [])
         setSessionNotes(Array.isArray(notePayload.notes) ? notePayload.notes : [])
         setProctorHistoryStatus('loaded')
       }
@@ -199,10 +203,16 @@ function MonitorContent() {
   }
 
   const handleSaveProctorSettings = async () => {
-    if (sessions.length > 0) {
-      alert('Pengaturan pengawasan terkunci karena sesi peserta sudah dibuat. Atur pengawasan dari Bank Soal sebelum ujian dimulai.')
+    if (sessions.length > 0 && !proctorChangeReason.trim()) {
+      alert('Tuliskan alasan perubahan pengawasan agar tercatat dalam riwayat.')
       return
     }
+    const changedDuringExam = sessions.some((session) => ['ongoing', 'paused'].includes(session.status))
+    const confirmation = changedDuringExam
+      ? `Terapkan perubahan kepada sesi aktif/yang sedang Pause?${proctorPauseActiveSessions ? '\\n\\nSesi yang masih mengerjakan akan dijeda terlebih dahulu. Waktu ujian berhenti sesuai mekanisme Pause.' : '\\n\\nPerubahan diterapkan tanpa menjeda sesi.'}\\n\\nJawaban dan hitungan pelanggaran tidak dihapus.`
+      : 'Simpan pengaturan pengawasan?'
+    if (!confirm(confirmation)) return
+
     setProctorSaving(true)
     try {
       const response = await fetch(`/api/admin/exams/${examId}/proctor-settings`, {
@@ -212,13 +222,19 @@ function MonitorContent() {
           enabled: proctorEnabled,
           requireFullscreen: proctorRequireFullscreen,
           maxViolations: proctorMaxViolations,
+          reason: proctorChangeReason,
+          pauseSessions: proctorPauseActiveSessions,
         }),
       })
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Pengaturan gagal disimpan.')
       setExam((current: any) => ({ ...current, ...payload.settings }))
       proctorDirtyRef.current = false
-      alert('Pengaturan pengawasan berhasil disimpan.')
+      setProctorChangeReason('')
+      setProctorPauseActiveSessions(false)
+      alert(payload.result?.changed
+        ? `Pengaturan versi ${payload.result.version} berhasil diterapkan. ${payload.result.paused_sessions || 0} sesi dijeda.`
+        : 'Tidak ada perubahan konfigurasi yang perlu disimpan.')
       await fetchData()
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Pengaturan pengawasan gagal disimpan.')
@@ -655,27 +671,57 @@ function MonitorContent() {
               <h2 className="text-sm font-black text-slate-800">🔐 Pengaturan Pengawasan Ujian</h2>
               <p className="mt-1 text-[11px] text-slate-500">Pelanggaran mencapai batas akan menjeda sesi. Jawaban tidak dikumpulkan otomatis.</p>
             </div>
-            <button type="button" onClick={handleSaveProctorSettings} disabled={proctorSaving || sessions.length > 0} className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">
-              {proctorSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+            <button type="button" onClick={handleSaveProctorSettings} disabled={proctorSaving} className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">
+              {proctorSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
             </button>
           </div>
-          {sessions.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">Pengaturan dikunci: sesi peserta sudah pernah dibuat. Riwayat pengawasan tetap dapat dilihat di halaman ini.</p>}
+          {sessions.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">Konfigurasi awal sudah terkunci. Perubahan darurat kini dicatat sebagai versi baru dan diberitahukan kepada siswa aktif.</p>}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
-              <input type="checkbox" checked={proctorEnabled} onChange={(e) => { proctorDirtyRef.current = true; setProctorEnabled(e.target.checked) }} disabled={sessions.length > 0} />
+              <input type="checkbox" checked={proctorEnabled} onChange={(e) => { proctorDirtyRef.current = true; setProctorEnabled(e.target.checked) }} />
               Aktifkan pengawasan
             </label>
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
-              <input type="checkbox" checked={proctorRequireFullscreen} onChange={(e) => { proctorDirtyRef.current = true; setProctorRequireFullscreen(e.target.checked) }} disabled={!proctorEnabled || sessions.length > 0} />
+              <input type="checkbox" checked={proctorRequireFullscreen} onChange={(e) => { proctorDirtyRef.current = true; setProctorRequireFullscreen(e.target.checked) }} disabled={!proctorEnabled} />
               Wajib Full Screen
             </label>
             <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
               Batas pelanggaran
-              <select value={proctorMaxViolations} onChange={(e) => { proctorDirtyRef.current = true; setProctorMaxViolations(Number(e.target.value)) }} disabled={!proctorEnabled || sessions.length > 0} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
+              <select value={proctorMaxViolations} onChange={(e) => { proctorDirtyRef.current = true; setProctorMaxViolations(Number(e.target.value)) }} disabled={!proctorEnabled} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
                 {[1,2,3,4,5,6,7,8,9,10,15,20,25,30,50].map((value) => <option key={value} value={value}>{value} kali</option>)}
               </select>
             </label>
           </div>
+          {sessions.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <label className="block text-[11px] font-bold text-amber-950">
+                Alasan perubahan (wajib untuk ujian yang sudah memiliki sesi)
+                <textarea value={proctorChangeReason} onChange={(e) => setProctorChangeReason(e.target.value.slice(0, 500))} maxLength={500} rows={2} placeholder="Contoh: kondisi jaringan sekolah, penyesuaian pengawasan darurat..." className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2 text-xs text-slate-800"/>
+              </label>
+              <label className="flex items-start gap-2 text-[11px] font-semibold text-amber-950">
+                <input type="checkbox" checked={proctorPauseActiveSessions} onChange={(e) => setProctorPauseActiveSessions(e.target.checked)} className="mt-0.5"/>
+                Jeda semua sesi yang masih mengerjakan sebelum menerapkan perubahan. Sesi yang sudah Pause tetap Pause.
+              </label>
+              <p className="text-[10px] leading-relaxed text-amber-800">Jika tidak dicentang, perubahan pengawasan diterapkan tanpa menghentikan timer. Gunakan Pause bila perubahan membutuhkan penyesuaian siswa. Sesi selesai tidak diubah.</p>
+            </div>
+          )}
+          {proctorChanges.length > 0 && (
+            <div className="border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-xs font-black text-slate-700">🕘 Riwayat Perubahan Pengawasan</h3>
+              <div className="max-h-64 space-y-2 overflow-y-auto">
+                {proctorChanges.map((change) => (
+                  <article key={change.id} className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-slate-800">
+                      <span>Versi {change.version} · {profiles.find((profile) => profile.id === change.changed_by)?.full_name || 'Guru/Admin'}</span>
+                      <time className="font-normal text-slate-500">{new Date(change.created_at).toLocaleString('id-ID')}</time>
+                    </div>
+                    <p className="mt-1 text-slate-700">{change.reason}</p>
+                    <p className="mt-1 text-slate-500">Sesi terdampak: {change.affected_sessions} · Dijeda: {change.paused_sessions}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="border-t border-slate-100 pt-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-black text-slate-700">📝 Catatan Pribadi Siswa</h3>
