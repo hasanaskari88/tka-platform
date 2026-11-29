@@ -26,7 +26,8 @@ export async function POST(request: Request) {
     const body = await request.json()
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
     const eventType = body.eventType
-    if (!UUID_PATTERN.test(sessionId) || !['tab_hidden', 'fullscreen_exit'].includes(eventType)) {
+    const eventId = typeof body.eventId === 'string' ? body.eventId : crypto.randomUUID()
+    if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(eventId) || !['tab_hidden', 'fullscreen_exit'].includes(eventType)) {
       return NextResponse.json({ error: 'Data pelanggaran tidak valid.' }, { status: 400 })
     }
 
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       p_session_id: sessionId,
       p_user_id: user.id,
       p_event_type: eventType,
+      p_event_id: eventId,
     })
     if (error) {
       console.error('Pencatatan pelanggaran ujian gagal:', error)

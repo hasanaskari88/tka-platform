@@ -127,7 +127,7 @@ function ExamEngineContent() {
   const [studentNoteStatus, setStudentNoteStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [showStudentNote, setShowStudentNote] = useState(false)
   const hasEnteredFullscreenRef = useRef(false)
-  const lastProctorEventAtRef = useRef(0)
+  const proctorQueueRef = useRef<Array<{ eventId: string; eventType: 'tab_hidden' | 'fullscreen_exit' }>>([])
 
   // Ref untuk menghindari stale closure dan submit ganda
   const userAnswersRef = useRef<{ [key: string]: any }>({})
@@ -880,44 +880,99 @@ function ExamEngineContent() {
     return () => window.clearTimeout(timer)
   }, [sessionId, studentNote, studentNoteLoaded, sessionStatus])
 
-  // Pengawasan perpindahan tab dan keluarnya Full Screen.
-  // Server menghitung pelanggaran secara atomik dan menjeda sesi ketika batas tercapai.
+  // Antrean pengawasan lokal: retry memakai ID tetap agar server tidak menghitung ganda.
   useEffect(() => {
-    if (!exam?.proctor_enabled || !sessionId || sessionStatus !== 'ongoing') return
+    if (!exam?.proctor_enabled || !sessionId || !['ongoing', 'paused'].includes(sessionStatus)) return
+    const storageKey = `tka:proctor-events:${sessionId}`
+    let flushing = false
 
-    const sendProctorEvent = async (eventType: 'tab_hidden' | 'fullscreen_exit') => {
-      const now = Date.now()
-      if (now - lastProctorEventAtRef.current < 1500) return
-      lastProctorEventAtRef.current = now
-
+    const persistQueue = () => {
       try {
-        const response = await fetch('/api/exam/proctor-event', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId, eventType }),
-          keepalive: true,
-        })
-        const payload = await response.json()
-        if (!response.ok) throw new Error(payload.error || 'Pelanggaran belum tercatat.')
-        if (Number.isFinite(Number(payload.violation_count))) {
-          setProctorViolationCount(Number(payload.violation_count))
-        }
-        if (payload.accepted) {
-          const label = eventType === 'tab_hidden' ? 'berpindah tab' : 'keluar dari Full Screen'
-          setProctorNotice(`Terdeteksi ${label}. Peringatan ${payload.violation_count} dari ${payload.max_violations}.`)
-        }
-        if (payload.paused || payload.status === 'paused') {
-          setSessionStatus('paused')
-          setProctorNotice('Batas pelanggaran tercapai. Ujian dijeda dan menunggu izin admin.')
-        }
+        sessionStorage.setItem(storageKey, JSON.stringify(proctorQueueRef.current))
+        return true
       } catch (error) {
-        console.error('Gagal mengirim catatan pengawasan:', error)
-        setProctorNotice('Catatan pengawasan belum terkirim. Periksa koneksi dan jangan tutup halaman.')
+        console.warn('Antrean pengawasan tidak dapat disimpan di perangkat:', error)
+        return false
       }
     }
 
+    if (proctorQueueRef.current.length === 0) {
+      try {
+        const saved = sessionStorage.getItem(storageKey)
+        if (saved) {
+          const parsed = JSON.parse(saved)
+          if (Array.isArray(parsed)) {
+            proctorQueueRef.current = parsed.filter((item) =>
+              item && typeof item.eventId === 'string' &&
+              ['tab_hidden', 'fullscreen_exit'].includes(item.eventType)
+            ).slice(0, 50)
+          }
+        }
+      } catch (error) {
+        console.warn('Antrean pengawasan sebelumnya tidak dapat dibaca:', error)
+      }
+    }
+
+    const flushQueue = async () => {
+      if (flushing || !navigator.onLine || proctorQueueRef.current.length === 0) return
+      flushing = true
+      try {
+        while (navigator.onLine && proctorQueueRef.current.length > 0) {
+          const item = proctorQueueRef.current[0]
+          const response = await fetch('/api/exam/proctor-event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sessionId, eventType: item.eventType, eventId: item.eventId }),
+            keepalive: true,
+          })
+          const payload = await response.json()
+          if (!response.ok) throw new Error(payload.error || 'Pelanggaran belum dapat dicatat.')
+
+          // Server sudah menjawab: aman menghapus item. Respons yang hilang akan
+          // diulang dengan ID sama dan dikenali sebagai duplikat oleh database.
+          proctorQueueRef.current = proctorQueueRef.current.filter((queued) => queued.eventId !== item.eventId)
+          persistQueue()
+          if (Number.isFinite(Number(payload.violation_count))) {
+            setProctorViolationCount(Number(payload.violation_count))
+          }
+          if (payload.accepted && !payload.duplicate) {
+            const label = item.eventType === 'tab_hidden' ? 'berpindah tab' : 'keluar dari Full Screen'
+            setProctorNotice(`Terdeteksi ${label}. Peringatan ${payload.violation_count} dari ${payload.max_violations}.`)
+          }
+          if (payload.paused || payload.status === 'paused') {
+            setSessionStatus('paused')
+            setProctorNotice('Batas pelanggaran tercapai. Ujian dijeda dan menunggu izin admin.')
+          }
+        }
+        if (proctorQueueRef.current.length === 0) {
+          try { sessionStorage.removeItem(storageKey) } catch {}
+        }
+      } catch (error) {
+        console.error('Gagal mengirim catatan pengawasan; antrean dipertahankan:', error)
+        setProctorNotice('Catatan pengawasan menunggu koneksi. Ujian dan jawaban tetap berjalan; sistem akan mencoba mengirim ulang.')
+      } finally {
+        flushing = false
+      }
+    }
+
+    const enqueueProctorEvent = (eventType: 'tab_hidden' | 'fullscreen_exit') => {
+      if (proctorQueueRef.current.length >= 50) {
+        setProctorNotice('Antrean pengawasan penuh. Pastikan koneksi internet tersedia dan hubungi pengawas.')
+        return
+      }
+      proctorQueueRef.current.push({ eventId: crypto.randomUUID(), eventType })
+      const saved = persistQueue()
+      if (!saved) {
+        setProctorNotice('Catatan pengawasan sedang dikirim. Jangan tutup halaman sebelum koneksi pulih.')
+      } else if (!navigator.onLine) {
+        setProctorNotice('Koneksi terputus. Catatan pengawasan disimpan sementara dan akan dikirim saat internet pulih.')
+      }
+      void flushQueue()
+    }
+
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') sendProctorEvent('tab_hidden')
+      if (document.visibilityState === 'hidden') enqueueProctorEvent('tab_hidden')
+      else void flushQueue()
     }
     const handleFullscreenChange = () => {
       const active = Boolean(document.fullscreenElement)
@@ -926,17 +981,24 @@ function ExamEngineContent() {
         hasEnteredFullscreenRef.current = true
         setFullscreenError(null)
       } else if (hasEnteredFullscreenRef.current && exam?.proctor_require_fullscreen) {
-        sendProctorEvent('fullscreen_exit')
+        enqueueProctorEvent('fullscreen_exit')
       }
     }
+    const handleOnline = () => { void flushQueue() }
 
     setFullscreenActive(Boolean(document.fullscreenElement))
     if (document.fullscreenElement) hasEnteredFullscreenRef.current = true
     document.addEventListener('visibilitychange', handleVisibilityChange)
     document.addEventListener('fullscreenchange', handleFullscreenChange)
+    window.addEventListener('online', handleOnline)
+    const retryInterval = window.setInterval(() => { void flushQueue() }, 5000)
+    void flushQueue()
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       document.removeEventListener('fullscreenchange', handleFullscreenChange)
+      window.removeEventListener('online', handleOnline)
+      window.clearInterval(retryInterval)
     }
   }, [exam?.proctor_enabled, exam?.proctor_require_fullscreen, sessionId, sessionStatus])
 
