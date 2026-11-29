@@ -3083,60 +3083,30 @@ const handleSaveAllQuestionScores = async () => {
       {selectedSessionForDetail && !showPrintCertModal && (
         <div className="fixed inset-0 bg-slate-100 z-50 flex items-stretch justify-stretch">
         <div className="bg-white w-full h-full flex flex-col overflow-hidden">
-            <div className="px-3 py-1.5 bg-slate-900 text-white flex justify-between items-center gap-2 shrink-0">
-              <div className="min-w-0">
-                <span className="text-[10px] bg-indigo-500 px-2 py-0.5 rounded font-bold uppercase">
-                  PENILAIAN SISWA
-                </span>
-                <h3 className="text-sm font-bold mt-1">
+            <div className="px-2.5 py-2 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-x-3 gap-y-1 shrink-0">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="hidden sm:inline-flex shrink-0 text-[9px] bg-indigo-500 px-1.5 py-0.5 rounded font-bold uppercase">PENILAIAN</span>
+                <h3 className="min-w-0 truncate text-xs sm:text-sm font-bold">
                   📝 Lembar Jawaban: {selectedSessionForDetail.full_name}
                 </h3>
-                <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => goToGradingSession(gradingSessionIndex - 1)}
-                    disabled={gradingSessionIndex <= 0}
-                    className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-semibold"
-                  >
-                    ← Sebelumnya
-                  </button>
-            
-                  <span className="text-xs text-slate-300">
-                    Peserta {gradingSessionIndex + 1} dari {gradingSortedSessions.length}
-                  </span>
-            
-                  <button
-                    type="button"
-                    onClick={() => goToGradingSession(gradingSessionIndex + 1)}
-                    disabled={gradingSessionIndex >= gradingSortedSessions.length - 1}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-semibold"
-                  >
-                    Berikutnya →
-                  </button>
-                </div>
               </div>
-            
-              <button
-                onClick={() => {
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button type="button" onClick={() => goToGradingSession(gradingSessionIndex - 1)} disabled={gradingSessionIndex <= 0} aria-label="Peserta sebelumnya" className="rounded-md bg-slate-700 px-2 py-1 text-[10px] font-semibold hover:bg-slate-600 disabled:opacity-30">← Sebelumnya</button>
+                <span className="whitespace-nowrap text-[10px] text-slate-300">Peserta {gradingSessionIndex + 1}/{gradingSortedSessions.length}</span>
+                <button type="button" onClick={() => goToGradingSession(gradingSessionIndex + 1)} disabled={gradingSessionIndex >= gradingSortedSessions.length - 1} aria-label="Peserta berikutnya" className="rounded-md bg-indigo-600 px-2 py-1 text-[10px] font-semibold hover:bg-indigo-500 disabled:opacity-30">Berikutnya →</button>
+                <button onClick={() => {
                   if (gradingHasChanges) {
-                    const confirmLeave = window.confirm(
-                      'Ada perubahan nilai yang belum disimpan. Yakin ingin menutup penilaian?'
-                    )
-              
+                    const confirmLeave = window.confirm('Ada perubahan nilai yang belum disimpan. Yakin ingin menutup penilaian?')
                     if (!confirmLeave) return
                   }
-              
                   setGradingHasChanges(false)
                   setSelectedSessionForDetail(null)
-                }}
-                className="text-white font-bold text-sm hover:text-rose-300"
-              >
-                ✕
-              </button>
+                }} aria-label="Tutup penilaian" className="ml-1 px-1 text-white font-bold text-base hover:text-rose-300">✕</button>
+              </div>
             </div>
 
             
-          <div className="p-3 md:p-4 overflow-y-auto space-y-4 flex-1 text-sm">
+          <div className="p-2 md:p-3 overflow-y-auto space-y-3 flex-1 text-sm">
           {/* FILTER JENIS SOAL */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -3330,12 +3300,12 @@ const handleSaveAllQuestionScores = async () => {
                     {/* Input Penilaian Manual Khusus Soal Essay (Default Skor = 3) */}
                     {isEssay && (
                       <div className="space-y-3 pt-2 border-t border-slate-200">
-                        <div className="flex flex-wrap items-center justify-between gap-3 bg-indigo-50/50 p-3 rounded-xl border border-indigo-100">
-                          <div>
-                            <span className="font-bold text-indigo-950 text-xs block">✏️ Input Skor Uraian / Essay:</span>
-                            <span className="text-[10px] text-slate-500">Nilai akhir tetap ditentukan guru (0 s.d. {qMax})</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-indigo-50/50 px-2.5 py-2">
+                          <div className="min-w-0">
+                            <span className="font-bold text-indigo-950 text-[11px] block">✏️ Nilai Essay</span>
+                            <span className="text-[9px] text-slate-500">Guru menentukan nilai (0–{qMax})</span>
                           </div>
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center gap-1.5">
                             <input
                               type="number"
                               min={0}
@@ -3343,32 +3313,26 @@ const handleSaveAllQuestionScores = async () => {
                               step={0.5}
                               value={essayScores[q.id] ?? 0}
                               onChange={(e) => handleEssayScoreChange(q.id, Number(e.target.value), qMax)}
-                              className="w-24 p-1.5 border-2 border-indigo-400 rounded-lg text-center font-black text-sm text-indigo-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                              aria-label={`Nilai essay maksimal ${qMax}`}
+                              className="w-16 rounded-lg border-2 border-indigo-400 bg-white p-1.5 text-center text-sm font-black text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                             />
-                            <span className="font-bold text-indigo-900 text-xs">/ {qMax} Poin</span>
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                              <p className="text-xs font-bold text-violet-950">Bantuan penilaian AI</p>
-                              <p className="text-[10px] text-violet-800">AI memberi saran skor dan alasan. Tidak langsung menyimpan atau menetapkan nilai.</p>
-                            </div>
+                            <span className="font-bold text-indigo-900 text-[11px]">/ {qMax}</span>
                             <button
                               type="button"
                               onClick={() => requestAiEssaySuggestion(q, rawAns, qMax)}
                               disabled={aiEssayLoading[q.id] || evalRes.isUnanswered}
-                              className="rounded-lg bg-violet-700 px-3 py-2 text-xs font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+                              title="AI memberi saran dan alasan, tidak otomatis menyimpan atau menetapkan nilai"
+                              className="rounded-lg bg-violet-700 px-2.5 py-2 text-[10px] font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                              {aiEssayLoading[q.id] ? 'AI sedang menilai...' : '✨ Minta saran skor AI'}
+                              {aiEssayLoading[q.id] ? 'Menilai…' : '✨ Saran AI'}
                             </button>
                           </div>
+                        </div>
 
-                          {aiEssaySuggestions[q.id]?.error && (
-                            <p role="alert" className="text-xs text-rose-700">{aiEssaySuggestions[q.id].error}</p>
-                          )}
-                          {aiEssaySuggestions[q.id] && !aiEssaySuggestions[q.id].error && (
+                        {aiEssaySuggestions[q.id]?.error && (
+                          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{aiEssaySuggestions[q.id].error}</p>
+                        )}
+                        {aiEssaySuggestions[q.id] && !aiEssaySuggestions[q.id].error && (
                             <div className="rounded-lg border border-violet-200 bg-white p-3 space-y-2 text-xs text-slate-700">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="font-bold text-violet-900">Saran AI: {aiEssaySuggestions[q.id].suggestedScore} / {qMax} poin · {aiEssaySuggestions[q.id].provider}</p>
@@ -3395,48 +3359,23 @@ const handleSaveAllQuestionScores = async () => {
 
             {/* PANEL CONTROL NILAI BONUS & OVERRIDE */}
             <div className="px-3 py-1.5 border-t bg-slate-100 space-y-1 font-sans text-xs shrink-0">
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
-                <div className="flex items-center space-x-2">
-                  <label className="font-bold text-slate-700">🎁 Nilai Bonus / Tambahan:</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={bonusPoints}
-                    onChange={(e) => handleBonusChange(Number(e.target.value))}
-                    disabled={isOverrideScore}
-                    className="w-20 px-2 py-1 border rounded font-bold text-center text-indigo-700 disabled:bg-slate-100 disabled:text-slate-400"
-                  />
-                  <span className="text-[11px] text-slate-500">Poin</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+                <div className="flex items-center gap-1.5">
+                  <label className="text-[10px] font-bold text-slate-700">🎁 Bonus:</label>
+                  <input type="number" min={0} max={100} value={bonusPoints} onChange={(e) => handleBonusChange(Number(e.target.value))} disabled={isOverrideScore} aria-label="Nilai bonus tambahan" className="w-14 rounded border px-1.5 py-1 text-center text-xs font-bold text-indigo-700 disabled:bg-slate-100 disabled:text-slate-400" />
+                  <span className="text-[10px] text-slate-500">poin</span>
                 </div>
-
-                <label className="flex items-center space-x-2 font-bold text-indigo-900 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={isOverrideScore}
-                    onChange={(e) => handleOverrideToggle(e.target.checked)}
-                    className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>⚙️ Override / Input Nilai Manual Total</span>
+                {gradingMode === 'student' && (
+                  <label title="Jika tidak dicentang, nilai 1 hanya pratinjau dan essay tetap menunggu penilaian guru." className="flex items-center gap-1.5 text-[10px] font-semibold text-amber-900 cursor-pointer select-none">
+                    <input type="checkbox" checked={confirmDefaultEssayScore} onChange={(e) => setConfirmDefaultEssayScore(e.target.checked)} className="h-3.5 w-3.5 rounded" />
+                    <span>Tetapkan nilai 1 otomatis</span>
+                  </label>
+                )}
+                <label className="ml-auto flex items-center gap-1.5 text-[10px] font-bold text-indigo-900 cursor-pointer select-none">
+                  <input type="checkbox" checked={isOverrideScore} onChange={(e) => handleOverrideToggle(e.target.checked)} className="h-3.5 w-3.5 rounded text-indigo-600 focus:ring-indigo-500" />
+                  <span>⚙️ Override total</span>
                 </label>
               </div>
-
-              {gradingMode === 'student' && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
-                  <label className="flex items-start gap-2 font-bold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={confirmDefaultEssayScore}
-                      onChange={(e) => setConfirmDefaultEssayScore(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded"
-                    />
-                    <span>Tetapkan nilai otomatis 1 sebagai nilai resmi untuk essay yang belum diubah</span>
-                  </label>
-                  <p className="mt-1 pl-6 text-[10px] font-normal">
-                    Jika tidak dicentang, nilai 1 hanya pratinjau dan essay tetap menunggu penilaian guru.
-                  </p>
-                </div>
-              )}
               <div className="flex justify-between items-center gap-2">
                 <div className="flex items-center space-x-2">
                   <span className="font-bold text-slate-700">Nilai Akhir Terhitung:</span>
