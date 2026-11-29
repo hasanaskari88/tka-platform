@@ -173,6 +173,11 @@ function MonitorContent() {
     new Set(sessions.map((s) => profileMap.get(s.user_id)?.class_code || '-'))
   ).filter(Boolean)
 
+  // Emergency bulk-pause is available only for the supervised main sitting.
+  const mainOngoingSessionsCount = sessions.filter(
+    (session) => session.status === 'ongoing' && session.sitting_label === 'Sesi Utama'
+  ).length
+
   // Jumlah benar hanya ditampilkan jika data evaluasi eksak tersedia.
   const getDisplayCorrect = (s: any) => {
     if (!s || s.total_correct === null || s.total_correct === undefined) return null
@@ -209,7 +214,7 @@ function MonitorContent() {
     }
     const changedDuringExam = sessions.some((session) => ['ongoing', 'paused'].includes(session.status))
     const confirmation = changedDuringExam
-      ? `Terapkan perubahan kepada sesi aktif/yang sedang Pause?${proctorPauseActiveSessions ? '\\n\\nSesi yang masih mengerjakan akan dijeda terlebih dahulu. Waktu ujian berhenti sesuai mekanisme Pause.' : '\\n\\nPerubahan diterapkan tanpa menjeda sesi.'}\\n\\nJawaban dan hitungan pelanggaran tidak dihapus.`
+      ? `Terapkan perubahan pengawasan kepada sesi ujian?${proctorPauseActiveSessions ? '\\n\\nHanya peserta Sesi Utama yang masih mengerjakan akan dijeda. Pra-Ujian dan Susulan tidak akan dijeda.' : '\\n\\nTidak ada sesi yang dijeda; timer peserta tetap berjalan.'}\\n\\nJawaban dan hitungan pelanggaran tidak dihapus.`
       : 'Simpan pengaturan pengawasan?'
     if (!confirm(confirmation)) return
 
@@ -698,11 +703,11 @@ function MonitorContent() {
                 Alasan perubahan (wajib untuk ujian yang sudah memiliki sesi)
                 <textarea value={proctorChangeReason} onChange={(e) => setProctorChangeReason(e.target.value.slice(0, 500))} maxLength={500} rows={2} placeholder="Contoh: kondisi jaringan sekolah, penyesuaian pengawasan darurat..." className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2 text-xs text-slate-800"/>
               </label>
-              <label className="flex items-start gap-2 text-[11px] font-semibold text-amber-950">
-                <input type="checkbox" checked={proctorPauseActiveSessions} onChange={(e) => setProctorPauseActiveSessions(e.target.checked)} className="mt-0.5"/>
-                Jeda semua sesi yang masih mengerjakan sebelum menerapkan perubahan. Sesi yang sudah Pause tetap Pause.
+              <label className={`flex items-start gap-2 text-[11px] font-semibold ${mainOngoingSessionsCount > 0 ? 'text-amber-950' : 'text-slate-500'}`}>
+                <input type="checkbox" checked={proctorPauseActiveSessions} disabled={mainOngoingSessionsCount === 0} onChange={(e) => setProctorPauseActiveSessions(e.target.checked)} className="mt-0.5" />
+                Jeda hanya {mainOngoingSessionsCount} peserta Sesi Utama yang masih mengerjakan. Pra-Ujian dan Susulan tidak akan dijeda.
               </label>
-              <p className="text-[10px] leading-relaxed text-amber-800">Jika tidak dicentang, perubahan pengawasan diterapkan tanpa menghentikan timer. Gunakan Pause bila perubahan membutuhkan penyesuaian siswa. Sesi selesai tidak diubah.</p>
+              <p className="text-[10px] leading-relaxed text-amber-800">Opsi ini hanya tersedia jika ada peserta Sesi Utama yang sedang mengerjakan dan guru dapat memantau. Sesi Pra-Ujian, Susulan, serta sesi tanpa klasifikasi yang pasti tidak akan terkena Pause massal. Jika tidak dicentang, pengaturan diterapkan tanpa menghentikan timer.</p>
             </div>
           )}
           {proctorChanges.length > 0 && (
