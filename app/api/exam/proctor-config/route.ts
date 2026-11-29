@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     if (version > afterVersion) {
       const { data, error } = await adminClient
         .from('exam_proctor_changes')
-        .select('version, reason, created_at')
+        .select('version, created_at')
         .eq('exam_id', session.exam_id)
         .gt('version', afterVersion)
         .order('version', { ascending: true })
