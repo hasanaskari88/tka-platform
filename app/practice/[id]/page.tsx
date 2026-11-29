@@ -205,8 +205,8 @@ function PracticeContent() {
       }
 
       const quizColumns = 'id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order, review_status'
-      const mazeColumns = 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, sort_order'
-      const flashcardColumns = 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, sort_order'
+      const mazeColumns = 'id, exam_id, question_text, image_url, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, sort_order'
+      const flashcardColumns = 'id, exam_id, question_text, image_url, difficulty, created_at, question_type, sort_order'
       const questionColumns =
         examData.activity_type === 'FLASHCARD'
           ? flashcardColumns
@@ -233,9 +233,35 @@ function PracticeContent() {
         )
       }
 
-      const { data: questionData, error: questionError } = await questionQuery
+      let questionData: any[] | null = null
+      let questionError: Error | null = null
+
+      if (['FLASHCARD', 'MAZE_GAME', 'MAZE_GAME_V2'].includes(String(examData.activity_type))) {
+        try {
+          const response = await fetch('/api/practice/learning-content', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            body: JSON.stringify({ examId }),
+          })
+          const payload = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            questionError = new Error(payload.error || 'Gagal memuat materi latihan.')
+          } else {
+            questionData = Array.isArray(payload.questions) ? payload.questions : []
+          }
+        } catch (error) {
+          questionError = error instanceof Error ? error : new Error('Gagal memuat materi latihan.')
+        }
+      } else {
+        const result = await questionQuery
+        questionData = result.data
+        questionError = result.error
+      }
 
       if (questionError) {
+        console.error('Gagal memuat soal latihan:', questionError)
         alert('Gagal memuat soal latihan.')
         router.push('/practice')
         return

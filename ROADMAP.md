@@ -1166,3 +1166,16 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [ ] Admin perlu menetapkan role `teacher` pada akun guru yang benar melalui Manajemen Pengguna. Setelah ditetapkan, guru memperoleh hak global setara admin walaupun tidak memiliki penugasan kelas; penugasan hanya menentukan filter prioritas.
 - [x] Build Production commit `5386925d1e5277507ebf4329fc05301903552e09` berstatus READY dan mencakup perubahan role Guru.
 - [ ] QA login menggunakan akun role `teacher` belum dilakukan karena belum ada akun guru yang ditetapkan dengan role tersebut. Jangan menetapkan akun siswa secara massal.
+
+## 2026-11-29 — Pengamanan akses tabel inti CBT dan latihan
+
+Status kandidat: implementasi disiapkan; menunggu penerapan migrasi dan verifikasi akhir.
+
+- Kunci jawaban dan pembahasan sudah memiliki penyimpanan privat serta penilaian CBT/practice sisi server pada rangkaian migrasi sebelumnya.
+- Pemeriksaan langsung database menemukan kebijakan PUBLIC yang masih permisif dan hak TRUNCATE/CRUD untuk anon serta authenticated pada tabel inti. Migrasi pengamanan berikutnya mengganti kebijakan tersebut dengan akses siswa per sesi dan akses guru/admin global.
+- Semua guru/admin tetap memiliki hak pengelolaan global; tidak ada pembatasan berdasarkan kelas.
+- Autosave jawaban CBT tetap menggunakan upsert untuk sesi milik siswa. Kolom nilai otomatis, nilai guru, dan bonus guru dilindungi dari perubahan oleh siswa.
+- Pembuatan sesi siswa dibatasi pada sesi baru miliknya sendiri; perubahan status, nilai, bonus, force-submit, dan pengaturan proktor tetap dikelola guru/admin atau server.
+- Akses kunci soal dan pembahasan untuk ujian/latihan kuis dilayani melalui endpoint server. Konten penjelasan untuk Maze/Flashcard diambil melalui endpoint khusus yang hanya melayani aktivitas belajar tersebut.
+- practice_attempt_answers tidak diberikan akses langsung ke browser; penyimpanan dan penilaian tetap melalui fungsi server.
+- QA wajib setelah migrasi: anon ditolak; siswa hanya dapat membaca sesi/jawaban sendiri; autosave dan submit CBT tetap berhasil; force-submit dan pemulihan sesi tetap berjalan; guru dapat mengelola semua kelas, memantau, memberi nilai essay termasuk jawaban kosong, bonus, override, dan menghapus sesi; latihan kuis, Maze, dan Flashcard tetap berjalan.

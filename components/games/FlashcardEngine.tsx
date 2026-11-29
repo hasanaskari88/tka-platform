@@ -98,10 +98,25 @@ export default function FlashcardEngine({ exam }: { exam: any; questions?: any[]
       }
 
       const questionIds = sessionCards.map((card: any) => card.question_id)
-      const { data: questionRows, error: questionError } = await supabase
-        .from('questions')
-        .select('id, question_text, image_url, explanation')
-        .in('id', questionIds)
+      let questionRows: any[] | null = null
+      let questionError: Error | null = null
+      try {
+        const response = await fetch('/api/practice/learning-content', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+          body: JSON.stringify({ examId: exam.id, questionIds }),
+        })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          questionError = new Error(payload.error || 'Isi pasangan kartu gagal dimuat.')
+        } else {
+          questionRows = Array.isArray(payload.questions) ? payload.questions : []
+        }
+      } catch (error) {
+        questionError = error instanceof Error ? error : new Error('Isi pasangan kartu gagal dimuat.')
+      }
 
       if (questionError || !questionRows) {
         if (active) {
