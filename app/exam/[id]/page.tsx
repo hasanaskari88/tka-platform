@@ -30,6 +30,8 @@ const StudentAnswerPhotos = dynamic(
   }
 )
 
+const PROCTOR_TAB_SWITCH_THRESHOLD_MS = 10_000
+
 function getPlainAnswerText(value: any): string {
   if (value === null || value === undefined) return ''
   return String(value).replace(/<br\s*\/?\s*>/gi, ' ').replace(/<\/p\s*>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;|&#xA0;/gi, ' ').replace(/[\u00a0\u200b\uFEFF]/g, ' ').trim()
@@ -1116,6 +1118,7 @@ function ExamEngineContent() {
     }
 
     // Pelanggaran dicatat saat dokumen yang sama kembali terlihat, bukan saat refresh.
+    // Toleransi 10 detik mengurangi false positive akibat jeda perangkat/jaringan.
     let hiddenAt: number | null = null
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -1125,7 +1128,7 @@ function ExamEngineContent() {
       if (hiddenAt !== null) {
         const hiddenDuration = Date.now() - hiddenAt
         hiddenAt = null
-        if (hiddenDuration >= 1200) enqueueProctorEvent('tab_hidden')
+        if (hiddenDuration >= PROCTOR_TAB_SWITCH_THRESHOLD_MS) enqueueProctorEvent('tab_hidden')
       }
       void flushQueue()
     }
