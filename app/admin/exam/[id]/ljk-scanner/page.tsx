@@ -59,11 +59,13 @@ function LjkScannerContent() {
         .eq('id', examId)
         .single()
 
-      const { data: questionData } = await supabase
-        .from('questions')
-        .select('*')
-        .eq('exam_id', examId)
-        .order('created_at', { ascending: true })
+      const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(examId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      })
+      const questionPayload = await questionResponse.json().catch(() => null)
+      if (!questionResponse.ok) throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+      const questionData: any[] = Array.isArray(questionPayload?.questions) ? questionPayload.questions : []
 
       const { data: profileData } = await supabase
         .from('profiles')
