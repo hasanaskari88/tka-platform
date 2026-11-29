@@ -122,6 +122,8 @@ function ExamEngineContent() {
   const [fullscreenActive, setFullscreenActive] = useState(false)
   const [fullscreenError, setFullscreenError] = useState<string | null>(null)
   const [proctorNotice, setProctorNotice] = useState<string | null>(null)
+  const [proctorChangeNotice, setProctorChangeNotice] = useState<string | null>(null)
+  const proctorSettingsVersionRef = useRef(1)
   const [studentNote, setStudentNote] = useState('')
   const [studentNoteLoaded, setStudentNoteLoaded] = useState(false)
   const [studentNoteStatus, setStudentNoteStatus] = useState<'saved' | 'saving' | 'error'>('saved')
@@ -471,6 +473,7 @@ function ExamEngineContent() {
     }
 
     setExam(examData)
+    proctorSettingsVersionRef.current = Math.max(1, Number(examData.proctor_settings_version) || 1)
 
     // D. RESTORE JAWABAN DARI LOCALSTORAGE
 
@@ -766,6 +769,37 @@ function ExamEngineContent() {
         setSessionStatus('missing')
         console.warn('Sesi CBT belum ditemukan. Jawaban lokal tetap dipertahankan.')
         return
+      }
+
+      // Sinkronkan konfigurasi pengawasan berversi tanpa memuat ulang atau mengubah sesi/jawaban.
+      try {
+        const configResponse = await fetch(
+          `/api/exam/proctor-config?sessionId=${encodeURIComponent(currentId)}&afterVersion=${proctorSettingsVersionRef.current}`,
+          { cache: 'no-store' }
+        )
+        if (configResponse.ok) {
+          const configPayload = await configResponse.json()
+          const nextVersion = Number(configPayload.version) || proctorSettingsVersionRef.current
+          if (nextVersion > proctorSettingsVersionRef.current && configPayload.settings) {
+            proctorSettingsVersionRef.current = nextVersion
+            setExam((current: any) => current ? ({
+              ...current,
+              proctor_enabled: configPayload.settings.enabled,
+              proctor_require_fullscreen: configPayload.settings.requireFullscreen,
+              proctor_max_violations: configPayload.settings.maxViolations,
+              proctor_settings_version: nextVersion,
+            }) : current)
+            const latestChange = Array.isArray(configPayload.changes) ? configPayload.changes[configPayload.changes.length - 1] : null
+            const count = Array.isArray(configPayload.changes) ? configPayload.changes.length : 0
+            setProctorChangeNotice(
+              latestChange
+                ? `Pengaturan pengawasan diperbarui oleh guru. ${latestChange.reason ? `Keterangan: ${latestChange.reason}. ` : ''}Konfigurasi terbaru telah diterapkan.${count > 1 ? ` Ada ${count} pembaruan sejak pemeriksaan terakhir.` : ''}`
+                : 'Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.'
+            )
+          }
+        }
+      } catch (configError) {
+        console.warn('Pembaruan pengawasan belum dapat diperiksa; akan dicoba kembali:', configError)
       }
 
       setSessionStatus(activeSession.status)
@@ -2011,6 +2045,13 @@ function ExamEngineContent() {
             Aktifkan Full Screen
           </button>
           <p className="mt-3 text-[11px] text-slate-400">Jika perangkat tidak mendukung, minta bantuan pengawas. Jangan membuat sesi ujian baru.</p>
+        </div>
+      )}
+
+      {proctorChangeNotice && (
+        <div role="status" aria-live="polite" className="fixed top-4 left-4 right-4 z-[90] mx-auto max-w-xl rounded-xl border border-sky-300 bg-sky-50 p-3 text-center text-xs font-bold text-sky-950 shadow-xl">
+          <div>{proctorChangeNotice}</div>
+          <button type="button" onClick={() => setProctorChangeNotice(null)} className="mt-2 rounded-lg border border-sky-300 px-3 py-1.5 text-[11px] font-black hover:bg-sky-100">Mengerti</button>
         </div>
       )}
 
