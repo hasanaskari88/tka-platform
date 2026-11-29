@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
     const eventType = body.eventType
     const eventId = typeof body.eventId === 'string' ? body.eventId : crypto.randomUUID()
-    if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(eventId) || !['tab_hidden', 'fullscreen_exit'].includes(eventType)) {
+    if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(eventId) || eventType !== 'tab_hidden') {
       return NextResponse.json({ error: 'Data pelanggaran tidak valid.' }, { status: 400 })
     }
 

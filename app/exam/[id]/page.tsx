@@ -120,8 +120,6 @@ function ExamEngineContent() {
   const [proctorViolationCount, setProctorViolationCount] = useState(0)
   const [proctorPauseReason, setProctorPauseReason] = useState<string | null>(null)
   const [proctorPauseUntil, setProctorPauseUntil] = useState<string | null>(null)
-  const [fullscreenActive, setFullscreenActive] = useState(false)
-  const [fullscreenError, setFullscreenError] = useState<string | null>(null)
   const [proctorNotice, setProctorNotice] = useState<string | null>(null)
   const [proctorChangeNotice, setProctorChangeNotice] = useState<string | null>(null)
   const proctorSettingsVersionRef = useRef(1)
@@ -129,8 +127,7 @@ function ExamEngineContent() {
   const [studentNoteLoaded, setStudentNoteLoaded] = useState(false)
   const [studentNoteStatus, setStudentNoteStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [showStudentNote, setShowStudentNote] = useState(false)
-  const hasEnteredFullscreenRef = useRef(false)
-  const proctorQueueRef = useRef<Array<{ sessionId: string; eventId: string; eventType: 'tab_hidden' | 'fullscreen_exit' }>>([])
+  const proctorQueueRef = useRef<Array<{ sessionId: string; eventId: string; eventType: 'tab_hidden' }>>([])
 
   // Ref untuk menghindari stale closure dan submit ganda
   const userAnswersRef = useRef<{ [key: string]: any }>({})
@@ -952,7 +949,7 @@ function ExamEngineContent() {
           if (Array.isArray(parsed)) {
             proctorQueueRef.current = parsed.filter((item) =>
               item && item.sessionId === sessionId && typeof item.eventId === 'string' &&
-              ['tab_hidden', 'fullscreen_exit'].includes(item.eventType)
+              item.eventType === 'tab_hidden'
             ).slice(0, 50)
           }
         }
@@ -1006,7 +1003,7 @@ function ExamEngineContent() {
       }
     }
 
-    const enqueueProctorEvent = (eventType: 'tab_hidden' | 'fullscreen_exit') => {
+    const enqueueProctorEvent = (eventType: 'tab_hidden') => {
       if (proctorQueueRef.current.length >= 50) {
         setProctorNotice('Antrean pengawasan penuh. Pastikan koneksi internet tersedia dan hubungi pengawas.')
         return
@@ -1025,49 +1022,22 @@ function ExamEngineContent() {
       if (document.visibilityState === 'hidden') enqueueProctorEvent('tab_hidden')
       else void flushQueue()
     }
-    const handleFullscreenChange = () => {
-      const active = Boolean(document.fullscreenElement)
-      setFullscreenActive(active)
-      if (active) {
-        hasEnteredFullscreenRef.current = true
-        setFullscreenError(null)
-      } else if (hasEnteredFullscreenRef.current && exam?.proctor_require_fullscreen) {
-        enqueueProctorEvent('fullscreen_exit')
-      }
-    }
     const handleOnline = () => { void flushQueue() }
 
-    setFullscreenActive(Boolean(document.fullscreenElement))
-    if (document.fullscreenElement) hasEnteredFullscreenRef.current = true
     document.addEventListener('visibilitychange', handleVisibilityChange)
-    document.addEventListener('fullscreenchange', handleFullscreenChange)
     window.addEventListener('online', handleOnline)
     const retryInterval = window.setInterval(() => { void flushQueue() }, 5000)
     void flushQueue()
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      document.removeEventListener('fullscreenchange', handleFullscreenChange)
       window.removeEventListener('online', handleOnline)
       window.clearInterval(retryInterval)
     }
-  }, [exam?.proctor_enabled, exam?.proctor_require_fullscreen, sessionId, sessionStatus])
+  }, [exam?.proctor_enabled, sessionId, sessionStatus])
 
-  // Zoom layar perangkat tetap diizinkan, termasuk saat Full Screen.
-  // Gerakan zoom bukan pelanggaran; hanya tab tersembunyi dan keluar Full Screen yang dicatat.
-
-  const enterExamFullscreen = async () => {
-    try {
-      if (!document.documentElement.requestFullscreen) {
-        throw new Error('Browser atau perangkat ini tidak mendukung Full Screen. Hubungi pengawas untuk penyesuaian.')
-      }
-      await document.documentElement.requestFullscreen()
-      setFullscreenActive(Boolean(document.fullscreenElement))
-      setFullscreenError(null)
-    } catch (error) {
-      setFullscreenError(error instanceof Error ? error.message : 'Full Screen tidak dapat diaktifkan.')
-    }
-  }
+  // Full Screen bersifat opsional dan tidak pernah dicatat sebagai pelanggaran.
+  // Pengawasan dan jeda otomatis hanya dipicu oleh perpindahan tab/aplikasi.
 
     // 🟢 PROTEKSI RELOAD & BACK BROWSER
   useEffect(() => {
@@ -2049,20 +2019,7 @@ function ExamEngineContent() {
         </div>
       )}
 
-      {exam?.proctor_enabled && exam?.proctor_require_fullscreen && sessionStatus === 'ongoing' && !fullscreenActive && (
-        <div className="fixed inset-0 z-[80] bg-slate-950/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white">
-          <div className="text-5xl mb-4">🔒</div>
-          <h2 className="text-2xl font-black">Ujian Wajib Full Screen</h2>
-          <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-300">
-            Untuk menjaga ketertiban ujian, aktifkan layar penuh sebelum melanjutkan. Jika keluar dari layar penuh, sistem akan mencatatnya sebagai pelanggaran.
-          </p>
-          {fullscreenError && <p className="mt-3 max-w-md rounded-lg bg-rose-500/15 p-3 text-xs text-rose-200">{fullscreenError}</p>}
-          <button type="button" onClick={enterExamFullscreen} className="mt-6 rounded-xl bg-indigo-500 px-6 py-3 text-sm font-black text-white shadow-lg hover:bg-indigo-400">
-            Aktifkan Full Screen
-          </button>
-          <p className="mt-3 text-[11px] text-slate-400">Jika perangkat tidak mendukung, minta bantuan pengawas. Jangan membuat sesi ujian baru.</p>
-        </div>
-      )}
+      
 
       {proctorChangeNotice && (
         <div role="status" aria-live="polite" className="fixed top-4 left-4 right-4 z-[90] mx-auto max-w-xl rounded-xl border border-sky-300 bg-sky-50 p-3 text-center text-xs font-bold text-sky-950 shadow-xl">

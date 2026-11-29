@@ -35,7 +35,6 @@ function MonitorContent() {
   const [forceSubmitScope, setForceSubmitScope] = useState<'all' | 'ongoing'>('all')
   const [extendMinutes, setExtendMinutes] = useState(5)
   const [proctorEnabled, setProctorEnabled] = useState(false)
-  const [proctorRequireFullscreen, setProctorRequireFullscreen] = useState(true)
   const [proctorMaxViolations, setProctorMaxViolations] = useState(3)
   const [proctorScope, setProctorScope] = useState<'MAIN_ONLY' | 'ALL'>('MAIN_ONLY')
   const [proctorViolationAction, setProctorViolationAction] = useState<'RECORD_ONLY' | 'PAUSE_5M'>('PAUSE_5M')
@@ -44,6 +43,10 @@ function MonitorContent() {
   const [proctorPauseActiveSessions, setProctorPauseActiveSessions] = useState(false)
   const [proctorChanges, setProctorChanges] = useState<any[]>([])
   const [proctorEvents, setProctorEvents] = useState<any[]>([])
+  const [proctorArchivedEvents, setProctorArchivedEvents] = useState<any[]>([])
+  const [proctorEventActions, setProctorEventActions] = useState<any[]>([])
+  const [proctorEventView, setProctorEventView] = useState<'active' | 'archived'>('active')
+  const [proctorEventActionLoading, setProctorEventActionLoading] = useState(false)
   const [sessionNotes, setSessionNotes] = useState<any[]>([])
   const [proctorHistoryStatus, setProctorHistoryStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
   const proctorDirtyRef = useRef(false)
@@ -104,7 +107,6 @@ function MonitorContent() {
     setExam(examData)
     if (!proctorDirtyRef.current) {
       setProctorEnabled(Boolean(examData.proctor_enabled))
-      setProctorRequireFullscreen(examData.proctor_require_fullscreen !== false)
       setProctorMaxViolations(Number(examData.proctor_max_violations) || 3)
       setProctorScope(examData.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY')
       setProctorViolationAction(examData.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M')
@@ -127,6 +129,8 @@ function MonitorContent() {
           noteResponse.json(),
         ])
         setProctorEvents(Array.isArray(eventPayload.events) ? eventPayload.events : [])
+        setProctorArchivedEvents(Array.isArray(eventPayload.archivedEvents) ? eventPayload.archivedEvents : [])
+        setProctorEventActions(Array.isArray(eventPayload.actions) ? eventPayload.actions : [])
         setProctorChanges(Array.isArray(eventPayload.changes) ? eventPayload.changes : [])
         setSessionNotes(Array.isArray(notePayload.notes) ? notePayload.notes : [])
         setProctorHistoryStatus('loaded')
@@ -211,6 +215,33 @@ function MonitorContent() {
     return { isExpired: false, displayTime, remainingSeconds: remSec }
   }
 
+  const handleManageProctorEvents = async (action: 'archive' | 'restore' | 'delete' | 'delete_all_archived', eventIds?: string[]) => {
+    const count = action === 'delete_all_archived' ? proctorArchivedEvents.length : (eventIds?.length || 0)
+    if (!count) return
+    const prompts: Record<string, string> = {
+      archive: `Arsipkan ${count} catatan terpilih? Catatan tidak lagi tampil di daftar aktif.`,
+      restore: `Pulihkan ${count} catatan ke daftar aktif? Catatan lama tidak akan dihitung ulang.`,
+      delete: `Hapus permanen ${count} catatan terpilih? Tindakan ini tidak dapat dibatalkan.`,
+      delete_all_archived: `Hapus permanen seluruh ${count} catatan arsip? Tindakan ini tidak dapat dibatalkan.`,
+    }
+    if (!confirm(prompts[action])) return
+    setProctorEventActionLoading(true)
+    try {
+      const response = await fetch(`/api/admin/exams/${examId}/proctor-events`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, eventIds }),
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Catatan gagal dikelola.')
+      await fetchData()
+      alert(`${payload.affected || 0} catatan berhasil diproses.`)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Pengelolaan catatan gagal.')
+    } finally {
+      setProctorEventActionLoading(false)
+    }
+  }
+
   const handleSaveProctorSettings = async () => {
     if (sessions.length > 0 && !proctorChangeReason.trim()) {
       alert('Tuliskan alasan perubahan pengawasan agar tercatat dalam riwayat.')
@@ -229,7 +260,7 @@ function MonitorContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           enabled: proctorEnabled,
-          requireFullscreen: proctorRequireFullscreen,
+          requireFullscreen: false,
           maxViolations: proctorMaxViolations,
           scope: proctorScope,
           violationAction: proctorViolationAction,
@@ -692,10 +723,6 @@ function MonitorContent() {
               <input type="checkbox" checked={proctorEnabled} onChange={(e) => { proctorDirtyRef.current = true; setProctorEnabled(e.target.checked) }} />
               Aktifkan pengawasan
             </label>
-            <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
-              <input type="checkbox" checked={proctorRequireFullscreen} onChange={(e) => { proctorDirtyRef.current = true; setProctorRequireFullscreen(e.target.checked) }} disabled={!proctorEnabled} />
-              Wajib Full Screen
-            </label>
             <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
               Batas pelanggaran
               <select value={proctorMaxViolations} onChange={(e) => { proctorDirtyRef.current = true; setProctorMaxViolations(Number(e.target.value)) }} disabled={!proctorEnabled} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
@@ -717,7 +744,7 @@ function MonitorContent() {
               </select>
             </label>
           </div>
-          <p className="text-[10px] leading-relaxed text-slate-500">Cakupan menentukan sesi yang dihitung sebagai pelanggaran. Jika memilih jeda otomatis, jeda berlangsung 5 menit menurut waktu server; timer ujian berhenti dan sistem melanjutkan otomatis. Jeda manual guru tidak terpengaruh.</p>
+          <p className="text-[10px] leading-relaxed text-slate-500">Pengawasan hanya mencatat perpindahan tab/aplikasi. Full Screen bersifat opsional dan tidak menambah pelanggaran. Jika memilih jeda otomatis, jeda berlangsung 5 menit menurut waktu server; timer ujian berhenti dan sistem melanjutkan otomatis. Jeda manual guru tidak terpengaruh.</p>
           {sessions.length > 0 && (
             <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
               <label className="block text-[11px] font-bold text-amber-950">
@@ -778,26 +805,59 @@ function MonitorContent() {
             )}
           </div>
           <div className="border-t border-slate-100 pt-3">
-            <h3 className="mb-2 text-xs font-black text-slate-700">Riwayat Pelanggaran Terbaru</h3>
-            {proctorHistoryStatus === 'error' ? (
-              <p className="text-[11px] text-rose-700">Riwayat pelanggaran gagal dimuat. Coba muat ulang.</p>
-            ) : proctorHistoryStatus === 'loading' ? (
-              <p className="text-[11px] text-slate-500">Memuat riwayat pelanggaran...</p>
-            ) : proctorEvents.length > 0 ? (
-              <div className="max-h-56 space-y-1 overflow-y-auto">
-                {proctorEvents.slice(0, 20).map((event) => {
-                  const student = profiles.find((profile) => profile.id === event.user_id)
-                  return (
-                    <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px]">
-                      <span className="font-bold text-slate-700">{student?.full_name || 'Siswa'} · {event.event_type === 'tab_hidden' ? 'Berpindah tab / aplikasi' : 'Keluar Full Screen'}</span>
-                      <span className="text-slate-500">Pelanggaran {event.violation_number} · {new Date(event.occurred_at).toLocaleString('id-ID')}</span>
-                    </div>
-                  )
-                })}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div><h3 className="text-xs font-black text-slate-700">Riwayat Pelanggaran & Arsip</h3><p className="mt-1 text-[10px] text-slate-500">Hanya perpindahan tab/aplikasi yang dihitung. Arsip dihapus otomatis setelah 30 hari.</p></div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={proctorEventActionLoading} onClick={() => setProctorEventView('active')} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorEventView === 'active' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Aktif ({proctorEvents.length})</button>
+                <button type="button" disabled={proctorEventActionLoading} onClick={() => setProctorEventView('archived')} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorEventView === 'archived' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Arsip ({proctorArchivedEvents.length})</button>
               </div>
-            ) : (
-              <p className="text-[11px] text-slate-500">Belum ada pelanggaran tercatat.</p>
-            )}
+            </div>
+            {proctorHistoryStatus === 'error' ? <p className="text-[11px] text-rose-700">Riwayat pelanggaran gagal dimuat. Coba muat ulang.</p>
+            : proctorHistoryStatus === 'loading' ? <p className="text-[11px] text-slate-500">Memuat riwayat pelanggaran...</p>
+            : proctorEventView === 'active' ? (
+              proctorEvents.length ? <div className="max-h-64 space-y-1 overflow-y-auto">
+                {proctorEvents.slice(0,100).map((event) => {
+                  const student=profiles.find((profile)=>profile.id===event.user_id)
+                  return <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px]">
+                    <div><span className="font-bold text-slate-700">{student?.full_name||'Siswa'} · Berpindah tab/aplikasi</span><p className="text-slate-500">Pelanggaran {event.violation_number} · {new Date(event.occurred_at).toLocaleString('id-ID')}</p></div>
+                    <div className="flex gap-1">
+                      <button type="button" disabled={proctorEventActionLoading} onClick={()=>handleManageProctorEvents('archive',[event.id])} className="rounded-md bg-amber-100 px-2 py-1 font-bold text-amber-800 disabled:opacity-50">Arsipkan</button>
+                      <button type="button" disabled={proctorEventActionLoading} onClick={()=>handleManageProctorEvents('delete',[event.id])} className="rounded-md bg-rose-100 px-2 py-1 font-bold text-rose-700 disabled:opacity-50">Hapus</button>
+                    </div>
+                  </div>
+                })}
+                {proctorEvents.length>100&&<p className="p-2 text-center text-[10px] text-slate-500">Menampilkan 100 dari {proctorEvents.length} catatan terbaru.</p>}
+              </div> : <p className="text-[11px] text-slate-500">Belum ada pelanggaran perpindahan tab/aplikasi yang tercatat.</p>
+            ) : <div className="space-y-2">
+              {proctorArchivedEvents.length>0&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2">
+                <p className="text-[10px] text-amber-900">Arsip otomatis dihapus 30 hari setelah tanggal pengarsipan. Catatan lama Full Screen juga berada di sini dan bukan pelanggaran aktif.</p>
+                <button type="button" disabled={proctorEventActionLoading} onClick={()=>handleManageProctorEvents('delete_all_archived')} className="rounded-lg bg-rose-600 px-3 py-1.5 text-[10px] font-black text-white disabled:opacity-50">Hapus semua arsip</button>
+              </div>}
+              {proctorArchivedEvents.length>0?<div className="max-h-64 space-y-1 overflow-y-auto">
+                {proctorArchivedEvents.map((event)=>{
+                  const student=profiles.find((profile)=>profile.id===event.user_id)
+                  const daysLeft=Math.max(0,30-Math.floor((Date.now()-new Date(event.archived_at).getTime())/86400000))
+                  return <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50/70 px-3 py-2 text-[11px]">
+                    <div><span className="font-bold text-slate-700">{student?.full_name||'Siswa'} · {event.event_type==='tab_hidden'?'Perpindahan tab/aplikasi':'Catatan lama: keluar Full Screen (bukan pelanggaran)'}</span><p className="text-slate-500">Diarsipkan {new Date(event.archived_at).toLocaleString('id-ID')} · Sisa maksimal {daysLeft} hari</p></div>
+                    <div className="flex gap-1">
+                      {event.event_type==='tab_hidden'&&<button type="button" disabled={proctorEventActionLoading} onClick={()=>handleManageProctorEvents('restore',[event.id])} className="rounded-md bg-emerald-100 px-2 py-1 font-bold text-emerald-800 disabled:opacity-50">Pulihkan</button>}
+                      <button type="button" disabled={proctorEventActionLoading} onClick={()=>handleManageProctorEvents('delete',[event.id])} className="rounded-md bg-rose-100 px-2 py-1 font-bold text-rose-700 disabled:opacity-50">Hapus</button>
+                    </div>
+                  </div>
+                })}
+              </div>:<p className="text-[11px] text-slate-500">Belum ada catatan di arsip.</p>}
+            </div>}
+          </div>
+          {proctorEventActions.length>0&&<div className="border-t border-slate-100 pt-3">
+            <h3 className="mb-2 text-xs font-black text-slate-700">Jejak Pengelolaan Catatan</h3>
+            <div className="max-h-36 space-y-1 overflow-y-auto">{proctorEventActions.slice(0,20).map((action)=>(
+              <div key={action.id} className="rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
+                <span className="font-bold text-slate-800">{profiles.find((profile)=>profile.id===action.actor_id)?.full_name||'Sistem/Guru'}</span>{' · '}
+                {({archived:'mengarsipkan',restored:'memulihkan',deleted:'menghapus',bulk_deleted:'menghapus seluruh arsip',auto_deleted:'menghapus arsip kedaluwarsa'} as Record<string,string>)[action.action]||action.action}
+                {' · '}{new Date(action.created_at).toLocaleString('id-ID')}
+              </div>
+            ))}</div>
+          </div>}
           </div>
         </section>
 
