@@ -1105,3 +1105,21 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [x] Build Production untuk commit 36312b4b2789fc80b6cb891c028d80e1d89e5157 berstatus READY; deployment dpl_Ah14xSXKhtyWpj5cs2cYcNQR5RZu, alias Production grisan.vercel.app.
 - [ ] QA browser menggunakan akun siswa untuk hasil sesi milik sendiri, sesi milik orang lain, show_results=false, show_explanations=false, dan essay kosong dengan teacher_score belum dilakukan. READY hanya membuktikan build berhasil.
 - [ ] Practice, admin/guru, monitor, bank soal, LJK, dan consumer lain belum seluruhnya dipindahkan. Kunci publik tetap terbuka sementara.
+
+
+## 11. Pengamanan Practice quiz — 29 November 2026
+
+- [x] Halaman app/practice/[id]/page.tsx tidak lagi mengambil kunci jawaban atau pembahasan pada query awal soal quiz. Query quiz memakai daftar kolom eksplisit; mode Maze dan Flashcard tetap menerima konten yang memang dibutuhkan.
+- [x] Ditambahkan POST /api/practice/check. Endpoint memverifikasi user dari sesi server, menolak cross-origin mutation, lalu menjalankan pemeriksaan melalui service-role RPC.
+- [x] Jawaban PG, PG kompleks, dan matriks benar/salah diperiksa menggunakan private.question_answer_keys. Browser tidak lagi menentukan benar/salah atau jumlah XP.
+- [x] XP jawaban dan bonus combo dihitung server. Soal yang dilewati dicatat tanpa dihitung sebagai jawaban; menjawab ulang soal tertunda mengubah catatan tersebut menjadi jawaban final.
+- [x] Kunci dan pembahasan Practice hanya dikirim melalui endpoint setelah soal dijawab, untuk mempertahankan umpan balik belajar setelah submit. Endpoint feedback memeriksa kepemilikan attempt dan adanya jawaban final.
+- [x] Ditambahkan finish_practice_quiz_attempt(uuid). Nilai, jumlah benar, dan XP diambil dari practice_attempt_answers di server, bukan angka kiriman browser. RPC lama tetap dipakai Maze/Maze V2 dan belum dimigrasikan.
+- [x] Tabel practice_attempt_answers menggunakan RLS tanpa policy untuk anon/authenticated; jalur tulis baru hanya memakai service_role. Kolom correct_answer tetap NULL pada catatan baru.
+- [x] Simulasi transaksi rollback PG: 4 jawaban benar dari 5 soal (1 dilewati) menghasilkan nilai 80, 4 jawaban dihitung, XP 44; kolom correct_answer seluruhnya NULL.
+- [x] Simulasi transaksi rollback PG kompleks dan matriks: pemeriksaan benar menghasilkan nilai 100 dan XP sesuai aturan 15 per jawaban plus bonus combo. Simulasi matriks terpisah berhasil setelah koreksi fungsi hitung jumlah kunci.
+- [x] Seluruh simulasi memakai attempt sintetis dalam transaksi rollback; tidak ada attempt Practice nyata atau profil siswa yang diubah.
+- [x] Build Production commit 8baf70fae9b3cc08f08bddf64b13c920e8d5e1f7 berstatus READY pada deployment dpl_C7XeR6xUrVcUoQ5WWUFmn1Nc92Ly.
+- [ ] QA browser dengan akun siswa untuk PG, PG kompleks, matriks, skip/review, XP, dan finish belum dilakukan. Build READY bukan bukti alur runtime telah lolos.
+- [ ] Maze/Maze V2 masih memakai finish_practice_attempt lama; Flashcard menggunakan RPC sesi tersendiri. Consumer admin/guru, monitor, analisis, LJK, dan bank soal belum seluruhnya dimigrasikan.
+- [ ] Akses kunci publik belum dicabut. Tunggu seluruh consumer dimigrasikan dan regresi lengkap sebelum perubahan ACL kolom publik.
