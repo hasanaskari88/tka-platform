@@ -1129,7 +1129,7 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [x] Ditambahkan RPC `public.get_admin_exam_questions(uuid)` untuk menggabungkan konten soal dari `public.questions` dengan kunci/pembahasan dari `private.question_answer_keys`. EXECUTE hanya diberikan kepada `service_role`; anon dan authenticated tidak dapat memanggil RPC.
 - [x] Ditambahkan endpoint `GET /api/admin/exam/questions?examId=...`. Endpoint memverifikasi sesi dan role admin melalui `requireTrustedAdmin()`, memvalidasi UUID ujian, memanggil RPC memakai service-role client, serta mengirim respons dengan cache dinonaktifkan.
 - [x] Halaman `app/admin/exam/[id]/results/page.tsx` tidak lagi meminta `questions.select('*')` dari browser. Soal beserta kunci untuk analisis dan penilaian guru dimuat melalui endpoint server terverifikasi.
-- [x] Filter kelas pada halaman hasil dimulai dari `Semua Kelas`. Opsi/cakupan khusus `ASSIGNED` dan pembatasan bulk grading berdasarkan daftar penugasan wali kelas dihapus. Guru/admin dapat memilih filter kelas apa pun; penugasan kelas bukan batas akses.
+- [x] Filter kelas pada halaman hasil memprioritaskan penugasan wali kelas saat halaman dibuka (satu kelas langsung dipilih; beberapa kelas memakai `Kelas Prioritas Saya`). `Semua Kelas` dan kelas lain tetap dapat dipilih. Filter hanya prioritas tampilan/cakupan tindakan yang dipilih, bukan batas akses atau hak kolaborasi.
 - [x] Aturan nilai essay yang sudah ada tidak diubah: essay kosong tetap dapat diberi `teacher_score`, `teacher_bonus`, bonus sesi, dan `score_override`; penyimpanan penilaian manual tetap memakai jalur yang telah ada.
 - [x] Verifikasi Production database: 1.672 soal publik, 1.672 kunci privat, 0 kunci hilang. Uji fungsi pada ujian sintetis yang sudah ada mengembalikan 50 soal termasuk kolom kunci dan pembahasan. ACL: anon=false, authenticated=false, service_role=true.
 - [x] Tidak ada data ujian, sesi CBT, jawaban siswa, atau attempt Practice yang diubah oleh pengujian ini.
@@ -1137,3 +1137,18 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [ ] QA browser halaman hasil/penilaian belum dilakukan, termasuk membuka detail peserta, menyimpan nilai essay kosong, bonus, override, bulk grading, dan ekspor.
 - [ ] Hak akses global saat ini tetap mengikuti role `admin` pada `requireTrustedAdmin()`. Snapshot Production menunjukkan role profil hanya `admin` (9 akun) dan `student` (30 akun); dua akun yang tertaut ke penugasan guru saat ini juga ber-role admin. Belum ada identitas role `teacher` terpisah yang dapat dipakai untuk mengotorisasi guru non-admin tanpa menebak akun siswa. Perlu penetapan identitas/role guru secara eksplisit sebelum membuka akses global kepada akun non-admin.
 - [ ] Akses kunci lama pada `public.questions` belum dicabut. Konsumen admin lain (analisis terpisah, editor/bank soal, pratinjau, LJK, Live Monitor, Maze/Maze V2, dan consumer lainnya) masih harus dimigrasikan dan diuji.
+
+
+## 13. Pemindahan konsumen admin lain ke kunci privat — 29 November 2026
+
+- [x] Editor soal `app/admin/exams/[id]/questions/page.tsx` mengambil soal/kunci melalui `/api/admin/exam/questions`, termasuk saat memilih sumber impor bank soal.
+- [x] Halaman analisis ujian, cetak LJK, pemindai LJK, pratinjau admin (dua jalur route), dan halaman pengelolaan ujian lama dialihkan ke endpoint admin terverifikasi yang membaca mirror privat.
+- [x] Duplikasi paket pada halaman Bank Soal tidak lagi membaca kolom kunci langsung dari browser; sumber soal dibaca melalui endpoint admin.
+- [x] Impor soal bank untuk Practice dialihkan ke endpoint `/api/admin/practice/question-bank`.
+- [x] Ditambahkan RPC `public.get_admin_practice_question_bank(uuid, integer)` dan endpoint server yang memerlukan `requireTrustedAdmin()`. RPC hanya dapat dieksekusi oleh `service_role`; pemanggilan anon/authenticated tidak diberikan.
+- [x] Migration Production `20261129160000_admin_practice_question_bank_private_keys` berhasil diterapkan. Uji Production mengembalikan 150 soal dengan kunci dan metadata paket; privilege EXECUTE hanya untuk postgres/service_role.
+- [x] Filter prioritas wali kelas pada halaman hasil dipulihkan: satu kelas otomatis dipilih; beberapa kelas mendapat opsi gabungan prioritas; guru tetap dapat memilih kelas lain atau Semua Kelas.
+- [ ] Build dan QA browser untuk seluruh halaman admin yang dialihkan masih harus dipastikan pada deployment terbaru.
+- [ ] Masih ada operasi INSERT/UPDATE soal yang menulis kolom kunci langsung dari browser pada editor dan bank soal. Jangan mencabut akses tulis kolom kunci publik sebelum operasi tulis tersebut dipindahkan ke endpoint server.
+- [ ] Halaman preview/pemantauan dan Practice lama harus diuji regresi, termasuk import bank soal, ekspor, cetak LJK, dan pemindaian.
+- [ ] Akses kunci publik belum dicabut. Tahap ini baru memindahkan pembacaan pada konsumen admin yang teridentifikasi, bukan menutup celah sepenuhnya.
