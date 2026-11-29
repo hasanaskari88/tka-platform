@@ -16,7 +16,7 @@ type ImportUser = {
   fullName: string
   classCode: string
   password: string
-  role?: 'student' | 'admin'
+  role?: 'student' | 'admin' | 'teacher'
 }
 
 export async function POST(request: Request) {
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       if (password.length < 6) {
         return NextResponse.json({ error: `Password untuk "${username}" minimal 6 karakter.` }, { status: 400 })
       }
-      if (role !== 'student' && role !== 'admin') {
+      if (role !== 'student' && role !== 'admin' && role !== 'teacher') {
         return NextResponse.json({ error: `Role untuk "${username}" tidak valid.` }, { status: 400 })
       }
 
