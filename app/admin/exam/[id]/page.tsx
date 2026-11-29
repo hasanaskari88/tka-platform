@@ -1000,26 +1000,21 @@ function QuestionManagerContent() {
     if (!sourceExamId) return
 
     setLoadingImportQuestions(true)
-    const supabase = createClient()
-    const collected: any[] = []
-    const pageSize = 500
-    for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
-        .from('questions')
-        .select('*')
-        .eq('exam_id', sourceExamId)
-        .order('created_at', { ascending: true })
-        .range(offset, offset + pageSize - 1)
-      if (error) {
-        alert(`Gagal memuat soal sumber: ${error.message}`)
-        setLoadingImportQuestions(false)
-        return
-      }
-      collected.push(...(data || []))
-      if (!data || data.length < pageSize) break
+    try {
+      const response = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(sourceExamId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.error || 'Gagal memuat soal sumber.')
+      const collected: any[] = Array.isArray(payload?.questions) ? payload.questions : []
+      collected.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+      setImportCandidateQuestions(collected)
+    } catch (error: any) {
+      alert(`Gagal memuat soal sumber: ${error?.message || 'Kesalahan tidak diketahui'}`)
+    } finally {
+      setLoadingImportQuestions(false)
     }
-    setImportCandidateQuestions(collected)
-    setLoadingImportQuestions(false)
   }
 
   const handleImportSelectedQuestions = async () => {
