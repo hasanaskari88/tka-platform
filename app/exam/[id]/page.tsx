@@ -119,6 +119,7 @@ function ExamEngineContent() {
   const [reviewPhotoQuestionIds, setReviewPhotoQuestionIds] = useState<string[]>([])
   const [proctorViolationCount, setProctorViolationCount] = useState(0)
   const [proctorPauseReason, setProctorPauseReason] = useState<string | null>(null)
+  const [proctorPauseUntil, setProctorPauseUntil] = useState<string | null>(null)
   const [fullscreenActive, setFullscreenActive] = useState(false)
   const [fullscreenError, setFullscreenError] = useState<string | null>(null)
   const [proctorNotice, setProctorNotice] = useState<string | null>(null)
@@ -753,7 +754,7 @@ function ExamEngineContent() {
 
       const { data: activeSession, error } = await supabase
         .from('exam_sessions')
-        .select('id, status, start_time, paused_at, paused_duration_seconds, extra_time_seconds, force_submit_state, force_submit_deadline_at, proctor_violation_count, proctor_pause_reason')
+        .select('id, status, start_time, paused_at, paused_duration_seconds, extra_time_seconds, force_submit_state, force_submit_deadline_at, proctor_violation_count, proctor_pause_reason, proctor_auto_pause_until')
         .eq('id', currentId)
         .eq('user_id', currentUserId)
         .maybeSingle()
@@ -771,6 +772,9 @@ function ExamEngineContent() {
         return
       }
 
+      let effectiveSessionStatus = activeSession.status
+      let effectivePauseUntil: string | null = activeSession.proctor_auto_pause_until || null
+
       // Sinkronkan konfigurasi pengawasan berversi tanpa memuat ulang atau mengubah sesi/jawaban.
       try {
         const configResponse = await fetch(
@@ -787,6 +791,8 @@ function ExamEngineContent() {
               proctor_enabled: configPayload.settings.enabled,
               proctor_require_fullscreen: configPayload.settings.requireFullscreen,
               proctor_max_violations: configPayload.settings.maxViolations,
+              proctor_scope: configPayload.settings.scope,
+              proctor_violation_action: configPayload.settings.violationAction,
               proctor_settings_version: nextVersion,
             }) : current)
             const latestChange = Array.isArray(configPayload.changes) ? configPayload.changes[configPayload.changes.length - 1] : null
@@ -797,14 +803,17 @@ function ExamEngineContent() {
                 : 'Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.'
             )
           }
+          if (configPayload.sessionStatus) effectiveSessionStatus = configPayload.sessionStatus
+          effectivePauseUntil = configPayload.pauseUntil || null
         }
       } catch (configError) {
         console.warn('Pembaruan pengawasan belum dapat diperiksa; akan dicoba kembali:', configError)
       }
 
-      setSessionStatus(activeSession.status)
+      setSessionStatus(effectiveSessionStatus)
       setProctorViolationCount(Number(activeSession.proctor_violation_count) || 0)
       setProctorPauseReason(activeSession.proctor_pause_reason || null)
+      setProctorPauseUntil(effectivePauseUntil)
       if (activeSession.start_time && exam?.duration_minutes) {
         setDeadlineAtMs(new Date(activeSession.start_time).getTime() + (Number(exam.duration_minutes) * 60 + (Number(activeSession.paused_duration_seconds) || 0) + (Number(activeSession.extra_time_seconds) || 0)) * 1000)
       }
@@ -976,7 +985,10 @@ function ExamEngineContent() {
           }
           if (sessionIdRef.current === item.sessionId && (payload.paused || payload.status === 'paused')) {
             setSessionStatus('paused')
-            setProctorNotice('Batas pelanggaran tercapai. Ujian dijeda dan menunggu izin admin.')
+            setProctorPauseUntil(payload.pause_until || null)
+            setProctorNotice(payload.pause_until
+              ? 'Batas pelanggaran tercapai. Ujian dijeda otomatis selama 5 menit.'
+              : 'Batas pelanggaran tercapai. Ujian dijeda dan menunggu izin admin.')
           }
         }
         if (proctorQueueRef.current.length === 0) {
@@ -2071,7 +2083,10 @@ function ExamEngineContent() {
             {proctorPauseReason || 'Pengawas sedang menghentikan sementara aktivitas ujian Anda.'}
             <br />
             {proctorViolationCount > 0 && <span className="font-bold text-amber-300">Catatan pelanggaran: {proctorViolationCount} kali. </span>}
-            <strong>Jawaban Anda telah tersimpan aman.</strong> Silakan tunggu hingga pengawas melanjutkan ujian.
+            <strong>Jawaban Anda telah tersimpan aman.</strong>{' '}
+            {proctorPauseUntil
+              ? <>Sistem akan melanjutkan ujian otomatis setelah jeda lima menit, sekitar {new Date(proctorPauseUntil).toLocaleTimeString('id-ID')}.</>
+              : 'Silakan tunggu hingga pengawas melanjutkan ujian.'}
           </p>
           <div className="mt-6 px-4 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-mono text-amber-300 animate-pulse">
             ⏳ Menunggu Pengawas Membuka Kuncian...

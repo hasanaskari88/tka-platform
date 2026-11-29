@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     })
     const { data: session, error: sessionError } = await adminClient
       .from('exam_sessions')
-      .select('id, exam_id, user_id, status')
+      .select('id, exam_id, user_id, status, proctor_auto_paused, proctor_auto_pause_until')
       .eq('id', sessionId)
       .eq('user_id', user.id)
       .maybeSingle()
@@ -36,9 +36,29 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Sesi ujian aktif tidak ditemukan.' }, { status: 404 })
     }
 
+    let sessionStatus = session.status
+    let pauseUntil: string | null = session.proctor_auto_pause_until || null
+    if (session.status === 'paused' && session.proctor_auto_paused && session.proctor_auto_pause_until) {
+      const { data: resumeResult, error: resumeError } = await adminClient.rpc('resume_expired_exam_proctor_pause', {
+        p_session_id: sessionId,
+        p_user_id: user.id,
+      })
+      if (resumeError) {
+        console.error('Pemeriksaan akhir jeda otomatis gagal:', resumeError)
+        return NextResponse.json({ error: 'Status jeda otomatis belum dapat diperiksa.' }, { status: 503 })
+      }
+      if (resumeResult?.resumed === true) {
+        sessionStatus = 'ongoing'
+        pauseUntil = null
+      } else {
+        sessionStatus = resumeResult?.status || session.status
+        pauseUntil = resumeResult?.pause_until || pauseUntil
+      }
+    }
+
     const { data: exam, error: examError } = await adminClient
       .from('exams')
-      .select('proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_settings_version')
+      .select('proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_scope, proctor_violation_action, proctor_settings_version')
       .eq('id', session.exam_id)
       .single()
     if (examError || !exam) return NextResponse.json({ error: 'Konfigurasi ujian tidak ditemukan.' }, { status: 503 })
@@ -63,7 +83,11 @@ export async function GET(request: Request) {
         enabled: Boolean(exam.proctor_enabled),
         requireFullscreen: Boolean(exam.proctor_require_fullscreen),
         maxViolations: Number(exam.proctor_max_violations) || 3,
+        scope: exam.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY',
+        violationAction: exam.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M',
       },
+      sessionStatus,
+      pauseUntil,
       changes,
     }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {

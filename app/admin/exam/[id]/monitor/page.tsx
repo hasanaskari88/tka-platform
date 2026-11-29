@@ -37,6 +37,8 @@ function MonitorContent() {
   const [proctorEnabled, setProctorEnabled] = useState(false)
   const [proctorRequireFullscreen, setProctorRequireFullscreen] = useState(true)
   const [proctorMaxViolations, setProctorMaxViolations] = useState(3)
+  const [proctorScope, setProctorScope] = useState<'MAIN_ONLY' | 'ALL'>('MAIN_ONLY')
+  const [proctorViolationAction, setProctorViolationAction] = useState<'RECORD_ONLY' | 'PAUSE_5M'>('PAUSE_5M')
   const [proctorSaving, setProctorSaving] = useState(false)
   const [proctorChangeReason, setProctorChangeReason] = useState('')
   const [proctorPauseActiveSessions, setProctorPauseActiveSessions] = useState(false)
@@ -104,6 +106,8 @@ function MonitorContent() {
       setProctorEnabled(Boolean(examData.proctor_enabled))
       setProctorRequireFullscreen(examData.proctor_require_fullscreen !== false)
       setProctorMaxViolations(Number(examData.proctor_max_violations) || 3)
+      setProctorScope(examData.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY')
+      setProctorViolationAction(examData.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M')
     }
     setQuestionsCount(qCount || 0); setSessions(sessionData); setProfiles(profileData)
     try {
@@ -227,6 +231,8 @@ function MonitorContent() {
           enabled: proctorEnabled,
           requireFullscreen: proctorRequireFullscreen,
           maxViolations: proctorMaxViolations,
+          scope: proctorScope,
+          violationAction: proctorViolationAction,
           reason: proctorChangeReason,
           pauseSessions: proctorPauseActiveSessions,
         }),
@@ -681,7 +687,7 @@ function MonitorContent() {
             </button>
           </div>
           {sessions.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">Konfigurasi awal sudah terkunci. Perubahan darurat kini dicatat sebagai versi baru dan diberitahukan kepada siswa aktif.</p>}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
               <input type="checkbox" checked={proctorEnabled} onChange={(e) => { proctorDirtyRef.current = true; setProctorEnabled(e.target.checked) }} />
               Aktifkan pengawasan
@@ -696,7 +702,22 @@ function MonitorContent() {
                 {[1,2,3,4,5,6,7,8,9,10,15,20,25,30,50].map((value) => <option key={value} value={value}>{value} kali</option>)}
               </select>
             </label>
+            <label className="flex flex-col justify-between gap-1 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
+              Cakupan pengawasan
+              <select value={proctorScope} onChange={(e) => { proctorDirtyRef.current = true; setProctorScope(e.target.value as 'MAIN_ONLY' | 'ALL') }} disabled={!proctorEnabled} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                <option value="MAIN_ONLY">Hanya Sesi Utama</option>
+                <option value="ALL">Semua Sesi</option>
+              </select>
+            </label>
+            <label className="flex flex-col justify-between gap-1 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
+              Tindakan saat batas tercapai
+              <select value={proctorViolationAction} onChange={(e) => { proctorDirtyRef.current = true; setProctorViolationAction(e.target.value as 'RECORD_ONLY' | 'PAUSE_5M') }} disabled={!proctorEnabled} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                <option value="RECORD_ONLY">Catat saja</option>
+                <option value="PAUSE_5M">Jeda otomatis 5 menit</option>
+              </select>
+            </label>
           </div>
+          <p className="text-[10px] leading-relaxed text-slate-500">Cakupan menentukan sesi yang dihitung sebagai pelanggaran. Jika memilih jeda otomatis, jeda berlangsung 5 menit menurut waktu server; timer ujian berhenti dan sistem melanjutkan otomatis. Jeda manual guru tidak terpengaruh.</p>
           {sessions.length > 0 && (
             <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
               <label className="block text-[11px] font-bold text-amber-950">
@@ -705,9 +726,9 @@ function MonitorContent() {
               </label>
               <label className={`flex items-start gap-2 text-[11px] font-semibold ${mainOngoingSessionsCount > 0 ? 'text-amber-950' : 'text-slate-500'}`}>
                 <input type="checkbox" checked={proctorPauseActiveSessions} disabled={mainOngoingSessionsCount === 0} onChange={(e) => setProctorPauseActiveSessions(e.target.checked)} className="mt-0.5" />
-                Jeda hanya {mainOngoingSessionsCount} peserta Sesi Utama yang masih mengerjakan. Pra-Ujian dan Susulan tidak akan dijeda.
+                Jeda massal darurat hanya untuk {mainOngoingSessionsCount} peserta Sesi Utama. Ini terpisah dari jeda otomatis akibat pelanggaran.
               </label>
-              <p className="text-[10px] leading-relaxed text-amber-800">Opsi ini hanya tersedia jika ada peserta Sesi Utama yang sedang mengerjakan dan guru dapat memantau. Sesi Pra-Ujian, Susulan, serta sesi tanpa klasifikasi yang pasti tidak akan terkena Pause massal. Jika tidak dicentang, pengaturan diterapkan tanpa menghentikan timer.</p>
+              <p className="text-[10px] leading-relaxed text-amber-800">Opsi jeda massal ini hanya untuk tindakan darurat saat menyimpan perubahan dan tetap membatasi Pause pada Sesi Utama. Pengaturan cakupan pengawasan dan jeda otomatis lima menit di atas adalah kebijakan terpisah.</p>
             </div>
           )}
           {proctorChanges.length > 0 && (

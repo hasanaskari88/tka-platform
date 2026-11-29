@@ -27,6 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       .update({
         status: 'ongoing',
         proctor_auto_paused: false,
+        proctor_auto_pause_until: null,
         proctor_pause_reason: null,
       })
       .eq('id', sessionId)

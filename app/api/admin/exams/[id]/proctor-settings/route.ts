@@ -22,17 +22,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const enabled = body.enabled
     const requireFullscreen = body.requireFullscreen
     const maxViolations = Number(body.maxViolations)
+    const scope = body.scope === 'ALL' ? 'ALL' : body.scope === 'MAIN_ONLY' ? 'MAIN_ONLY' : ''
+    const violationAction = body.violationAction === 'RECORD_ONLY' ? 'RECORD_ONLY' : body.violationAction === 'PAUSE_5M' ? 'PAUSE_5M' : ''
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : ''
     const pauseSessions = body.pauseSessions === true
 
     if (typeof enabled !== 'boolean' || typeof requireFullscreen !== 'boolean' ||
-      !Number.isInteger(maxViolations) || maxViolations < 1 || maxViolations > 50) {
+      !Number.isInteger(maxViolations) || maxViolations < 1 || maxViolations > 50 || !scope || !violationAction) {
       return NextResponse.json({ error: 'Pengaturan pengawasan tidak valid.' }, { status: 400 })
     }
 
     const { data: existingExam, error: examLookupError } = await auth.adminClient
       .from('exams')
-      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_settings_version')
+      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_scope, proctor_violation_action, proctor_settings_version')
       .eq('id', id)
       .maybeSingle()
 
@@ -49,6 +51,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       p_reason: reason || null,
       p_pause_sessions: pauseSessions,
       p_expected_version: Number(existingExam.proctor_settings_version) || 1,
+      p_scope: scope,
+      p_violation_action: violationAction,
     })
 
     if (error) {
@@ -58,7 +62,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const { data: settings, error: settingsError } = await auth.adminClient
       .from('exams')
-      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_settings_version')
+      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_scope, proctor_violation_action, proctor_settings_version')
       .eq('id', id)
       .single()
 
