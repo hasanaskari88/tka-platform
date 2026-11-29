@@ -30,7 +30,7 @@ const StudentAnswerPhotos = dynamic(
   }
 )
 
-const PROCTOR_TAB_SWITCH_THRESHOLD_MS = 10_000
+const PROCTOR_TAB_SWITCH_THRESHOLD_MS = 3_000
 
 function getPlainAnswerText(value: any): string {
   if (value === null || value === undefined) return ''
