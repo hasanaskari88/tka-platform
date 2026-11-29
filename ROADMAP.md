@@ -1095,3 +1095,13 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 
 Commit kode: f8481efbc8b2a4b0d6dfbe7f93d9dc2a47958c3b (endpoint) dan 65d89bdad510167d6ac976fc30cc3373b3c4bcc2 (integrasi halaman).
 Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131000_expose_service_only_exam_summary_rpc.
+
+
+### Koreksi build dan status deployment ringkasan CBT — 29 November 2026
+
+- [x] Build pertama pada commit 65d89bd gagal karena konfigurasi route dynamic tidak kompatibel dengan Cache Components; perubahan itu belum menggantikan deployment Production sebelumnya.
+- [x] Build berikutnya menunjukkan route perlu keluar dari prerender saat membaca request URL. Pemanggilan connection() dipindahkan ke awal handler, di luar try/catch, agar sinyal bailout tidak tertangkap sebagai error aplikasi.
+- [x] Normalisasi jawaban essay kosong disamakan dengan pembersihan tag HTML, entity spasi, dan karakter zero-width sehingga jawaban kosong tetap terdeteksi kosong.
+- [x] Build Production untuk commit 36312b4b2789fc80b6cb891c028d80e1d89e5157 berstatus READY; deployment dpl_Ah14xSXKhtyWpj5cs2cYcNQR5RZu, alias Production grisan.vercel.app.
+- [ ] QA browser menggunakan akun siswa untuk hasil sesi milik sendiri, sesi milik orang lain, show_results=false, show_explanations=false, dan essay kosong dengan teacher_score belum dilakukan. READY hanya membuktikan build berhasil.
+- [ ] Practice, admin/guru, monitor, bank soal, LJK, dan consumer lain belum seluruhnya dipindahkan. Kunci publik tetap terbuka sementara.
