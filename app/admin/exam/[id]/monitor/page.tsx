@@ -325,6 +325,7 @@ function MonitorContent() {
       })
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Catatan gagal dikelola.')
+      setSelectedEventIds([])
       await fetchData()
       alert(`${payload.affected || 0} catatan berhasil diproses.`)
     } catch (error) {
@@ -1327,7 +1328,6 @@ function MonitorContent() {
             )) : <p className="rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">Tidak ada riwayat pada halaman/filter ini.</p>}
           </div>
             </div>
-          </details>            </div>
           </details>
           <details className="group rounded-2xl border border-amber-200 bg-white shadow-sm">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-black text-slate-800 [&::-webkit-details-marker]:hidden">
