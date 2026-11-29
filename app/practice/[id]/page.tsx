@@ -108,6 +108,7 @@ function PracticeContent() {
 
   const [userAnswer, setUserAnswer] = useState<any>(null)
   const [isAnswered, setIsAnswered] = useState(false)
+  const [isChecking, setIsChecking] = useState(false)
   const [isCorrect, setIsCorrect] = useState(false)
 
   const [totalXpEarned, setTotalXpEarned] = useState(0)
@@ -205,9 +206,19 @@ function PracticeContent() {
         return
       }
 
+      const quizColumns = 'id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order, review_status'
+      const mazeColumns = 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, sort_order'
+      const flashcardColumns = 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, sort_order'
+      const questionColumns =
+        examData.activity_type === 'FLASHCARD'
+          ? flashcardColumns
+          : examData.activity_type === 'MAZE_GAME' || examData.activity_type === 'MAZE_GAME_V2'
+            ? mazeColumns
+            : quizColumns
+
       let questionQuery = supabase
         .from('questions')
-        .select('*')
+        .select(questionColumns)
         .eq('exam_id', examId)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true })
@@ -393,14 +404,18 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
       return plainTextLength(value) <= 85
     })
 
-  const processXpAndStreak = (isUserRight: boolean) => {
-    if (isAnswered) return
-    
-    setConfigurationError('')
+  const processXpAndStreak = (result: any) => {
+    const isUserRight = result?.is_correct === true
 
+    setConfigurationError('')
     setIsAnswered(true)
     setIsCorrect(isUserRight)
-    setAnsweredCount((previous) => previous + 1)
+    setAnsweredCount(Number(result?.answered_count ?? 0))
+    setCorrectCount(Number(result?.correct_count ?? 0))
+    setStreakCount(Number(result?.streak_count ?? 0))
+    setAnswerXpEarned(Number(result?.answer_xp_total ?? 0))
+    streakXpRef.current = Number(result?.streak_xp_total ?? 0)
+    setTotalXpEarned(Number(result?.total_xp ?? 0))
 
     if (isUserRight) {
       confetti({
@@ -424,44 +439,63 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
         origin: { x: 1, y: 0.68 },
         disableForReducedMotion: true,
       })
-      setCorrectCount((previous) => previous + 1)
+    }
 
-      const newStreak = streakCount + 1
-      setStreakCount(newStreak)
+    checkAndUnlockBadges(
+      Number(result?.total_xp ?? 0),
+      Number(result?.max_streak ?? 0)
+    )
+  }
 
-      const bonus =
-        newStreak >= 10 ? 10 :
-        newStreak >= 6 ? 8 :
-        newStreak >= 4 ? 5 :
-        newStreak >= 2 ? 2 : 0
+  const submitPracticeAnswer = async (answer: any) => {
+    if (isAnswered || isChecking || !currentQuestion?.id || !attemptId) return
 
-      const answerXp = qType === 'multiple_choice' ? 10 : 15
-      setAnswerXpEarned((previous) => previous + answerXp)
-      streakXpRef.current += bonus
-      setTotalXpEarned((previous) => previous + answerXp + bonus)
+    setIsChecking(true)
+    setUserAnswer(answer)
+    setConfigurationError('')
 
-      checkAndUnlockBadges(totalXpEarned + answerXp + bonus, newStreak)
-    } else {
-      setStreakCount(0)
+    try {
+      const response = await fetch('/api/practice/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({
+          attemptId,
+          questionId: currentQuestion.id,
+          answer,
+          action: 'answer',
+        }),
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(payload.error || 'Jawaban belum berhasil diperiksa.')
+      }
+
+      setQuestions((previous) => previous.map((question) =>
+        question.id === currentQuestion.id
+          ? {
+              ...question,
+              correct_option: payload.correct_option ?? question.correct_option,
+              correct_answer: payload.correct_answer ?? question.correct_answer,
+              correct_answers: payload.correct_answers ?? question.correct_answers,
+              explanation: payload.explanation ?? question.explanation,
+            }
+          : question
+      ))
+      processXpAndStreak(payload)
+    } catch (error) {
+      console.error('Gagal memeriksa jawaban latihan:', error)
+      setConfigurationError(
+        error instanceof Error ? error.message : 'Jawaban belum berhasil diperiksa. Coba lagi.'
+      )
+    } finally {
+      setIsChecking(false)
     }
   }
 
   const handleSingleChoiceSelect = (selectedOptKey: string) => {
-    if (isAnswered || !currentQuestion) return
-
-    setUserAnswer(selectedOptKey)
-
-    const correctOpt = normalizeKey(
-      currentQuestion.correct_option ??
-      currentQuestion.correct_answer
-    )
-
-    if (!correctOpt) {
-      setConfigurationError('Kunci jawaban pilihan ganda belum diatur.')
-      return
-    }
-
-    processXpAndStreak(normalizeKey(selectedOptKey) === correctOpt)
+    void submitPracticeAnswer(selectedOptKey)
   }
 
   const handleToggleComplexChoice = (optKey: string) => {
@@ -479,28 +513,7 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
   }
 
   const handleCheckComplexAnswer = () => {
-    if (isAnswered || !currentQuestion) return
-
-    const correctList = parseComplexAnswer(
-      currentQuestion.correct_answers ??
-      currentQuestion.correct_option
-    )
-
-    if (correctList.length === 0) {
-      setConfigurationError(
-        'Kunci PG kompleks belum valid. Gunakan array seperti ["A","C"].'
-      )
-      return
-    }
-
-    const userList = parseComplexAnswer(userAnswer)
-
-    const isUserRight =
-      userList.length === correctList.length &&
-      userList.every((value, index) => value === correctList[index])
-
-    setConfigurationError('')
-    processXpAndStreak(isUserRight)
+    void submitPracticeAnswer(Array.isArray(userAnswer) ? userAnswer : [])
   }
 
   const handleSelectMatrixRow = (optionKey: string, value: string) => {
@@ -516,49 +529,9 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
 }
 
 const handleCheckMatrixAnswer = () => {
-  if (isAnswered || !currentQuestion) return
-
-  const options = Array.isArray(currentQuestion.options)
-    ? currentQuestion.options
-    : []
-
-  if (options.length === 0) {
-    setConfigurationError('Pernyataan matriks belum tersedia.')
-    return
-  }
-
-  const correctMap = parseMatrixAnswer(
-    currentQuestion.correct_answers ??
-    currentQuestion.correct_answer
+  void submitPracticeAnswer(
+    userAnswer && typeof userAnswer === 'object' ? userAnswer : {}
   )
-
-  const missingKeys: { key: string; row: number }[] = options
-  .map((item: any, index: number) => ({
-    key: getMatrixOptionKey(item, index),
-    row: index + 1,
-  }))
-  .filter(
-    ({ key }: { key: string; row: number }) => !correctMap[key]
-  )
-
-  if (missingKeys.length > 0) {
-    setConfigurationError(
-      `Kunci matriks belum lengkap. Periksa baris: ${missingKeys
-        .map(({ row }) => row)
-        .join(', ')}.`
-    )
-    return
-  }
-
-  const allCorrect = options.every((item: any, index: number) => {
-    const key = getMatrixOptionKey(item, index)
-    const userValue = normalizeTruth(userAnswer?.[key])
-
-    return userValue !== null && userValue === correctMap[key]
-  })
-
-  setConfigurationError('')
-  processXpAndStreak(allCorrect)
 }
 
   const handleNextQuestion = () => {
@@ -579,50 +552,72 @@ const handleCheckMatrixAnswer = () => {
   }
 
   setIsAnswered(false)
+  setIsChecking(false)
   setUserAnswer(null)
   setIsCorrect(false)
   setConfigurationError('')
 }
 
-  const handleSkipQuestion = () => {
-  if (isAnswered || !currentQuestion?.id) return
+  const handleSkipQuestion = async () => {
+    if (isAnswered || isChecking || !currentQuestion?.id || !attemptId) return
 
-  setStreakCount(0)
-  setUserAnswer(null)
-  setIsCorrect(false)
-  setConfigurationError('')
+    setIsChecking(true)
+    setConfigurationError('')
+    try {
+      const response = await fetch('/api/practice/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({
+          attemptId,
+          questionId: currentQuestion.id,
+          action: 'skip',
+        }),
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Soal belum berhasil dilewati.')
+    } catch (error) {
+      console.error('Gagal mencatat soal tertunda:', error)
+      setConfigurationError(
+        error instanceof Error ? error.message : 'Soal belum berhasil dilewati. Coba lagi.'
+      )
+      setIsChecking(false)
+      return
+    }
+    setIsChecking(false)
 
-  if (!isReviewingSkipped) {
-    const nextSkippedIds = [
-      ...new Set([...skippedQuestionIds, currentQuestion.id]),
-    ]
+    setStreakCount(0)
+    setUserAnswer(null)
+    setIsCorrect(false)
 
-    setSkippedQuestionIds(nextSkippedIds)
+    if (!isReviewingSkipped) {
+      const nextSkippedIds = [
+        ...new Set([...skippedQuestionIds, currentQuestion.id]),
+      ]
+      setSkippedQuestionIds(nextSkippedIds)
 
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex((previous) => previous + 1)
-    } else {
-      setIsReviewingSkipped(true)
-      setReviewIndex(0)
+      if (currentIndex < questions.length - 1) {
+        setCurrentIndex((previous) => previous + 1)
+      } else {
+        setIsReviewingSkipped(true)
+        setReviewIndex(0)
+      }
+      return
     }
 
-    return
+    if (skippedQuestionIds.length > 1) {
+      setSkippedQuestionIds((previous) => [
+        ...previous.filter((id) => id !== currentQuestion.id),
+        currentQuestion.id,
+      ])
+      setReviewIndex(0)
+    } else {
+      setConfigurationError(
+        'Soal ini masih tertunda. Kamu bisa mencoba menjawabnya atau memilih Selesai & Ambil XP.'
+      )
+    }
   }
-
-  // Saat putaran soal tertunda, pindahkan soal yang dilewati
-  // ke urutan paling belakang jika masih ada soal tertunda lainnya.
-  if (skippedQuestionIds.length > 1) {
-  setSkippedQuestionIds((previous) => [
-    ...previous.filter((id) => id !== currentQuestion.id),
-    currentQuestion.id,
-  ])
-  setReviewIndex(0)
-} else {
-  setConfigurationError(
-    'Soal ini masih tertunda. Kamu bisa mencoba menjawabnya atau memilih Selesai & Ambil XP.'
-  )
-}
-}
 
   const handleFinishQuiz = async () => {
     if (!attemptId || finishStartedRef.current || isFinishing) return
@@ -638,14 +633,8 @@ const handleCheckMatrixAnswer = () => {
     const supabase = createClient()
 
     const { data, error } = await supabase.rpc(
-      'finish_practice_attempt',
-      {
-        p_attempt_id: attemptId,
-        p_answered_count: answeredCount,
-        p_correct_count: correctCount,
-        p_streak_xp: streakXpRef.current,
-        p_answer_xp: answerXpEarned,
-      }
+      'finish_practice_quiz_attempt',
+      { p_attempt_id: attemptId }
     )
 
     if (error) {
@@ -764,7 +753,7 @@ const handleCheckMatrixAnswer = () => {
             </div>
             <button
               onClick={handleFinishQuiz}
-              disabled={isFinishing || !attemptId}
+              disabled={isFinishing || isChecking || !attemptId}
               className="min-h-9 shrink-0 rounded-lg bg-gradient-to-r from-emerald-500 to-green-600 px-3 py-2 text-[11px] font-extrabold text-white shadow-sm transition hover:from-emerald-600 hover:to-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-xs"
             >
               {isFinishing ? 'Menyimpan...' : '🏆 Akhiri & Kumpulkan XP'}
@@ -838,7 +827,7 @@ const handleCheckMatrixAnswer = () => {
                   return (
                     <button
                       key={key}
-                      disabled={isAnswered}
+                      disabled={isAnswered || isChecking}
                       onClick={() => handleSingleChoiceSelect(key)}
                       className={`w-full rounded-xl border-2 px-3 py-2.5 text-left leading-relaxed transition-all duration-150 sm:px-4 sm:py-3 ${style} hover:shadow-md`}
                       style={{ fontSize: practiceFontSize }}
@@ -967,17 +956,17 @@ const handleCheckMatrixAnswer = () => {
 
               <div className="mb-3 flex flex-nowrap items-center justify-end gap-2 border-b border-slate-200 bg-white/95 px-1 py-2">
                 {!isAnswered && qType === 'complex_multiple_choice' && (
-                  <button type="button" onClick={handleCheckComplexAnswer} disabled={!Array.isArray(userAnswer) || userAnswer.length === 0} className="min-h-10 shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm">
-                    ☑ Periksa
+                  <button type="button" onClick={handleCheckComplexAnswer} disabled={isChecking || !Array.isArray(userAnswer) || userAnswer.length === 0} className="min-h-10 shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm">
+                    {isChecking ? 'Memeriksa...' : '☑ Periksa'}
                   </button>
                 )}
                 {!isAnswered && qType === 'true_false_matrix' && (
-                  <button type="button" onClick={handleCheckMatrixAnswer} disabled={!userAnswer || Object.keys(userAnswer).length === 0} className="min-h-10 shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm">
-                    📊 Periksa
+                  <button type="button" onClick={handleCheckMatrixAnswer} disabled={isChecking || !userAnswer || Object.keys(userAnswer).length === 0} className="min-h-10 shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 sm:text-sm">
+                    {isChecking ? 'Memeriksa...' : '📊 Periksa'}
                   </button>
                 )}
                 {!isAnswered && (
-                  <button onClick={handleSkipQuestion} className="min-h-10 shrink-0 rounded-lg border-2 border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 sm:text-sm">
+                  <button onClick={handleSkipQuestion} disabled={isChecking} className="min-h-10 shrink-0 rounded-lg border-2 border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 sm:text-sm">
                     {isReviewingSkipped ? 'Lewati Kembali' : '⏭ Lewati'}
                   </button>
                 )}
