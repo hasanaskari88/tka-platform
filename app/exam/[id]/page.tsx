@@ -397,7 +397,7 @@ function ExamEngineContent() {
         .single(),
       supabase
         .from('questions')
-        .select('*')
+        .select('id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order, review_status')
         .eq('exam_id', examId)
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true }),
@@ -1185,166 +1185,33 @@ function ExamEngineContent() {
       setIsSubmitting(false)
       return
     }
-    let localAnswerSnapshot: { [key: string]: any } = {}
-    const submitLocalKeys = getSessionLocalKeys(activeSessId)
     try {
-      localAnswerSnapshot = JSON.parse(localStorage.getItem(submitLocalKeys.answers) || '{}') || {}
-    } catch (error) {
-      console.error('Cadangan jawaban lokal tidak dapat dibaca:', error)
-    }
-    // Ref terbaru menjadi prioritas; localStorage menjadi cadangan untuk nilai yang belum ada di ref.
-    const currentAnswers = { ...localAnswerSnapshot, ...userAnswersRef.current }
-
-    let totalPointsEarned = 0
-    let autoMaxPoints = 0
-    let totalCorrect = 0
-
-    currentQuestions.forEach((q) => {
-      const qMaxScore = Number(q.max_score) || 1
-      const qType = q.question_type || 'multiple_choice'
-      const isEssayQuestion = qType === 'essay' || qType === 'uraian'
-      if (!isEssayQuestion) autoMaxPoints += qMaxScore
-      const pointsBeforeQuestion = totalPointsEarned
-      const userAns = currentAnswers[q.id]
-
-      const isUnattempted =
-        userAns === undefined ||
-        userAns === null ||
-        userAns === '' ||
-        (Array.isArray(userAns) && userAns.length === 0) ||
-        (typeof userAns === 'object' &&
-          !Array.isArray(userAns) &&
-          Object.keys(userAns).length === 0)
-
-      if (!isUnattempted) {
-        if (qType === 'multiple_choice') {
-          const correctOpt = String(q.correct_option ?? q.correct_answer ?? '')
-            .trim()
-            .toUpperCase()
-          if (String(userAns).trim().toUpperCase() === correctOpt) {
-            totalPointsEarned += qMaxScore
-          }
-        } else if (qType === 'complex_multiple_choice') {
-          const parsedCorrect = parseJsonIfNeeded(q.correct_answers)
-          let correctKeys: string[] = []
-
-          if (Array.isArray(parsedCorrect)) {
-            correctKeys = parsedCorrect.map((k: any) => String(k).trim().toUpperCase())
-          } else if (q.correct_option || q.correct_answer) {
-            correctKeys = [String(q.correct_option || q.correct_answer).trim().toUpperCase()]
-          }
-
-          const userKeys: string[] = Array.isArray(userAns)
-            ? userAns.map((k: any) => String(k).trim().toUpperCase())
-            : []
-
-          const correctUserChoices = userKeys.filter((k) => correctKeys.includes(k)).length
-          const wrongUserChoices = userKeys.filter((k) => !correctKeys.includes(k)).length
-
-          const netCorrect = Math.max(0, correctUserChoices - wrongUserChoices)
-          if (correctKeys.length > 0) {
-            const ratio = netCorrect / correctKeys.length
-            totalPointsEarned += ratio * qMaxScore
-          }
-        } else if (qType === 'true_false_matrix') {
-          const parsedCorrect = parseJsonIfNeeded(q.correct_answers)
-          const correctObj: { [key: string]: string } =
-            typeof parsedCorrect === 'object' && parsedCorrect !== null ? parsedCorrect : {}
-          const userObj = typeof userAns === 'object' && !Array.isArray(userAns) ? userAns : {}
-
-          const statementIds = Object.keys(correctObj)
-          if (statementIds.length > 0) {
-            let correctRows = 0
-            statementIds.forEach((sId) => {
-              if (
-                userObj[sId] &&
-                String(userObj[sId]).trim().toLowerCase() ===
-                  String(correctObj[sId]).trim().toLowerCase()
-              ) {
-                correctRows++
-              }
-            })
-            const ratio = correctRows / statementIds.length
-            totalPointsEarned += ratio * qMaxScore
-          }
-        }
+      // Snapshot jawaban sudah disinkronkan melalui flushAutosave(true).
+      // Penilaian dan perubahan status dilakukan atomik di server memakai kunci privat.
+      const response = await fetch('/api/exam/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: activeSessId }),
+        cache: 'no-store',
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok || payload.completed !== true) {
+        throw new Error(payload.error || 'Server belum mengonfirmasi penyelesaian ujian.')
       }
 
-      if (!isEssayQuestion && totalPointsEarned - pointsBeforeQuestion >= qMaxScore - 0.000001) {
-        totalCorrect += 1
-      }
-    })
-
-    const finalScore =
-      autoMaxPoints > 0 ? Math.round((totalPointsEarned / autoMaxPoints) * 100 * 100) / 100 : 0
-
-    
-    try {
-      // Jawaban sudah tersimpan oleh flushAutosave(true); hindari upsert ulang
-      // seluruh jawaban agar beban database tidak berlipat saat banyak siswa submit.
-      if (!user) {
-        throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
-      }
-
-      // Tandai sesi selesai hanya setelah snapshot jawaban berhasil disimpan
-      const { data: completedSession, error: finishError } = await supabase
-        .from('exam_sessions')
-        .update({
-          status: 'completed',
-          score: finalScore,
-          total_correct: totalCorrect,
-          force_submit_state: isForceSubmitResponse ? 'responded' : 'completed',
-        })
-        .eq('id', activeSessId)
-        .eq('user_id', user.id)
-        .in('status', ['ongoing', 'paused'])
-        .select('id')
-        .maybeSingle()
-
-      if (finishError || !completedSession) {
-        // Update bisa saja berhasil di database tetapi respons jaringan terputus.
-        // Baca ulang status sebelum menampilkan kegagalan agar submit bersifat idempoten.
-        const { data: verifiedSession, error: verifyError } = await supabase
-          .from('exam_sessions')
-          .select('id, status')
-          .eq('id', activeSessId)
-          .eq('exam_id', examId)
-          .eq('user_id', user.id)
-          .maybeSingle()
-
-        if (!verifyError && verifiedSession?.status === 'completed') {
-          sessionCompletedRef.current = true
-          clearLocalSubmissionBackup(activeSessId)
-          router.replace(`/exam/${examId}/summary?session_id=${activeSessId}`)
-          return
-        }
-
-        throw new Error(
-          `Jawaban sudah tersimpan, tetapi status selesai belum dapat dikonfirmasi: ${
-            finishError?.message || verifyError?.message || 'Sesi belum berstatus selesai'
-          }`
-        )
-      }
-
-      // 6. Hapus cadangan lokal hanya setelah penyimpanan dan status selesai terkonfirmasi.
       sessionCompletedRef.current = true
+      setSessionStatus('completed')
+      setSaveStatus('saved')
       clearLocalSubmissionBackup(activeSessId)
-
-      router.push(
-        `/exam/${examId}/summary?session_id=${activeSessId}`
-      )
+      router.push(`/exam/${examId}/summary?session_id=${activeSessId}`)
     } catch (error) {
       console.error('Gagal menyelesaikan ujian:', error)
-
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'Terjadi kesalahan yang tidak diketahui.'
-
+      const message = error instanceof Error
+        ? error.message
+        : 'Terjadi kesalahan yang tidak diketahui.'
       alert(
-        `${message}\n\nJawaban lokal tidak dihapus. Silakan coba selesaikan ujian kembali atau hubungi proktor.`
+        `${message}\\n\\nJawaban yang sudah tersimpan tidak dihapus. Silakan coba selesaikan ujian kembali atau hubungi proktor.`
       )
-
       isSubmittingRef.current = false
       setIsSubmitting(false)
     }
