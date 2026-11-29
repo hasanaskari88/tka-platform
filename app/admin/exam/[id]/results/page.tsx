@@ -248,6 +248,8 @@ function ExamResultsContent() {
 
   // Filter Kelas & Bulk Modal
   const [filterClass, setFilterClass] = useState('ALL')
+  const [assignedClassCodes, setAssignedClassCodes] = useState<string[]>([])
+  const classFilterInitializedRef = useRef(false)
   const [showBulkRaporModal, setShowBulkRaporModal] = useState<boolean>(false)
   const [showBulkCertModal, setShowBulkCertModal] = useState<boolean>(false) // 👈 TAMBAHKAN BARIS INI
 
@@ -346,8 +348,42 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     if (!examId) return // Pembatalan jika ID Ujian tidak ditemukan di URL
     const supabase = createClient() // Inisialisasi client Supabase
 
-    // Semua guru/admin memulai dari cakupan global. Kelas hanya filter opsional,
-    // bukan pembatas akses atau cakupan kerja berdasarkan penugasan.
+    // Penugasan wali kelas hanya menentukan filter prioritas awal.
+    // Ini TIDAK membatasi akses: semua kelas tetap tersedia di pilihan filter.
+    const { data: authData } = await supabase.auth.getUser()
+    let currentTeacherClasses: string[] = []
+
+    if (authData.user) {
+      const { data: assignmentRows, error: assignmentError } = await supabase
+        .from('teacher_signatories')
+        .select('class_code')
+        .eq('user_id', authData.user.id)
+        .eq('position', 'class_teacher')
+        .eq('is_active', true)
+
+      if (!assignmentError) {
+        currentTeacherClasses = Array.from(
+          new Set(
+            (assignmentRows || [])
+              .map((row: any) => String(row.class_code || '').trim())
+              .filter(Boolean)
+          )
+        )
+      }
+    }
+
+    setAssignedClassCodes(currentTeacherClasses)
+
+    // Satu kelas: pilih otomatis. Beberapa kelas: prioritaskan seluruh kelas tugas.
+    // Akun tanpa penugasan tetap memulai dari semua kelas.
+    if (!classFilterInitializedRef.current) {
+      if (currentTeacherClasses.length === 1) {
+        setFilterClass(currentTeacherClasses[0])
+      } else if (currentTeacherClasses.length > 1) {
+        setFilterClass('ASSIGNED')
+      }
+      classFilterInitializedRef.current = true
+    }
 
     // -----------------------------------------------------------------------
     // 🔹 SEKSI 2: QUERY DATA UTAMA DARI DATABASE (PARALEL/BERURUTAN)
@@ -1264,7 +1300,12 @@ const handleSaveAllQuestionScores = async () => {
     return
   }
 
-  const gradingScopeLabel = filterClass === 'ALL' ? 'semua kelas' : `kelas ${filterClass}`
+  const gradingScopeLabel =
+    filterClass === 'ALL'
+      ? 'semua kelas'
+      : filterClass === 'ASSIGNED'
+        ? `kelas yang Anda ampu (${assignedClassCodes.join(', ')})`
+        : `kelas ${filterClass}`
 
   const saveDescription = hasBonusChanges
     ? `pengaturan bonus untuk ${bonusScopeSessions.length} peserta pada ${gradingScopeLabel} dan nilai manual untuk ${changedScoreSessions.length} peserta`
@@ -1501,7 +1542,11 @@ const handleSaveAllQuestionScores = async () => {
       s.full_name.toLowerCase().includes(term) ||
       s.username.toLowerCase().includes(term) ||
       s.class_code.toLowerCase().includes(term)
-    const matchClass = filterClass === 'ALL' || s.class_code === filterClass
+    const matchClass =
+      filterClass === 'ALL' ||
+      (filterClass === 'ASSIGNED'
+        ? assignedClassCodes.includes(s.class_code)
+        : s.class_code === filterClass)
     const matchStatus = filterStatus === 'ALL' || s.status === filterStatus
     return matchSearch && matchClass && matchStatus
   })
@@ -1510,7 +1555,10 @@ const handleSaveAllQuestionScores = async () => {
 
   // Cakupan bonus mengikuti pilihan kelas saja, tidak terpengaruh pencarian nama atau filter status.
   const bonusScopeSessions = sessions.filter((session) =>
-    filterClass === 'ALL' || session.class_code === filterClass
+    filterClass === 'ALL' ||
+    (filterClass === 'ASSIGNED'
+      ? assignedClassCodes.includes(session.class_code)
+      : session.class_code === filterClass)
   )
 
   const sortedSessions = [...filteredSessions].sort((a, b) => {
@@ -2186,6 +2234,9 @@ const handleSaveAllQuestionScores = async () => {
                     className="w-full p-3 border border-slate-300 rounded-xl bg-white text-sm font-semibold"
                   >
                     <option value="ALL">Semua Kelas</option>
+                    {assignedClassCodes.length > 1 && (
+                      <option value="ASSIGNED">Kelas Prioritas Saya ({assignedClassCodes.join(', ')})</option>
+                    )}
                     {uniqueClasses
                       .filter((classCode) => classCode && classCode !== '-')
                       .sort((a, b) => a.localeCompare(b, 'id'))
@@ -2227,7 +2278,12 @@ const handleSaveAllQuestionScores = async () => {
                   </select>
                 </label>
               </div>
-              <p className="text-xs text-slate-500 mt-3">Semua guru/admin dapat mengelola seluruh kelas. Gunakan filter kelas hanya untuk memudahkan pencarian.</p>
+              <p className="text-xs text-slate-500 mt-3">
+                {assignedClassCodes.length > 0
+                  ? `Filter awal memprioritaskan kelas tugas: ${assignedClassCodes.join(', ')}. Anda tetap dapat memilih kelas lain atau Semua Kelas.`
+                  : 'Tidak ada penugasan wali kelas aktif. Semua kelas ditampilkan secara default.'}
+                {' '}Filter ini hanya mengatur tampilan, bukan membatasi hak akses atau kolaborasi.
+              </p>
             </div>
 
             {/* PILIHAN MODE PENILAIAN */}
@@ -2663,7 +2719,7 @@ const handleSaveAllQuestionScores = async () => {
                                 🎁 Terapkan bonus untuk semua peserta pada soal ini
                               </label>
                               <p className="mt-1 text-xs text-amber-800">
-                                Cakupan: {filterClass === 'ALL' ? 'semua kelas' : `kelas ${filterClass}`} · {bonusScopeSessions.length} peserta.
+                                Cakupan: {filterClass === 'ALL' ? 'semua kelas' : filterClass === 'ASSIGNED' ? `kelas prioritas (${assignedClassCodes.join(', ')})` : `kelas ${filterClass}`} · {bonusScopeSessions.length} peserta.
                               </p>
                               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-900">
                                 Jumlah bonus:
