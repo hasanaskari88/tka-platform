@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { mutateAdminQuestions } from '@/lib/admin-questions-client'
-import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 import * as XLSX from 'xlsx'
 
 export interface BulkUploadModalProps {
