@@ -1070,7 +1070,9 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 - [x] Perubahan halaman CBT membatasi proyeksi `questions` hanya ke kolom konten/metadata; `correct_option`, `correct_answer`, `correct_answers`, dan `explanation` tidak lagi diminta oleh halaman ujian siswa.
 - [x] Submit browser tetap menjalankan flushAutosave dan pemeriksaan status sebelum meminta server menyelesaikan ujian. Cadangan lokal baru dihapus setelah server mengonfirmasi selesai.
 - [x] Simulasi transaksi rollback: PG benar 2 poin, PG salah 0, PG kompleks parsial 1, matriks parsial 2; nilai otomatis 62,5 dan total benar 1. Essay kosong dengan `teacher_score=1` serta `teacher_bonus=2` tetap tidak berubah. Semua fixture di-ROLLBACK.
-- [x] Uji awal menemukan benturan nama variabel record PL/pgSQL dengan alias tabel; fungsi diperbaiki melalui migration `20261129113000_fix_cbt_completion_scoring_record` dan simulasi ulang selesai tanpa exception.
+- [x] Uji awal menemukan benturan nama variabel record PL/pgSQL dengan alias tabel; fungsi diperbaiki melalui migration `20261129113000_fix_cbt_completion_scoring_record`.
+- [x] Uji lanjutan menambahkan soal objektif yang tidak dijawab. Ditemukan dan diperbaiki risiko record jawaban yang belum terisi melalui migration `20261129120000_handle_unanswered_questions_in_cbt_server_scoring`; fungsi memakai target kolom nullable sehingga soal kosong mendapat 0 tanpa menggagalkan submit.
+- [x] Simulasi akhir transaksi rollback dengan satu soal objektif kosong: nilai 50 dari 10 poin bobot objektif (5 poin didapat), total benar 1; essay kosong tetap menyimpan `teacher_score=1` dan `teacher_bonus=2`.
 - [x] Verifikasi pascaimplementasi: 1 sesi aktif, 28 jawaban aktif, 1.672 soal publik, dan 1.672 kunci privat tetap ada. Tidak ada sesi ujian aktif yang disentuh.
 - [ ] Belum ada build/deployment atau uji browser nyata. Perubahan aplikasi masih di GitHub `main`, belum dipasang di Vercel Production.
 - [ ] Ringkasan siswa, Practice, halaman hasil guru, Live Monitor, editor, analisis, LJK, dan bank soal masih perlu dimigrasikan sebelum hak baca kunci lama di `public.questions` ditutup.
