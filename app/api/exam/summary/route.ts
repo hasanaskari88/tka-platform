@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
@@ -77,6 +77,7 @@ function evaluate(question: any, answer: any, teacherScore: number | null) {
 
 export async function GET(request: Request) {
   try {
+    await connection()
     const url = new URL(request.url)
     const sessionId = url.searchParams.get('session_id') || ''
     const examId = url.searchParams.get('exam_id') || ''
