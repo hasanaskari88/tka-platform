@@ -112,7 +112,6 @@ function PracticeContent() {
   const [isCorrect, setIsCorrect] = useState(false)
 
   const [totalXpEarned, setTotalXpEarned] = useState(0)
-  const [answerXpEarned, setAnswerXpEarned] = useState(0)
   const [streakCount, setStreakCount] = useState(0)
   const [answeredCount, setAnsweredCount] = useState(0)
   const [correctCount, setCorrectCount] = useState(0)
@@ -132,7 +131,6 @@ function PracticeContent() {
     error: unknown;
   }>;
 } | null>(null);
-  const streakXpRef = useRef(0)
 
   const checkAndUnlockBadges = async (
     currentXp: number,
@@ -413,8 +411,6 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
     setAnsweredCount(Number(result?.answered_count ?? 0))
     setCorrectCount(Number(result?.correct_count ?? 0))
     setStreakCount(Number(result?.streak_count ?? 0))
-    setAnswerXpEarned(Number(result?.answer_xp_total ?? 0))
-    streakXpRef.current = Number(result?.streak_xp_total ?? 0)
     setTotalXpEarned(Number(result?.total_xp ?? 0))
 
     if (isUserRight) {
@@ -441,10 +437,12 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
       })
     }
 
-    checkAndUnlockBadges(
-      Number(result?.total_xp ?? 0),
-      Number(result?.max_streak ?? 0)
-    )
+    if (isUserRight) {
+      checkAndUnlockBadges(
+        Number(result?.total_xp ?? 0),
+        Number(result?.max_streak ?? 0)
+      )
+    }
   }
 
   const submitPracticeAnswer = async (answer: any) => {
@@ -499,7 +497,7 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
   }
 
   const handleToggleComplexChoice = (optKey: string) => {
-    if (isAnswered) return
+    if (isAnswered || isChecking) return
 
     const currentList: string[] = Array.isArray(userAnswer)
       ? userAnswer
@@ -517,7 +515,7 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
   }
 
   const handleSelectMatrixRow = (optionKey: string, value: string) => {
-  if (isAnswered) return
+  if (isAnswered || isChecking) return
 
   const currentMatrix =
     userAnswer && typeof userAnswer === 'object'
@@ -620,7 +618,7 @@ const handleCheckMatrixAnswer = () => {
   }
 
   const handleFinishQuiz = async () => {
-    if (!attemptId || finishStartedRef.current || isFinishing) return
+    if (!attemptId || finishStartedRef.current || isFinishing || isChecking) return
 
     if (answeredCount < questions.length) {
       const shouldFinish = window.confirm(`Kamu baru menjawab ${answeredCount} dari ${questions.length} soal.\n\nSoal yang belum dijawab tidak mendapat XP. Akhiri dan kumpulkan sekarang?`)
