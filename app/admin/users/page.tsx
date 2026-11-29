@@ -24,7 +24,7 @@ function AdminUsersContent() {
   const [profiles, setProfiles] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
-  const [filterRole, setFilterRole] = useState<'ALL' | 'admin' | 'student'>('ALL')
+  const [filterRole, setFilterRole] = useState<'ALL' | 'admin' | 'teacher' | 'student'>('ALL')
   const [filterClass, setFilterClass] = useState<string>('ALL')
 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null)
@@ -42,7 +42,7 @@ function AdminUsersContent() {
   const [userPassword, setUserPassword] = useState('')
   const [confirmUserPassword, setConfirmUserPassword] = useState('')
   const [showUserPassword, setShowUserPassword] = useState(false)
-  const [userRole, setUserRole] = useState<'student' | 'admin'>('student')
+  const [userRole, setUserRole] = useState<'student' | 'admin' | 'teacher'>('student')
   const [createMsg, setCreateMsg] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
 
@@ -642,7 +642,8 @@ function AdminUsersContent() {
                   suppressHydrationWarning
                 >
                   <option value="student">STUDENT (Siswa)</option>
-                  <option value="admin">ADMIN (Guru/Pengelola)</option>
+                  <option value="admin">ADMIN (Pengelola Utama)</option>
+                  <option value="teacher">TEACHER (Guru — Akses Global)</option>
                 </select>
               </div>
 
@@ -692,6 +693,7 @@ function AdminUsersContent() {
                 >
                   <option value="ALL">👤 Semua Peran ({profiles.length})</option>
                   <option value="admin">ADMIN Saja</option>
+                  <option value="teacher">TEACHER Saja</option>
                   <option value="student">STUDENT Saja</option>
                 </select>
               </div>
@@ -733,7 +735,7 @@ function AdminUsersContent() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredProfiles.length > 0 ? (
                       filteredProfiles.map((p) => {
-                        const isAdmin = p.role === 'admin'
+                        const isAdmin = p.role === 'admin' || p.role === 'teacher'
                         const isSelf = p.id === currentUserId
                         const isSelected = selectedUserIds.includes(p.id)
 
@@ -876,7 +878,8 @@ function AdminUsersContent() {
                     suppressHydrationWarning
                   >
                     <option value="student">STUDENT (Siswa)</option>
-                    <option value="admin">ADMIN (Guru/Pengelola)</option>
+                    <option value="admin">ADMIN (Pengelola Utama)</option>
+                    <option value="teacher">TEACHER (Guru — Akses Global)</option>
                   </select>
                 </div>
 
