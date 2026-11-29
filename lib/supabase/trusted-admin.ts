@@ -68,11 +68,11 @@ export async function requireTrustedAdmin(): Promise<TrustedAdminResult> {
     }
   }
 
-  if (profile?.role !== 'admin') {
+  if (profile?.role !== 'admin' && profile?.role !== 'teacher') {
     return {
       authorized: false,
       status: 403,
-      error: 'Akses ditolak. Akun ini tidak memiliki hak admin.',
+      error: 'Akses ditolak. Akun ini tidak memiliki hak guru/admin.',
     }
   }
 
