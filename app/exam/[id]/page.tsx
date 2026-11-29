@@ -774,6 +774,7 @@ function ExamEngineContent() {
 
       let effectiveSessionStatus = activeSession.status
       let effectivePauseUntil: string | null = activeSession.proctor_auto_pause_until || null
+      let effectivePausedDurationSeconds = Number(activeSession.paused_duration_seconds) || 0
 
       // Sinkronkan konfigurasi pengawasan berversi tanpa memuat ulang atau mengubah sesi/jawaban.
       try {
@@ -805,6 +806,9 @@ function ExamEngineContent() {
           }
           if (configPayload.sessionStatus) effectiveSessionStatus = configPayload.sessionStatus
           effectivePauseUntil = configPayload.pauseUntil || null
+          if (Number.isFinite(Number(configPayload.pausedDurationSeconds))) {
+            effectivePausedDurationSeconds = Number(configPayload.pausedDurationSeconds)
+          }
         }
       } catch (configError) {
         console.warn('Pembaruan pengawasan belum dapat diperiksa; akan dicoba kembali:', configError)
@@ -815,7 +819,7 @@ function ExamEngineContent() {
       setProctorPauseReason(activeSession.proctor_pause_reason || null)
       setProctorPauseUntil(effectivePauseUntil)
       if (activeSession.start_time && exam?.duration_minutes) {
-        setDeadlineAtMs(new Date(activeSession.start_time).getTime() + (Number(exam.duration_minutes) * 60 + (Number(activeSession.paused_duration_seconds) || 0) + (Number(activeSession.extra_time_seconds) || 0)) * 1000)
+        setDeadlineAtMs(new Date(activeSession.start_time).getTime() + (Number(exam.duration_minutes) * 60 + effectivePausedDurationSeconds + (Number(activeSession.extra_time_seconds) || 0)) * 1000)
       }
       if (activeSession.force_submit_state === 'requested' && activeSession.force_submit_deadline_at) {
         setForceSubmitDeadline(activeSession.force_submit_deadline_at)

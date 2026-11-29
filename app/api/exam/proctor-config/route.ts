@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     })
     const { data: session, error: sessionError } = await adminClient
       .from('exam_sessions')
-      .select('id, exam_id, user_id, status, proctor_auto_paused, proctor_auto_pause_until')
+      .select('id, exam_id, user_id, status, paused_duration_seconds, proctor_auto_paused, proctor_auto_pause_until')
       .eq('id', sessionId)
       .eq('user_id', user.id)
       .maybeSingle()
@@ -38,6 +38,7 @@ export async function GET(request: Request) {
 
     let sessionStatus = session.status
     let pauseUntil: string | null = session.proctor_auto_pause_until || null
+    let pausedDurationSeconds = Number(session.paused_duration_seconds) || 0
     if (session.status === 'paused' && session.proctor_auto_paused && session.proctor_auto_pause_until) {
       const { data: resumeResult, error: resumeError } = await adminClient.rpc('resume_expired_exam_proctor_pause', {
         p_session_id: sessionId,
@@ -50,9 +51,11 @@ export async function GET(request: Request) {
       if (resumeResult?.resumed === true) {
         sessionStatus = 'ongoing'
         pauseUntil = null
+        pausedDurationSeconds = Number(resumeResult.paused_duration_seconds) || pausedDurationSeconds
       } else {
         sessionStatus = resumeResult?.status || session.status
         pauseUntil = resumeResult?.pause_until || pauseUntil
+        if (Number.isFinite(Number(resumeResult?.paused_duration_seconds))) pausedDurationSeconds = Number(resumeResult.paused_duration_seconds)
       }
     }
 
@@ -88,6 +91,7 @@ export async function GET(request: Request) {
       },
       sessionStatus,
       pauseUntil,
+      pausedDurationSeconds,
       changes,
     }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
