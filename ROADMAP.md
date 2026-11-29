@@ -966,3 +966,58 @@ Pemeriksaan bersifat read-only. Tidak ada SQL, migration, perubahan policy/grant
 
 **Status matriks inti:** akses efektif untuk empat tabel sudah dievaluasi dari snapshot Production. Area `questions`, `answers`, dan `exam_sessions` ditetapkan sebagai prioritas perbaikan tertinggi; `profiles` ditetapkan sebagai penguatan integritas prioritas berikutnya. Pemeriksaan lanjutan tidak perlu mengulang query matriks ini kecuali ada perubahan Production atau bukti baru.
 
+### Pemeriksaan caller dan dependensi kode tabel inti — 29 November 2026
+
+Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan objek Production Supabase. Ini pemeriksaan baca-saja; tidak ada kode aplikasi, migration, policy, grant, RPC, trigger, atau data yang diubah.
+
+#### Caller langsung yang terverifikasi
+
+| Area/file | Akses yang ditemukan | Dependensi yang wajib dipertahankan |
+|---|---|---|
+| `app/exam/[id]/page.tsx` | Membaca `questions`, membaca/membuat/memperbarui `exam_sessions`, menyimpan jawaban melalui `answers`; query soal memakai proyeksi luas dan perhitungan nilai dilakukan di browser. | Memuat konten soal, memulihkan sesi, autosave, submit, force-submit response, penilaian pilihan ganda/matriks, dan pemulihan local backup. Kunci jawaban tidak boleh lagi dikirim saat CBT aktif, sehingga perhitungan submit harus dipindah ke jalur server tepercaya secara bersamaan. |
+| `app/exam/[id]/summary/page.tsx` | Membaca sesi, jawaban, dan soal untuk ringkasan serta pembahasan. | Siswa hanya boleh melihat hasil sesi miliknya. Kunci/pembahasan hanya diberikan sesuai aturan publikasi hasil; nilai manual pada jawaban kosong tetap dihormati. |
+| `app/admin/exam/[id]/results/page.tsx` | Membaca data lintas siswa dan menulis nilai/bonus/override serta operasi reset. | Guru/admin tetap dapat menilai semua kelas, menyimpan nilai manual termasuk nol, bonus, override, mempertahankan nilai CBT, dan melakukan reset. |
+| `app/admin/exam/[id]/monitor/page.tsx` | Membaca seluruh sesi/profil; update langsung untuk pause, force submit, tambahan waktu; delete sesi untuk reset; resume dan sebagian konfigurasi/riwayat melalui API. | Live Monitor, aksi massal, filter kelas (hanya filter tampilan), force submit, timer, tambahan waktu, resume, dan reset harus tetap bekerja. Operasi langsung yang dipertahankan harus memiliki policy/trigger khusus admin tepercaya. |
+| `app/admin/exam/[id]/page.tsx` | CRUD `questions`, penghapusan jawaban untuk operasi tertentu, RPC urutan soal; membaca kunci dan pembahasan. | Editor soal, quick edit, duplikasi, hapus terpilih/semua, impor/ekspor, dan urutan soal hanya untuk admin tepercaya. |
+| `app/admin/exam/[id]/analysis/page.tsx` | Membaca kunci soal, sesi, profil, dan jawaban untuk analisis. | Analisis tetap lintas kelas untuk admin; tidak boleh mengandalkan akses siswa ke kolom kunci. |
+| `app/admin/exam/[id]/preview/page.tsx`, `app/admin/exams/[id]/preview/page.tsx` | Membaca kunci dan pembahasan untuk pratinjau admin. | Pratinjau admin harus tetap dapat melihat kunci; aksesnya harus admin-only. |
+| `app/admin/exam/[id]/ljk-scanner/page.tsx` | Membaca kunci, profil, dan sesi untuk pemeriksaan/penilaian LJK. | Pemindaian dan koreksi LJK harus tetap memiliki akses admin lintas kelas. |
+| `app/admin/exam/[id]/ljk-print/page.tsx` | Membaca soal dan profil untuk cetak LJK. | Cetak LJK tetap berjalan dengan proyeksi data minimum. |
+| `app/admin/bank-soal/page.tsx` | Membaca kunci/pembahasan dan membuat salinan soal melalui tabel `questions`; memakai RPC urutan tipe CBT. | Pengelolaan bank soal dan duplikasi tetap admin-only. |
+| `app/practice/[id]/page.tsx` | Membaca `questions.select('*')`; menggunakan kunci jawaban di browser untuk umpan balik langsung; memanggil RPC start/finish attempt. | Practice saat ini juga membutuhkan kunci untuk umpan balik/penilaian di sisi klien. Pemisahan kunci CBT tidak boleh memutus Practice; sediakan jalur kunci/penilaian khusus Practice atau pindahkan evaluasinya dengan desain tersendiri. Jangan menganggap Practice sudah aman hanya karena RPC attempt memeriksa pemilik. |
+| `app/history/page.tsx` | Membaca sesi, jenis soal, dan jawaban siswa untuk riwayat serta status essay pending. | Riwayat harus dibatasi pada siswa yang login dan tetap menampilkan nilai/essay pending dengan benar. |
+| `app/practice/page.tsx`, `app/profile/page.tsx` | Membaca/memperbarui profil; avatar diperbarui dari browser. | Hak ubah avatar dan kolom profil publik yang diperlukan tetap tersedia, tetapi XP/level/badge/class assignment tidak boleh dapat dimanipulasi siswa. Ini prioritas integritas terpisah. |
+
+#### API, fungsi, dan trigger yang diperiksa
+
+- API admin `proctor-events`, `proctor-settings`, `resume-session`, dan `session-notes` menggunakan `requireTrustedAdmin()`. Pola ini dapat dipakai untuk operasi sensitif tambahan tanpa membuat sistem role baru.
+- API siswa `/api/exam/proctor-event` dan `/api/exam/session-note` memvalidasi sesi pemilik; keduanya perlu tetap kompatibel dengan pembatasan sesi.
+- Migration/fungsi yang dibaca mencakup Practice attempt, force-submit/recovery, server timestamp/save stability, dan proctor monitoring. Fungsi `finalize_timed_out_force_submissions()` menghitung nilai dengan membaca kunci di database; perubahan penyimpanan kunci wajib memperbarui fungsi ini.
+- RPC `start_practice_attempt` dan `finish_practice_attempt` memeriksa `auth.uid()` serta kepemilikan attempt. `finish_practice_attempt` menerima hitungan jawaban benar dan XP dari klien; ini merupakan batas integritas Practice tersendiri, bukan bagian yang boleh diubah diam-diam dalam perbaikan CBT.
+- `abandon_practice_attempt(uuid)` adalah SECURITY DEFINER dan ACL Production masih memberi EXECUTE kepada `anon` serta `authenticated`. Definisi memfilter `user_id = auth.uid()`, sehingga pemanggilan anonim tidak dapat mengubah attempt milik pengguna. Rekomendasi: cabut EXECUTE anon pada batch RPC tersendiri setelah pemeriksaan dependensi; prioritasnya rendah dibanding tiga tabel inti.
+- `move_question_order`, `get_cbt_question_type_order`, dan `save_cbt_question_type_order` adalah SECURITY DEFINER, memeriksa profil role admin, dan ACL yang diperiksa membatasi pemanggilan browser ke authenticated/service_role. Pertahankan pola role admin global.
+- Constraint `answers_session_question_unique` dan `unique_session_question` sama-sama unik pada pasangan `(session_id, question_id)`; upsert yang memakai pasangan tersebut telah memiliki constraint pendukung. Tidak perlu menambah constraint duplikat.
+- Trigger timestamp jawaban hanya mengatur `updated_at`; trigger sesi melindungi subset field proktor/status; trigger sort soal hanya mengatur sort order. Tidak satu pun menggantikan policy akses baris/kolom yang benar.
+
+#### Koreksi rancangan teknis agar tidak merusak fitur
+
+1. Jangan menghapus kolom kunci dari tabel `questions` atau mencabut SELECT tabel secara langsung sebelum semua konsumen kunci dipindahkan. Selain CBT dan ringkasan, Practice, analisis, pratinjau, scanner LJK, editor, bank soal, dan Force Submit memakai kunci.
+2. Jalur paling aman adalah penyimpanan kunci privat dengan endpoint/fungsi terbatas sesuai konteks: evaluasi CBT server-side, Practice dengan umpan balik yang memang diperlukan, dan pembacaan admin untuk editor/analisis/LJK. Proyeksi soal siswa harus eksplisit dan tidak memuat kunci/pembahasan sebelum diizinkan.
+3. Perhitungan CBT resmi tidak boleh lagi dipercaya dari nilai yang dikirim browser. Server menghitung dari jawaban tersimpan dan kunci privat; tetap mempertahankan tipe soal, skor parsial kompleks/matriks, essay pending, nilai CBT tersimpan, bonus, `teacher_score`, `teacher_bonus`, dan `score_override`.
+4. Kebijakan `answers` harus memisahkan akses siswa pada sesi miliknya dari akses guru admin global. Field penilaian guru tidak boleh dapat ditulis siswa. Operasi reset guru tetap menghapus sesi/jawaban sesuai FK cascade.
+5. Kebijakan `exam_sessions` harus memisahkan insert/read/update sesi milik siswa dari operasi admin. Field nilai resmi, pemilik, bonus, override, waktu tambahan, force-submit, dan status yang dikelola admin perlu perlindungan kolom/trigger yang sesuai. Pause/force-submit/extend/reset Live Monitor harus dipertahankan.
+6. Setiap guru tetap admin penuh lintas kelas. `class_code` dan penugasan hanya untuk filter/prioritas, tidak pernah menjadi syarat RLS atau API.
+7. Perubahan profil XP/level/badge/class_code dan audit policy INSERT profil tidak digabung ke batch kritis tiga tabel; pisahkan sebagai penguatan integritas setelah jalur inti stabil.
+
+#### Checklist pemeriksaan final sebelum paket implementasi
+
+- [x] Pemetaan caller utama CBT, ringkasan, hasil guru, Live Monitor, editor soal, analisis, pratinjau, LJK, bank soal, Practice, dan histori.
+- [x] Pemeriksaan API admin proktor dan API siswa terkait sesi.
+- [x] Pemeriksaan definisi RPC Practice/urutan soal dan ACL yang relevan.
+- [x] Pemeriksaan constraint unik jawaban dan trigger inti.
+- [x] Penetapan bahwa kunci soal dikonsumsi oleh lebih banyak fitur daripada CBT; pemisahan kunci harus mengikutsertakan Practice dan alat admin.
+- [ ] Implementasi dan pengujian allow/deny belum dilakukan.
+- [ ] Belum ada migration final untuk penyimpanan kunci privat, policy/grant baru, atau trigger proteksi field.
+- [ ] Belum ada uji regresi browser CBT, Practice, Live Monitor, penilaian essay, LJK, analisis, dan editor setelah perubahan karena belum ada perubahan kode/database.
+
+**Kesimpulan pemeriksaan:** pemetaan kode dan dependensi untuk tiga tabel kritis telah cukup untuk mengunci rancangan implementasi tanpa mencabut akses secara membabi buta. Temuan kritis database tetap terverifikasi; penyebab dan dampak kode kini dipetakan pada konsumen utama. Pemeriksaan ini bukan klaim bahwa aplikasi sudah diperbaiki atau diuji runtime. Tidak ada perubahan aplikasi/database/deployment dalam tahap ini. Lanjutkan ke penyusunan satu paket implementasi lengkap (kode + migration + uji) sebelum melakukan perubahan apa pun, dengan mempertahankan seluruh jalur di atas.
