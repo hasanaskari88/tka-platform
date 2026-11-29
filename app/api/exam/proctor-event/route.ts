@@ -27,7 +27,8 @@ export async function POST(request: Request) {
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : ''
     const eventType = body.eventType
     const eventId = typeof body.eventId === 'string' ? body.eventId : crypto.randomUUID()
-    if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(eventId) || eventType !== 'tab_hidden') {
+    if (!UUID_PATTERN.test(sessionId) || !UUID_PATTERN.test(eventId) ||
+      !['tab_hidden', 'fullscreen_exit'].includes(eventType)) {
       return NextResponse.json({ error: 'Data pelanggaran tidak valid.' }, { status: 400 })
     }
 
@@ -40,6 +41,29 @@ export async function POST(request: Request) {
     const adminClient = createSupabaseClient(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
+    // Legacy browser tabs may still have fullscreen_exit events queued from
+    // an older client. Acknowledge only after verifying session ownership so
+    // those obsolete records are discarded instead of retried forever.
+    if (eventType === 'fullscreen_exit') {
+      const { data: ownedSession, error: sessionError } = await adminClient
+        .from('exam_sessions')
+        .select('id')
+        .eq('id', sessionId)
+        .eq('user_id', user.id)
+        .maybeSingle()
+
+      if (sessionError || !ownedSession) {
+        return NextResponse.json({ error: 'Sesi ujian tidak ditemukan.' }, { status: 404 })
+      }
+
+      return NextResponse.json({
+        accepted: false,
+        ignored: true,
+        obsolete: true,
+        reason: 'fullscreen_monitoring_disabled',
+      })
+    }
+
     const { data, error } = await adminClient.rpc('record_exam_proctor_event', {
       p_session_id: sessionId,
       p_user_id: user.id,
