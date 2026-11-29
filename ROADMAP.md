@@ -1021,3 +1021,15 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 - [ ] Belum ada uji regresi browser CBT, Practice, Live Monitor, penilaian essay, LJK, analisis, dan editor setelah perubahan karena belum ada perubahan kode/database.
 
 **Kesimpulan pemeriksaan:** pemetaan kode dan dependensi untuk tiga tabel kritis telah cukup untuk mengunci rancangan implementasi tanpa mencabut akses secara membabi buta. Temuan kritis database tetap terverifikasi; penyebab dan dampak kode kini dipetakan pada konsumen utama. Pemeriksaan ini bukan klaim bahwa aplikasi sudah diperbaiki atau diuji runtime. Tidak ada perubahan aplikasi/database/deployment dalam tahap ini. Lanjutkan ke penyusunan satu paket implementasi lengkap (kode + migration + uji) sebelum melakukan perubahan apa pun, dengan mempertahankan seluruh jalur di atas.
+
+
+### Implementasi keamanan soal — tahap 1 (29 November 2026)
+
+**Tujuan tahap:** menyiapkan salinan privat kunci jawaban/pembahasan tanpa mengubah jalur CBT yang sedang berjalan.
+
+- Snapshot Production sebelum tahap ini: 1.672 baris soal, 24.237 jawaban, dan 628 sesi ujian. Semua soal memiliki setidaknya satu kolom kunci/pembahasan yang terisi.
+- Migration `20261129090000_create_private_question_answer_keys.sql` menambahkan `private.question_answer_keys`, menyalin seluruh kunci/pembahasan yang ada, membatasi privilege tabel privat ke `service_role`, dan memasang trigger sinkronisasi INSERT/UPDATE/DELETE dari `public.questions`.
+- Tahap ini **tidak** mengubah kolom, grant, policy, atau query pada `public.questions`; tidak mengubah `answers` atau `exam_sessions`; tidak mengganti perhitungan nilai; dan tidak mengubah aplikasi CBT/Practice. Karena itu, autosave, pemulihan sesi, submit, dan Force Submit yang sekarang tidak dialihkan atau diputus pada tahap persiapan ini.
+- Validasi wajib setelah migration: jumlah baris dan kesamaan seluruh empat kolom kunci/pembahasan harus sama dengan `public.questions`; uji trigger insert/update/delete harus dilakukan dengan transaksi yang dapat di-rollback atau data uji terisolasi.
+- **Batas tahap:** kunci pada `public.questions` masih dapat dibaca publik. Celah belum ditutup. Jangan mencabut akses lama sebelum tahap server-side CBT, Practice, admin, ringkasan, analisis, LJK, bank soal, dan Force Submit selesai serta lulus uji regresi.
+- Tidak ada deployment aplikasi pada tahap 1 karena tidak ada file aplikasi yang berubah. Deployment tidak boleh dipakai sebagai pengganti uji runtime.
