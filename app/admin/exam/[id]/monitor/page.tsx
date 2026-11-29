@@ -1296,24 +1296,38 @@ function MonitorContent() {
               <p className="text-[10px] leading-relaxed text-amber-800">Opsi jeda massal ini hanya untuk tindakan darurat saat menyimpan perubahan dan tetap membatasi Pause pada Sesi Utama. Pengaturan cakupan pengawasan dan jeda otomatis lima menit di atas adalah kebijakan terpisah.</p>
             </div>
           )}
-          {proctorChanges.length > 0 && (
-            <div className="border-t border-slate-100 pt-3">
-              <h3 className="mb-2 text-xs font-black text-slate-700">🕘 Riwayat Perubahan Pengawasan</h3>
-              <div className="max-h-64 space-y-2 overflow-y-auto">
-                {proctorChanges.map((change) => (
-                  <article key={change.id} className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-[11px]">
+          <div className="border-t border-slate-100 pt-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-black text-slate-700">🕘 Riwayat Perubahan Pengawasan</h3>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => { setProctorChangeView('active'); setChangePage(1); setSelectedChangeIds([]) }} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorChangeView === 'active' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Aktif ({proctorChanges.filter((x) => !x.archived_at).length})</button>
+                <button type="button" onClick={() => { setProctorChangeView('archived'); setChangePage(1); setSelectedChangeIds([]) }} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${proctorChangeView === 'archived' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Arsip ({proctorChanges.filter((x) => x.archived_at).length})</button>
+              </div>
+            </div>
+            <HistoryPager search={changeSearch} onSearch={(v: string) => { setChangeSearch(v); setChangePage(1) }} page={changePageData.page} pageCount={changePageData.pageCount} onPage={setChangePage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setChangePage(1) }} total={filteredChanges.length} selectedCount={selectedChangeIds.length} allVisibleSelected={changePageData.rows.length > 0 && changePageData.rows.every((x: any) => selectedChangeIds.includes(x.id))} onToggleVisible={() => toggleVisibleSelection(changePageData.rows, selectedChangeIds, setSelectedChangeIds)} />
+            <div className="my-2 flex flex-wrap gap-2">
+              <button type="button" disabled={!selectedChangeIds.length || proctorEventActionLoading || proctorChangeView === 'archived'} onClick={() => handleManageProctorChanges('archive', selectedChangeIds)} className="rounded-md bg-amber-100 px-3 py-1.5 text-[10px] font-bold text-amber-800 disabled:opacity-40">Arsipkan terpilih</button>
+              <button type="button" disabled={!selectedChangeIds.length || proctorEventActionLoading || proctorChangeView === 'active'} onClick={() => handleManageProctorChanges('restore', selectedChangeIds)} className="rounded-md bg-emerald-100 px-3 py-1.5 text-[10px] font-bold text-emerald-800 disabled:opacity-40">Pulihkan terpilih</button>
+              <span className="self-center text-[10px] text-slate-500">Riwayat tidak dihapus permanen. Pemulihan konfigurasi lama harus menjadi versi baru.</span>
+            </div>
+            {changePageData.rows.length ? changePageData.rows.map((change: any) => (
+              <article key={change.id} className="mb-2 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-[11px]">
+                <div className="flex items-start gap-2">
+                  <input type="checkbox" checked={selectedChangeIds.includes(change.id)} onChange={(e) => setSelectedChangeIds((prev) => e.target.checked ? [...prev, change.id] : prev.filter((id) => id !== change.id))} />
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-slate-800">
-                      <span>Versi {change.version} · {profiles.find((profile) => profile.id === change.changed_by)?.full_name || 'Guru/Admin'}</span>
+                      <span>Versi {change.version} · {profileMap.get(change.changed_by)?.full_name || 'Guru/Admin'}</span>
                       <time className="font-normal text-slate-500">{new Date(change.created_at).toLocaleString('id-ID')}</time>
                     </div>
                     <p className="mt-1 text-slate-700">{change.reason}</p>
-                    <p className="mt-1 text-slate-500">Sesi terdampak: {change.affected_sessions} · Dijeda: {change.paused_sessions}</p>
-                  </article>
-                ))}
-              </div>
+                    <p className="mt-1 text-slate-500">Sesi terdampak: {change.affected_sessions} · Dijeda: {change.paused_sessions}{change.archived_at ? ` · Diarsipkan ${new Date(change.archived_at).toLocaleString('id-ID')}` : ''}</p>
+                  </div>
+                </div>
+              </article>
+            )) : <p className="rounded-lg bg-slate-50 p-3 text-[11px] text-slate-500">Tidak ada riwayat pada halaman/filter ini.</p>}
+          </div>
             </div>
-          )}
-            </div>
+          </details>            </div>
           </details>
           <details className="group rounded-2xl border border-amber-200 bg-white shadow-sm">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-black text-slate-800 [&::-webkit-details-marker]:hidden">
@@ -1325,30 +1339,45 @@ function MonitorContent() {
           <div className="border-t border-slate-100 pt-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-black text-slate-700">📝 Catatan Pribadi Siswa</h3>
-              <span className="text-[10px] font-semibold text-slate-500">{sessionNotes.length} catatan tersimpan</span>
+              <span className="text-[10px] font-semibold text-slate-500">{sessionNotes.filter((x) => !x.archived_at).length} aktif · {sessionNotes.filter((x) => x.archived_at).length} arsip</span>
+            </div>
+            <div className="mb-2 flex gap-2">
+              <button type="button" onClick={() => { setSessionNoteView('active'); setNotePage(1); setSelectedNoteIds([]) }} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${sessionNoteView === 'active' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Aktif</button>
+              <button type="button" onClick={() => { setSessionNoteView('archived'); setNotePage(1); setSelectedNoteIds([]) }} className={`rounded-lg px-3 py-1.5 text-[10px] font-bold ${sessionNoteView === 'archived' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Arsip</button>
             </div>
             {proctorHistoryStatus === 'error' ? (
               <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">Riwayat belum berhasil dimuat. Data kosong tidak dapat disimpulkan sebelum koneksi/API pulih. Tekan Muat Ulang untuk mencoba lagi.</p>
             ) : proctorHistoryStatus === 'loading' ? (
-              <p className="text-[11px] text-slate-500">Memuat riwayat pengawasan...</p>
-            ) : sessionNotes.length > 0 ? (
-              <div className="max-h-72 space-y-2 overflow-y-auto">
-                {sessionNotes.map((note) => {
-                  const student = profiles.find((profile) => profile.id === note.user_id)
+              <p className="text-[11px] text-slate-500">Memuat catatan siswa...</p>
+            ) : (
+              <>
+                <HistoryPager search={noteSearch} onSearch={(v: string) => { setNoteSearch(v); setNotePage(1) }} page={notePageData.page} pageCount={notePageData.pageCount} onPage={setNotePage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setNotePage(1) }} total={filteredNotes.length} selectedCount={selectedNoteIds.length} allVisibleSelected={notePageData.rows.length > 0 && notePageData.rows.every((x: any) => selectedNoteIds.includes(x.id))} onToggleVisible={() => toggleVisibleSelection(notePageData.rows, selectedNoteIds, setSelectedNoteIds)} />
+                <div className="my-2 flex flex-wrap gap-2">
+                  <button type="button" disabled={!selectedNoteIds.length || proctorEventActionLoading || sessionNoteView === 'archived'} onClick={() => handleManageSessionNotes('archive', selectedNoteIds)} className="rounded-md bg-amber-100 px-3 py-1.5 text-[10px] font-bold text-amber-800 disabled:opacity-40">Arsipkan terpilih</button>
+                  <button type="button" disabled={!selectedNoteIds.length || proctorEventActionLoading || sessionNoteView === 'active'} onClick={() => handleManageSessionNotes('restore', selectedNoteIds)} className="rounded-md bg-emerald-100 px-3 py-1.5 text-[10px] font-bold text-emerald-800 disabled:opacity-40">Pulihkan terpilih</button>
+                  <button type="button" disabled={!selectedNoteIds.length || proctorEventActionLoading} onClick={() => handleManageSessionNotes('delete', selectedNoteIds)} className="rounded-md bg-rose-100 px-3 py-1.5 text-[10px] font-bold text-rose-700 disabled:opacity-40">Hapus terpilih</button>
+                  {sessionNoteView === 'archived' && <button type="button" disabled={!filteredNotes.length || proctorEventActionLoading} onClick={() => handleManageSessionNotes('delete_all_archived')} className="rounded-md bg-rose-600 px-3 py-1.5 text-[10px] font-bold text-white disabled:opacity-40">Hapus semua arsip</button>}
+                </div>
+                {notePageData.rows.length ? notePageData.rows.map((note: any) => {
+                  const student = profileMap.get(note.user_id)
                   const session = sessions.find((item) => item.id === note.session_id)
                   return (
-                    <article key={note.id} className="rounded-xl border border-sky-100 bg-sky-50/70 p-3">
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-black text-slate-800">{student?.full_name || 'Siswa'} <span className="font-normal text-slate-500">· Kelas {student?.class_code || '-'}</span></span>
-                        <span className="text-[10px] text-slate-500">{new Date(note.updated_at).toLocaleString('id-ID')} {session?.status ? `· ${session.status}` : ''}</span>
+                    <article key={note.id} className="mb-2 rounded-xl border border-sky-100 bg-sky-50/70 p-3">
+                      <div className="flex items-start gap-2">
+                        <input type="checkbox" checked={selectedNoteIds.includes(note.id)} onChange={(e) => setSelectedNoteIds((prev) => e.target.checked ? [...prev, note.id] : prev.filter((id) => id !== note.id))} />
+                        <div className="min-w-0 flex-1">
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-black text-slate-800">{student?.full_name || 'Siswa'} <span className="font-normal text-slate-500">· Kelas {student?.class_code || '-'}</span></span>
+                            <span className="text-[10px] text-slate-500">{new Date(note.updated_at).toLocaleString('id-ID')} {session?.status ? `· ${session.status}` : ''}</span>
+                          </div>
+                          <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">{note.content}</p>
+                          {note.archived_at && <p className="mt-1 text-[10px] text-amber-700">Diarsipkan {new Date(note.archived_at).toLocaleString('id-ID')}</p>}
+                        </div>
                       </div>
-                      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">{note.content}</p>
                     </article>
                   )
-                })}
-              </div>
-            ) : (
-              <p className="rounded-lg bg-slate-50 px-3 py-3 text-[11px] text-slate-500">Belum ada catatan yang dikirim siswa. Catatan akan muncul otomatis setelah siswa menulis dan penyimpanan berhasil.</p>
+                }) : <p className="rounded-lg bg-slate-50 px-3 py-3 text-[11px] text-slate-500">Tidak ada catatan pada halaman/filter ini.</p>}
+              </>
             )}
           </div>
           <div className="border-t border-slate-100 pt-3">
