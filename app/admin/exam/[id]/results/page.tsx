@@ -1803,6 +1803,12 @@ const handleSaveAllQuestionScores = async () => {
               <span>📊 Export (.xlsx)</span>
             </button>
             <Link
+              href={`/admin/exam/${examId}/monitor`}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm"
+            >
+              <span>🔐 Riwayat Pengawasan</span>
+            </Link>
+            <Link
               href={`/admin/exam/${examId}/analysis`}
               className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm flex items-center space-x-1.5"
             >

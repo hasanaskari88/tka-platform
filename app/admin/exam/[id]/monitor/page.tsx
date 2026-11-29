@@ -40,6 +40,7 @@ function MonitorContent() {
   const [proctorSaving, setProctorSaving] = useState(false)
   const [proctorEvents, setProctorEvents] = useState<any[]>([])
   const [sessionNotes, setSessionNotes] = useState<any[]>([])
+  const [proctorHistoryStatus, setProctorHistoryStatus] = useState<'loading' | 'loaded' | 'error'>('loading')
   const proctorDirtyRef = useRef(false)
 
   // Ticker State untuk memperbarui timer live setiap detik
@@ -107,15 +108,23 @@ function MonitorContent() {
         fetch(`/api/admin/exams/${examId}/proctor-events`, { cache: 'no-store' }),
         fetch(`/api/admin/exams/${examId}/session-notes`, { cache: 'no-store' }),
       ])
-      if (eventResponse.ok) {
-        const eventPayload = await eventResponse.json()
+      if (!eventResponse.ok || !noteResponse.ok) {
+        setProctorHistoryStatus('error')
+        console.warn('Riwayat pengawasan belum lengkap:', {
+          events: eventResponse.status,
+          notes: noteResponse.status,
+        })
+      } else {
+        const [eventPayload, notePayload] = await Promise.all([
+          eventResponse.json(),
+          noteResponse.json(),
+        ])
         setProctorEvents(Array.isArray(eventPayload.events) ? eventPayload.events : [])
-      }
-      if (noteResponse.ok) {
-        const notePayload = await noteResponse.json()
         setSessionNotes(Array.isArray(notePayload.notes) ? notePayload.notes : [])
+        setProctorHistoryStatus('loaded')
       }
     } catch (error) {
+      setProctorHistoryStatus('error')
       console.warn('Riwayat pengawasan atau catatan siswa belum dapat dimuat:', error)
     }
     setLastUpdated(new Date())
@@ -190,6 +199,10 @@ function MonitorContent() {
   }
 
   const handleSaveProctorSettings = async () => {
+    if (sessions.length > 0) {
+      alert('Pengaturan pengawasan terkunci karena sesi peserta sudah dibuat. Atur pengawasan dari Bank Soal sebelum ujian dimulai.')
+      return
+    }
     setProctorSaving(true)
     try {
       const response = await fetch(`/api/admin/exams/${examId}/proctor-settings`, {
@@ -642,22 +655,23 @@ function MonitorContent() {
               <h2 className="text-sm font-black text-slate-800">🔐 Pengaturan Pengawasan Ujian</h2>
               <p className="mt-1 text-[11px] text-slate-500">Pelanggaran mencapai batas akan menjeda sesi. Jawaban tidak dikumpulkan otomatis.</p>
             </div>
-            <button type="button" onClick={handleSaveProctorSettings} disabled={proctorSaving} className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">
+            <button type="button" onClick={handleSaveProctorSettings} disabled={proctorSaving || sessions.length > 0} className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-black text-white disabled:opacity-50">
               {proctorSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
             </button>
           </div>
+          {sessions.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">Pengaturan dikunci: sesi peserta sudah pernah dibuat. Riwayat pengawasan tetap dapat dilihat di halaman ini.</p>}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
-              <input type="checkbox" checked={proctorEnabled} onChange={(e) => { proctorDirtyRef.current = true; setProctorEnabled(e.target.checked) }} />
+              <input type="checkbox" checked={proctorEnabled} onChange={(e) => { proctorDirtyRef.current = true; setProctorEnabled(e.target.checked) }} disabled={sessions.length > 0} />
               Aktifkan pengawasan
             </label>
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
-              <input type="checkbox" checked={proctorRequireFullscreen} onChange={(e) => { proctorDirtyRef.current = true; setProctorRequireFullscreen(e.target.checked) }} disabled={!proctorEnabled} />
+              <input type="checkbox" checked={proctorRequireFullscreen} onChange={(e) => { proctorDirtyRef.current = true; setProctorRequireFullscreen(e.target.checked) }} disabled={!proctorEnabled || sessions.length > 0} />
               Wajib Full Screen
             </label>
             <label className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs font-bold text-slate-700">
               Batas pelanggaran
-              <select value={proctorMaxViolations} onChange={(e) => { proctorDirtyRef.current = true; setProctorMaxViolations(Number(e.target.value)) }} disabled={!proctorEnabled} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
+              <select value={proctorMaxViolations} onChange={(e) => { proctorDirtyRef.current = true; setProctorMaxViolations(Number(e.target.value)) }} disabled={!proctorEnabled || sessions.length > 0} className="rounded-lg border border-slate-300 bg-white px-2 py-1">
                 {[1,2,3,4,5,6,7,8,9,10,15,20,25,30,50].map((value) => <option key={value} value={value}>{value} kali</option>)}
               </select>
             </label>
@@ -667,7 +681,11 @@ function MonitorContent() {
               <h3 className="text-xs font-black text-slate-700">📝 Catatan Pribadi Siswa</h3>
               <span className="text-[10px] font-semibold text-slate-500">{sessionNotes.length} catatan tersimpan</span>
             </div>
-            {sessionNotes.length > 0 ? (
+            {proctorHistoryStatus === 'error' ? (
+              <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">Riwayat belum berhasil dimuat. Data kosong tidak dapat disimpulkan sebelum koneksi/API pulih. Tekan Muat Ulang untuk mencoba lagi.</p>
+            ) : proctorHistoryStatus === 'loading' ? (
+              <p className="text-[11px] text-slate-500">Memuat riwayat pengawasan...</p>
+            ) : sessionNotes.length > 0 ? (
               <div className="max-h-72 space-y-2 overflow-y-auto">
                 {sessionNotes.map((note) => {
                   const student = profiles.find((profile) => profile.id === note.user_id)
@@ -689,7 +707,11 @@ function MonitorContent() {
           </div>
           <div className="border-t border-slate-100 pt-3">
             <h3 className="mb-2 text-xs font-black text-slate-700">Riwayat Pelanggaran Terbaru</h3>
-            {proctorEvents.length > 0 ? (
+            {proctorHistoryStatus === 'error' ? (
+              <p className="text-[11px] text-rose-700">Riwayat pelanggaran gagal dimuat. Coba muat ulang.</p>
+            ) : proctorHistoryStatus === 'loading' ? (
+              <p className="text-[11px] text-slate-500">Memuat riwayat pelanggaran...</p>
+            ) : proctorEvents.length > 0 ? (
               <div className="max-h-56 space-y-1 overflow-y-auto">
                 {proctorEvents.slice(0, 20).map((event) => {
                   const student = profiles.find((profile) => profile.id === event.user_id)

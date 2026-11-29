@@ -30,6 +30,30 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ error: 'Pengaturan pengawasan tidak valid.' }, { status: 400 })
     }
 
+    const { data: existingExam, error: examLookupError } = await auth.adminClient
+      .from('exams')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle()
+
+    if (examLookupError || !existingExam) {
+      return NextResponse.json({ error: 'Paket ujian tidak ditemukan.' }, { status: 404 })
+    }
+
+    const { count: existingSessionCount, error: sessionLookupError } = await auth.adminClient
+      .from('exam_sessions')
+      .select('id', { count: 'exact', head: true })
+      .eq('exam_id', id)
+
+    if (sessionLookupError) {
+      return NextResponse.json({ error: 'Status sesi ujian belum dapat diperiksa. Pengaturan tidak diubah.' }, { status: 503 })
+    }
+    if ((existingSessionCount || 0) > 0) {
+      return NextResponse.json({
+        error: 'Pengaturan pengawasan sudah dikunci karena sesi ujian telah dibuat. Perubahan hanya dapat dilakukan sebelum peserta mulai ujian.',
+      }, { status: 409 })
+    }
+
     const { data, error } = await auth.adminClient
       .from('exams')
       .update({

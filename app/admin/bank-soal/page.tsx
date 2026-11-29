@@ -40,6 +40,9 @@ function BankSoalManagementContent() {
   const [shuffleOptions, setShuffleOptions] = useState(true)
   const [showResults, setShowResults] = useState(true)
   const [showExplanations, setShowExplanations] = useState(true)
+  const [proctorEnabled, setProctorEnabled] = useState(false)
+  const [proctorRequireFullscreen, setProctorRequireFullscreen] = useState(false)
+  const [proctorMaxViolations, setProctorMaxViolations] = useState(3)
 
   // State Modal Master Subtes
   const [isSubtestModalOpen, setIsSubtestModalOpen] = useState(false)
@@ -309,6 +312,9 @@ function BankSoalManagementContent() {
     setShuffleOptions(true)
     setShowResults(true)
     setShowExplanations(true)
+    setProctorEnabled(false)
+    setProctorRequireFullscreen(false)
+    setProctorMaxViolations(3)
     setMsg(null)
   }
 
@@ -327,6 +333,9 @@ function BankSoalManagementContent() {
     setShuffleOptions(exam.shuffle_options ?? true)
     setShowResults(exam.show_results ?? true)
     setShowExplanations(exam.show_explanations ?? true)
+    setProctorEnabled(Boolean(exam.proctor_enabled))
+    setProctorRequireFullscreen(Boolean(exam.proctor_require_fullscreen))
+    setProctorMaxViolations(Number(exam.proctor_max_violations) || 3)
 
     setUseSchedule(Boolean(exam.start_time || exam.end_time))
     setStartTime(exam.start_time ? formatJakartaDateTimeInput(exam.start_time) : '')
@@ -379,14 +388,33 @@ function BankSoalManagementContent() {
 
     let error: any = null
 
+    let savedExamId = editingExamId
+
     if (editingExamId) {
       const res = await supabase.from('exams').update(payload).eq('id', editingExamId)
       error = res.error
     } else {
       const res = await supabase.from('exams').insert([
-      { ...payload, created_by: user.id },
-    ])
+        { ...payload, created_by: user.id },
+      ]).select('id').single()
       error = res.error
+      if (!error) savedExamId = res.data?.id || null
+    }
+
+    if (!error && savedExamId) {
+      const settingsResponse = await fetch(`/api/admin/exams/${savedExamId}/proctor-settings`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: proctorEnabled,
+          requireFullscreen: proctorRequireFullscreen,
+          maxViolations: proctorMaxViolations,
+        }),
+      })
+      const settingsPayload = await settingsResponse.json().catch(() => ({}))
+      if (!settingsResponse.ok) {
+        error = new Error(settingsPayload.error || 'Pengaturan pengawasan gagal disimpan.')
+      }
     }
 
     if (error) {
@@ -1039,6 +1067,27 @@ const handleQuickExamAuthorSave = async (examId: string) => {
                     suppressHydrationWarning
                   />
                   <span className="font-medium text-slate-700">💡 Tampilkan Kunci & Pembahasan</span>
+                </label>
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-3">
+                <div>
+                  <span className="block text-xs font-bold uppercase text-amber-900">🔐 Pengaturan Pengawasan Ujian</span>
+                  <p className="mt-1 text-[10px] leading-relaxed text-amber-800">Tentukan sebelum peserta mulai ujian. Pengaturan akan dikunci setelah sesi peserta dibuat. Zoom layar tetap diperbolehkan dan bukan pelanggaran.</p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" checked={proctorEnabled} onChange={(e) => setProctorEnabled(e.target.checked)} />
+                  Aktifkan pencatatan perpindahan tab/aplikasi
+                </label>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input type="checkbox" checked={proctorRequireFullscreen} onChange={(e) => setProctorRequireFullscreen(e.target.checked)} disabled={!proctorEnabled} />
+                  Wajib menggunakan Full Screen (tidak disarankan untuk perangkat yang membutuhkan zoom browser)
+                </label>
+                <label className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-700">
+                  Batas pelanggaran sebelum sesi dijeda
+                  <select value={proctorMaxViolations} onChange={(e) => setProctorMaxViolations(Number(e.target.value))} disabled={!proctorEnabled} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+                    {[1,2,3,4,5,6,7,8,9,10,15,20,25,30,50].map((value) => <option key={value} value={value}>{value} kali</option>)}
+                  </select>
                 </label>
               </div>
 

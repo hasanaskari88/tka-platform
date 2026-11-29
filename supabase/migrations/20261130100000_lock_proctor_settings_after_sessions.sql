@@ -1,0 +1,46 @@
+create or replace function private.protect_exam_proctor_settings()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, private
+as $function$
+declare
+  request_role text;
+  settings_changed boolean := false;
+begin
+  request_role := coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+  );
+
+  if tg_op = 'INSERT' then
+    if request_role is distinct from 'service_role' and (
+      coalesce(new.proctor_enabled, false)
+      or new.proctor_require_fullscreen is distinct from true
+      or coalesce(new.proctor_max_violations, 3) <> 3
+    ) then
+      raise exception 'Proctor settings can only be initialized by the trusted server.';
+    end if;
+    return new;
+  end if;
+
+  settings_changed :=
+    old.proctor_enabled is distinct from new.proctor_enabled
+    or old.proctor_require_fullscreen is distinct from new.proctor_require_fullscreen
+    or old.proctor_max_violations is distinct from new.proctor_max_violations;
+
+  if settings_changed and exists (
+    select 1 from public.exam_sessions s where s.exam_id = old.id
+  ) then
+    raise exception 'Pengaturan pengawasan terkunci karena sesi peserta sudah dibuat.';
+  end if;
+
+  if request_role is distinct from 'service_role' and settings_changed then
+    raise exception 'Proctor settings can only be changed by the trusted server.';
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function private.protect_exam_proctor_settings() from public, anon, authenticated;
