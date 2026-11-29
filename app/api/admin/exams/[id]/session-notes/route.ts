@@ -1,6 +1,17 @@
 import { NextResponse } from 'next/server'
 import { requireTrustedAdmin } from '@/lib/supabase/trusted-admin'
 
+async function fetchAllRows(buildQuery: () => any) {
+  const rows: any[] = []
+  for (let offset = 0; offset < 20000; offset += 500) {
+    const { data, error } = await buildQuery().range(offset, offset + 499)
+    if (error) return { data: null, error }
+    rows.push(...(data || []))
+    if (!data || data.length < 500) break
+  }
+  return { data: rows, error: null }
+}
+
 function rejectCrossOriginMutation(request: Request) {
   const origin = request.headers.get('origin')
   if (!origin || origin !== new URL(request.url).origin) {
@@ -15,13 +26,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status })
     const { id } = await context.params
     const [notesResult, actionsResult] = await Promise.all([
-      auth.adminClient.from('exam_session_notes')
+      fetchAllRows(() => auth.adminClient.from('exam_session_notes')
         .select('id, session_id, user_id, content, created_at, updated_at, archived_at, archived_by')
         .eq('exam_id', id).neq('content', '')
-        .order('updated_at', { ascending: false }).limit(500),
-      auth.adminClient.from('exam_session_note_actions')
+        .order('updated_at', { ascending: false })),
+      fetchAllRows(() => auth.adminClient.from('exam_session_note_actions')
         .select('id, note_id, session_id, user_id, action, actor_id, reason, created_at')
-        .eq('exam_id', id).order('created_at', { ascending: false }).limit(500),
+        .eq('exam_id', id).order('created_at', { ascending: false })),
     ])
     if (notesResult.error || actionsResult.error) {
       console.error('Gagal memuat pengelolaan catatan siswa:', notesResult.error || actionsResult.error)
