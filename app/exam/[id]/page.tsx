@@ -857,7 +857,7 @@ function ExamEngineContent() {
   // Minta browser mempertahankan layar tetap menyala selama sesi ujian aktif.
   // Fitur ini hanya membantu mencegah screen timeout; tidak memblokir perpindahan aplikasi.
   useEffect(() => {
-    if (loading || !sessionId || sessionStatus !== 'ongoing' || isSubmitting || timeLeft === 0) {
+    if (loading || !sessionId || sessionStatus !== 'ongoing' || isSubmitting) {
       setScreenWakeLockActive(false)
       return
     }
@@ -932,7 +932,7 @@ function ExamEngineContent() {
       }
       setScreenWakeLockActive(false)
     }
-  }, [loading, sessionId, sessionStatus, isSubmitting, timeLeft])
+  }, [loading, sessionId, sessionStatus, isSubmitting])
 
   // Pantau koneksi. Saat tersambung kembali, kirim ulang snapshot jawaban sesi aktif.
   useEffect(() => {
