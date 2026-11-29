@@ -1059,3 +1059,21 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 - [x] Kondisi CBT nyata sebelum/sesudah: 1 sesi aktif dan 28 jawaban aktif tetap sama; 3.727 jawaban bernilai manual tetap sama.
 - [ ] Belum menutup akses publik pada kunci lama. Browser CBT, ringkasan, Practice, dan admin masih perlu dialihkan secara bertahap sebelum pembatasan kolom kunci publik.
 - [ ] Tidak ada deployment aplikasi pada tahap ini; hanya fungsi database terjadwal yang berubah. Ujian aktif tidak disentuh.
+
+
+#### Tahap 3 — Penilaian submit CBT di server (implementasi awal)
+
+- [x] Menambahkan endpoint server `POST /api/exam/complete`. Endpoint memverifikasi login dan kepemilikan sesi dari cookie Supabase; browser tidak dapat mengirim nilai atau kunci jawaban sebagai sumber nilai.
+- [x] Menambahkan fungsi `public.complete_exam_session_server(uuid)` dengan hak EXECUTE hanya untuk `service_role`. Pemeriksaan ACL Production: anon = tidak, authenticated = tidak, service_role = ya.
+- [x] Fungsi menghitung PG, PG kompleks (parsial dengan pengurangan pilihan salah), dan matriks dari jawaban tersimpan serta `private.question_answer_keys`; essay/uraian tetap tidak masuk nilai otomatis.
+- [x] Fungsi mengunci baris sesi dan bersifat idempoten untuk sesi yang sudah selesai. Sesi paused hanya dapat diselesaikan dari endpoint bila Force Submit memang berstatus requested.
+- [x] Perubahan halaman CBT membatasi proyeksi `questions` hanya ke kolom konten/metadata; `correct_option`, `correct_answer`, `correct_answers`, dan `explanation` tidak lagi diminta oleh halaman ujian siswa.
+- [x] Submit browser tetap menjalankan flushAutosave dan pemeriksaan status sebelum meminta server menyelesaikan ujian. Cadangan lokal baru dihapus setelah server mengonfirmasi selesai.
+- [x] Simulasi transaksi rollback: PG benar 2 poin, PG salah 0, PG kompleks parsial 1, matriks parsial 2; nilai otomatis 62,5 dan total benar 1. Essay kosong dengan `teacher_score=1` serta `teacher_bonus=2` tetap tidak berubah. Semua fixture di-ROLLBACK.
+- [x] Uji awal menemukan benturan nama variabel record PL/pgSQL dengan alias tabel; fungsi diperbaiki melalui migration `20261129113000_fix_cbt_completion_scoring_record` dan simulasi ulang selesai tanpa exception.
+- [x] Verifikasi pascaimplementasi: 1 sesi aktif, 28 jawaban aktif, 1.672 soal publik, dan 1.672 kunci privat tetap ada. Tidak ada sesi ujian aktif yang disentuh.
+- [ ] Belum ada build/deployment atau uji browser nyata. Perubahan aplikasi masih di GitHub `main`, belum dipasang di Vercel Production.
+- [ ] Ringkasan siswa, Practice, halaman hasil guru, Live Monitor, editor, analisis, LJK, dan bank soal masih perlu dimigrasikan sebelum hak baca kunci lama di `public.questions` ditutup.
+- [ ] Belum mengubah RLS/kolom tabel `answers` dan `exam_sessions`; jangan anggap seluruh celah keamanan sudah tertutup.
+
+**Batas aman tahap 3:** jangan deploy ke Production sebelum build dan uji integrasi lengkap. Perubahan CBT ini belum aktif di situs live; CBT live masih menggunakan bundle sebelumnya.
