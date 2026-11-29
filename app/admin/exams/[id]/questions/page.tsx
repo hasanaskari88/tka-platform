@@ -154,14 +154,24 @@ function BankSoalContent() {
     }
     setExam(examData)
 
-    const { data: questionData } = await supabase
-      .from('questions')
-      .select('*')
-      .eq('exam_id', examId)
-      .order('sort_order', { ascending: true })
-      .order('created_at', { ascending: true })
+    const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(examId)}`, {
+      method: 'GET',
+      cache: 'no-store',
+    })
+    const questionPayload = await questionResponse.json().catch(() => null)
+    if (!questionResponse.ok) {
+      throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+    }
+    const questionData: any[] = Array.isArray(questionPayload?.questions)
+      ? questionPayload.questions
+      : []
+    questionData.sort((a, b) => {
+      const orderA = Number(a.sort_order ?? Number.MAX_SAFE_INTEGER)
+      const orderB = Number(b.sort_order ?? Number.MAX_SAFE_INTEGER)
+      return orderA - orderB || String(a.created_at || '').localeCompare(String(b.created_at || ''))
+    })
 
-    if (questionData) setQuestions(questionData)
+    setQuestions(questionData)
     if (showLoader) setLoading(false)
   }
 
@@ -365,26 +375,23 @@ function BankSoalContent() {
     if (!sourceExamId) return
 
     setLoadingImportQuestions(true)
-    const supabase = createClient()
-    const collected: any[] = []
-    const pageSize = 500
-    for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
-        .from('questions')
-        .select('*')
-        .eq('exam_id', sourceExamId)
-        .order('created_at', { ascending: true })
-        .range(offset, offset + pageSize - 1)
-      if (error) {
-        alert(`Gagal memuat soal sumber: ${error.message}`)
-        setLoadingImportQuestions(false)
-        return
+    try {
+      const response = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(sourceExamId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) {
+        throw new Error(payload?.error || 'Gagal memuat soal sumber.')
       }
-      collected.push(...(data || []))
-      if (!data || data.length < pageSize) break
+      const collected: any[] = Array.isArray(payload?.questions) ? payload.questions : []
+      collected.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+      setImportCandidateQuestions(collected)
+    } catch (error: any) {
+      alert(`Gagal memuat soal sumber: ${error?.message || 'Kesalahan tidak diketahui'}`)
+    } finally {
+      setLoadingImportQuestions(false)
     }
-    setImportCandidateQuestions(collected)
-    setLoadingImportQuestions(false)
   }
 
   const handleImportSelectedQuestions = async () => {
