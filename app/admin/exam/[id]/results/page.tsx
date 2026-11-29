@@ -488,8 +488,8 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
       let autoMaxPoints = 0
       let pendingEssayCount = 0
 
-      // Nilai sementara memakai bobot seluruh soal. Essay yang belum dinilai
-      // tetap masuk penyebut dan menyumbang 0 sampai guru menetapkan nilainya.
+      // Essay yang belum dinilai dikeluarkan sepenuhnya dari nilai sementara.
+      // Nilai sementara hanya memakai bobot soal non-essay.
       if (questionData && questionData.length > 0) {
         questionData.forEach((q) => {
           const qMaxScore = Number(q.max_score) || 1
@@ -522,19 +522,17 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         })
       }
 
-      // Essay yang belum dinilai sudah dihitung 0 pada totalPointsEarned,
-      // tetapi bobotnya tetap berada dalam totalMaxPoints.
-      const provisionalOrFinalScore = totalMaxPoints > 0
+      const isProvisional = pendingEssayCount > 0
+      const temporaryScore = autoMaxPoints > 0
+        ? Math.round((autoPointsEarned / autoMaxPoints) * 100)
+        : 0
+      const calculatedFinalScore = totalMaxPoints > 0
         ? Math.round((totalPointsEarned / totalMaxPoints) * 100)
         : 0
-      const isProvisional = pendingEssayCount > 0
       const finalScore =
         session.score_override !== undefined && session.score_override !== null
           ? Number(session.score_override)
-          : Math.min(
-              100,
-              Math.max(0, provisionalOrFinalScore + (Number(session.bonus_points) || 0))
-            )
+          : Math.min(100, Math.max(0, (isProvisional ? temporaryScore : calculatedFinalScore) + (Number(session.bonus_points) || 0)))
 
       const finishTime = session.end_time || session.submitted_at || session.completed_at || null
       const startTime = session.start_time || null
@@ -751,6 +749,27 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     })
   }, [examId])
 
+  // Nilai sementara hanya memakai soal non-essay. Essay tidak masuk
+  // pembilang maupun penyebut sampai guru menetapkan nilai.
+  const calculateTemporaryScore = (
+    answersMap: { [qId: string]: any },
+    bonus: number = 0
+  ) => {
+    let earned = 0
+    let maximum = 0
+    questions.forEach((q) => {
+      const type = q.question_type || 'multiple_choice'
+      if (type === 'essay' || type === 'uraian') return
+      const qMax = Number(q.max_score) || 1
+      maximum += qMax
+      const result = evaluateAnswer(q, answersMap[q.id])
+      earned += (Number(result.ratio) || 0) * qMax
+    })
+    const base = maximum > 0 ? Math.round((earned / maximum) * 100) : 0
+    return Math.min(100, Math.max(0, base + bonus))
+  }
+
+  // Nilai final menghitung seluruh bobot soal setelah essay dinilai.
   const calculateAutoScore = (
     answersMap: { [qId: string]: any },
     currentEssayScores: { [qId: string]: number },
@@ -759,28 +778,21 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
   ) => {
     let totalPoints = 0
     let maxPoints = 0
-
     questions.forEach((q) => {
       const qMax = Number(q.max_score) || 1
       maxPoints += qMax
-      const qType = q.question_type || 'multiple_choice'
-
-      if (qType === 'essay' || qType === 'uraian') {
-        const manualScore =
-        currentEssayScores[q.id] !== undefined
-          ? Number(currentEssayScores[q.id])
-          : 0
-        const bonusValue = Number(currentEssayBonuses[q.id]) || (currentEssayBonuses[q.id] ? 1 : 0)
-        totalPoints += Math.min(qMax, Math.max(0, manualScore) + Math.min(qMax, Math.max(0, bonusValue)))
+      const type = q.question_type || 'multiple_choice'
+      if (type === 'essay' || type === 'uraian') {
+        const manualScore = currentEssayScores[q.id] !== undefined ? Number(currentEssayScores[q.id]) : 0
+        const bonusValue = currentEssayBonuses[q.id] ? 1 : 0
+        totalPoints += Math.min(qMax, Math.max(0, manualScore) + bonusValue)
       } else {
-        const rawAns = answersMap[q.id]
-        const evalRes = evaluateAnswer(q, rawAns)
-        totalPoints += evalRes.ratio * qMax
+        const result = evaluateAnswer(q, answersMap[q.id])
+        totalPoints += (Number(result.ratio) || 0) * qMax
       }
     })
-
-    const baseScore = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0
-    return Math.min(100, Math.max(0, baseScore + bonus))
+    const base = maxPoints > 0 ? Math.round((totalPoints / maxPoints) * 100) : 0
+    return Math.min(100, Math.max(0, base + bonus))
   }
 
 const essayQuestions = questions.filter((q) => {
@@ -1128,16 +1140,20 @@ const handleSaveAssessment = async () => {
     }
 
     const hasPendingAnsweredEssay = pendingAnsweredEssayIds.length > 0
-    const calculatedOfficialScore = calculateAutoScore(
+    const temporaryScore = calculateTemporaryScore(sessionAnswersMap, bonusPoints)
+    const calculatedFinalScore = calculateAutoScore(
       sessionAnswersMap,
       persistedEssayScores,
       bonusPoints,
       essayBonuses
     )
-    // Nilai sementara menghitung seluruh bobot ujian. Essay yang belum dinilai
-    // menyumbang 0, tetapi tetap ditandai menunggu. Setelah semua dinilai,
-    // rumus yang sama menjadi nilai final. Override hanya berlaku jika guru aktifkan.
-    const newScore = isOverrideScore ? requestedScore : calculatedOfficialScore
+    // Saat essay masih menunggu, simpan nilai sementara dari soal non-essay.
+    // Nilai final baru menjadi nilai resmi setelah seluruh essay terjawab dinilai.
+    const newScore = isOverrideScore
+      ? requestedScore
+      : hasPendingAnsweredEssay
+        ? temporaryScore
+        : calculatedFinalScore
 
     const { error: sessionError } = await supabase
       .from('exam_sessions')
