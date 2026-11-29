@@ -788,11 +788,9 @@ function BankSoalContent() {
         alert(`Gagal memperbarui: ${error.message}`)
         return
       }
-      {
-        alert('✅ Data berhasil diperbarui!')
-        setIsModalOpen(false)
-        fetchExamAndQuestions(false)
-      }
+      alert('✅ Data berhasil diperbarui!')
+      setIsModalOpen(false)
+      fetchExamAndQuestions(false)
     } else {
       try {
         await mutateAdminQuestions({ action: 'insert', examId, questions: [payload] })
@@ -800,11 +798,9 @@ function BankSoalContent() {
         alert(`Gagal menyimpan: ${error.message}`)
         return
       }
-      {
-        alert('🎉 Item/Level baru berhasil ditambahkan!')
-        setIsModalOpen(false)
-        fetchExamAndQuestions()
-      }
+      alert('🎉 Item/Level baru berhasil ditambahkan!')
+      setIsModalOpen(false)
+      fetchExamAndQuestions()
     }
   }
 
@@ -848,9 +844,7 @@ function BankSoalContent() {
       alert(`Gagal menghapus: ${error.message}`)
       return
     }
-    {
-      setQuestions((prev) => prev.filter((q) => q.id !== qId))
-    }
+    setQuestions((prev) => prev.filter((q) => q.id !== qId))
   }
 
   const actType = exam?.activity_type || 'QUIZ'

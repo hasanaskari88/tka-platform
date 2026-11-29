@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import RichTextEditor from '@/components/editor/RichTextEditor'
 import MathRenderer from '@/components/MathRenderer'
 import { createClient } from '@/lib/supabase/client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 
 type CardRow = {
   id: string
@@ -68,24 +69,22 @@ export default function FlashcardEditor({ exam, onClose }: { exam: { id: string;
     if (saving) return
     if (!hasReadableContent(front) || !hasReadableContent(back)) { setError('Sisi depan dan sisi belakang wajib diisi sebelum disimpan.'); return }
     setSaving(true); setError('')
-    const supabase = createClient()
-    const payload = { exam_id: exam.id, question_text: front, explanation: back, options: [], correct_option: 'A', question_type: 'flashcard' }
-    const result = selectedId ? await supabase.from('questions').update(payload).eq('id', selectedId) : await supabase.from('questions').insert(payload)
-    if (result.error) { setError(result.error.message); setSaving(false); return }
+    const payload = { question_text: front, explanation: back, options: [], correct_option: 'A', question_type: 'flashcard' }
+    try {
+      if (selectedId) await mutateAdminQuestions({ action: 'update', examId: exam.id, questionId: selectedId, patch: payload })
+      else await mutateAdminQuestions({ action: 'insert', examId: exam.id, questions: [payload] })
+    } catch (error: any) { setError(error.message); setSaving(false); return }
     await loadCards(); startNew(); setSaving(false)
   }
 
   const openImport = async () => {
     setShowImport(true); setBankLoading(true); setError('')
-    const supabase = createClient()
-    const { data, error: bankError } = await supabase.from('questions')
-      .select('id, question_text, options, correct_option, explanation, image_url, exams!inner(id, title, subtest)')
-      .neq('exam_id', exam.id)
-      .in('question_type', ['multiple_choice', 'complex_multiple_choice'])
-      .order('created_at', { ascending: false })
-      .limit(300)
-    if (bankError) setError(bankError.message)
-    else setBankRows((data || []) as unknown as BankRow[])
+    try {
+      const response = await fetch(`/api/admin/practice/question-bank?excludeExamId=${encodeURIComponent(exam.id)}`, { cache: 'no-store' })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.error || 'Bank soal gagal dimuat.')
+      setBankRows((Array.isArray(payload?.questions) ? payload.questions : []) as BankRow[])
+    } catch (error: any) { setError(error.message || 'Bank soal gagal dimuat.') }
     setBankLoading(false)
   }
 
@@ -109,17 +108,17 @@ export default function FlashcardEditor({ exam, onClose }: { exam: { id: string;
       const explanation = row.explanation ? `<p>Jawaban: ${answerContent || key}</p><p>${row.explanation}</p>` : `<p>Jawaban: ${answerContent || key}</p>`
       return { exam_id: exam.id, question_text: row.question_text, explanation, image_url: row.image_url, options: [], correct_option: 'A', question_type: 'flashcard' }
     })
-    const supabase = createClient()
-    const { error: insertError } = await supabase.from('questions').insert(payload)
-    if (insertError) { setError(insertError.message); setImporting(false); return }
+    try {
+      await mutateAdminQuestions({ action: 'insert', examId: exam.id, questions: payload })
+    } catch (error: any) { setError(error.message); setImporting(false); return }
     setSelectedBankIds([]); setShowImport(false); await loadCards(); setImporting(false)
   }
 
   const deleteCard = async (card: CardRow) => {
     if (!confirm('Hapus pasangan kartu ini? Riwayat belajar yang terhubung juga dapat terhapus sesuai relasi database.')) return
-    const supabase = createClient()
-    const { error: deleteError } = await supabase.from('questions').delete().eq('id', card.id)
-    if (deleteError) { setError(deleteError.message); return }
+    try {
+      await mutateAdminQuestions({ action: 'delete', examId: exam.id, questionIds: [card.id] })
+    } catch (error: any) { setError(error.message); return }
     if (selectedId === card.id) startNew()
     await loadCards()
   }

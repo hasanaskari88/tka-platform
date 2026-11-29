@@ -650,11 +650,9 @@ ANSWER: A
       setIsUploading(false)
       return
     }
-    {
-      setIsUploading(false)
-      onSuccess()
-      onClose()
-    }
+    setIsUploading(false)
+    onSuccess()
+    onClose()
   }
 
   return (

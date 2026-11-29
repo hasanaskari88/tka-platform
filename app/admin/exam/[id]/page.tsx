@@ -605,11 +605,9 @@ function QuestionManagerContent() {
       alert(`Gagal menghapus soal terpilih: ${error.message}`)
       return
     }
-    {
-      alert(`✅ Berhasil menghapus ${selectedIds.length} soal terpilih!`)
-      setSelectedIds([])
-      loadData()
-    }
+    alert(`✅ Berhasil menghapus ${selectedIds.length} soal terpilih!`)
+    setSelectedIds([])
+    loadData()
   }
 
   const handleDeleteAllQuestions = async () => {
@@ -625,11 +623,9 @@ function QuestionManagerContent() {
       alert(`Gagal menghapus seluruh soal: ${error.message}`)
       return
     }
-    {
-      alert(`🗑️ Seluruh soal pada ujian ini berhasil dihapus!`)
-      setSelectedIds([])
-      loadData()
-    }
+    alert(`🗑️ Seluruh soal pada ujian ini berhasil dihapus!`)
+    setSelectedIds([])
+    loadData()
   }
 
   const handleMoveQuestion = async (questionId: string, direction: 'up' | 'down') => {
