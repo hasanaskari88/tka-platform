@@ -58,7 +58,11 @@ function LjkPrintContent() {
         cache: 'no-store',
       })
       const questionPayload = await questionResponse.json().catch(() => null)
-      if (!questionResponse.ok) throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+      if (!questionResponse.ok) {
+        alert(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+        setLoading(false)
+        return
+      }
       const questionData: any[] = Array.isArray(questionPayload?.questions) ? questionPayload.questions : []
 
       // 3. Fetch Data Siswa
