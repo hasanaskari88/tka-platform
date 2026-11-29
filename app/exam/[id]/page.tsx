@@ -1117,9 +1117,7 @@ function ExamEngineContent() {
       return
     }
 
-    const currentQuestions = questionsRef.current
     const activeSessId = sessionIdRef.current || sessionId
-    let isForceSubmitResponse = false
 
     try {
       if (!user) throw new Error('Sesi login tidak ditemukan. Silakan login kembali.')
@@ -1144,8 +1142,7 @@ function ExamEngineContent() {
         router.replace(`/exam/${examId}/summary?session_id=${activeSessId}`)
         return
       }
-      isForceSubmitResponse = latestSession.force_submit_state === 'requested'
-      if (latestSession.status !== 'ongoing' && !(latestSession.status === 'paused' && isForceSubmitResponse)) {
+      if (latestSession.status !== 'ongoing' && !(latestSession.status === 'paused' && latestSession.force_submit_state === 'requested')) {
         throw new Error('Sesi ujian tidak lagi aktif. Muat ulang halaman untuk memeriksa status terbaru.')
       }
 
@@ -1153,7 +1150,7 @@ function ExamEngineContent() {
       await flushAutosave()
 
       // Force-submit timeout dapat menyelesaikan sesi ketika antrean autosave berjalan.
-      // Periksa ulang status database sebelum menghitung dan menutup sesi dari browser.
+      // Periksa ulang status database sebelum meminta server menilai dan menutup sesi.
       const { data: postFlushSession, error: postFlushError } = await supabase
         .from('exam_sessions')
         .select('id, status, force_submit_state')
@@ -1173,8 +1170,7 @@ function ExamEngineContent() {
         router.replace(`/exam/${examId}/summary?session_id=${activeSessId}`)
         return
       }
-      isForceSubmitResponse = postFlushSession.force_submit_state === 'requested'
-      if (postFlushSession.status !== 'ongoing' && !(postFlushSession.status === 'paused' && isForceSubmitResponse)) {
+      if (postFlushSession.status !== 'ongoing' && !(postFlushSession.status === 'paused' && postFlushSession.force_submit_state === 'requested')) {
         throw new Error('Status sesi berubah sebelum ujian dapat dikumpulkan. Muat ulang halaman untuk memeriksa status terbaru.')
       }
     } catch (error) {
