@@ -122,6 +122,8 @@ function ExamEngineContent() {
   const [proctorPauseReason, setProctorPauseReason] = useState<string | null>(null)
   const [proctorPauseUntil, setProctorPauseUntil] = useState<string | null>(null)
   const [proctorNotice, setProctorNotice] = useState<string | null>(null)
+  const [screenWakeLockSupported, setScreenWakeLockSupported] = useState(false)
+  const wakeLockRequestRef = useRef<(() => void) | null>(null)
   const [proctorChangeNotice, setProctorChangeNotice] = useState<string | null>(null)
   const proctorSettingsVersionRef = useRef(1)
   const [studentNote, setStudentNote] = useState('')
@@ -873,9 +875,12 @@ function ExamEngineContent() {
 
     const wakeLockApi = (navigator as WakeLockNavigator).wakeLock
     if (!wakeLockApi) {
+      setScreenWakeLockSupported(false)
       setScreenWakeLockActive(false)
+      wakeLockRequestRef.current = null
       return
     }
+    setScreenWakeLockSupported(true)
 
     let wakeLock: WakeLockHandle | null = null
     let requesting = false
@@ -907,6 +912,8 @@ function ExamEngineContent() {
       }
     }
 
+    wakeLockRequestRef.current = () => { void acquireWakeLock() }
+
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         void acquireWakeLock()
@@ -923,6 +930,7 @@ function ExamEngineContent() {
 
     return () => {
       disposed = true
+      wakeLockRequestRef.current = null
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('pageshow', acquireWakeLock)
       const activeLock = wakeLock
@@ -1099,23 +1107,51 @@ function ExamEngineContent() {
       void flushQueue()
     }
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') enqueueProctorEvent('tab_hidden')
-      else void flushQueue()
+    // Tunda pencatatan agar refresh/navigasi yang memicu beforeunload tidak dianggap pindah tab.
+    // Perpindahan tab/aplikasi yang menetap tetap dicatat setelah 1,2 detik.
+    let pendingHiddenTimer: number | null = null
+    const cancelPendingHidden = () => {
+      if (pendingHiddenTimer !== null) {
+        window.clearTimeout(pendingHiddenTimer)
+        pendingHiddenTimer = null
+      }
     }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        cancelPendingHidden()
+        pendingHiddenTimer = window.setTimeout(() => {
+          pendingHiddenTimer = null
+          if (document.visibilityState === 'hidden') enqueueProctorEvent('tab_hidden')
+        }, 1200)
+      } else {
+        cancelPendingHidden()
+        void flushQueue()
+      }
+    }
+    const handleBeforeUnload = () => cancelPendingHidden()
     const handleOnline = () => { void flushQueue() }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('beforeunload', handleBeforeUnload)
     window.addEventListener('online', handleOnline)
     const retryInterval = window.setInterval(() => { void flushQueue() }, 5000)
     void flushQueue()
 
     return () => {
+      cancelPendingHidden()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('beforeunload', handleBeforeUnload)
       window.removeEventListener('online', handleOnline)
       window.clearInterval(retryInterval)
     }
   }, [exam?.proctor_enabled, sessionId, sessionStatus])
+
+  // Pesan pengawasan biasa bersifat sementara; layar jeda tetap memakai overlay tersendiri.
+  useEffect(() => {
+    if (!proctorNotice || sessionStatus !== 'ongoing') return
+    const timeout = window.setTimeout(() => setProctorNotice(null), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [proctorNotice, sessionStatus])
 
   // Full Screen bersifat opsional dan tidak pernah dicatat sebagai pelanggaran.
   // Pengawasan dan jeda otomatis hanya dipicu oleh perpindahan tab/aplikasi.
@@ -2109,15 +2145,25 @@ function ExamEngineContent() {
         </div>
       )}
 
-      {screenWakeLockActive && sessionStatus === 'ongoing' && (
-        <div role="status" aria-live="polite" className="fixed top-3 right-3 z-[60] rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-[10px] font-bold text-emerald-800 shadow-md">
-          ☀️ Layar dijaga tetap menyala
-        </div>
+      {sessionStatus === 'ongoing' && (
+        screenWakeLockActive ? (
+          <div role="status" aria-live="polite" className="pointer-events-none fixed right-2 top-2 z-[60] rounded-full border border-emerald-300 bg-emerald-50/95 px-2 py-1 text-[9px] font-bold text-emerald-800 shadow-sm">☀️ Layar aktif</div>
+        ) : (
+          <button type="button" disabled={!screenWakeLockSupported} onClick={() => wakeLockRequestRef.current?.()} className="fixed right-2 top-2 z-[60] rounded-full border border-slate-300 bg-white/95 px-2 py-1 text-[9px] font-bold text-slate-600 shadow-sm disabled:opacity-60" title={screenWakeLockSupported ? 'Coba aktifkan penjagaan layar' : 'Browser/perangkat ini tidak mendukung Screen Wake Lock'}>
+            {screenWakeLockSupported ? '☀️ Aktifkan layar' : 'Layar tidak didukung'}
+          </button>
+        )
       )}
 
       {exam?.proctor_enabled && proctorNotice && sessionStatus === 'ongoing' && (
-        <div className="fixed bottom-4 left-4 right-4 z-[65] mx-auto max-w-lg rounded-xl border border-amber-300 bg-amber-50 p-3 text-center text-xs font-bold text-amber-900 shadow-xl">
-          {proctorNotice} · {proctorViolationCount}/{exam.proctor_max_violations || 3}
+        <div role="status" aria-live="polite" className="pointer-events-none fixed right-2 top-10 z-[65] max-w-[72vw] truncate rounded-full border border-amber-300 bg-amber-50/95 px-2.5 py-1 text-[9px] font-bold text-amber-900 shadow-sm">
+          {proctorNotice.includes('Peringatan')
+            ? `⚠️ Pelanggaran ${proctorViolationCount}/${exam.proctor_max_violations || 3}`
+            : proctorNotice.includes('Batas pelanggaran')
+              ? '⏸ Jeda otomatis aktif'
+              : proctorNotice.toLowerCase().includes('koneksi') || proctorNotice.toLowerCase().includes('antrean')
+                ? '⌛ Catatan menunggu koneksi'
+                : '⚠️ Status pengawasan diperbarui'}
         </div>
       )}
 
