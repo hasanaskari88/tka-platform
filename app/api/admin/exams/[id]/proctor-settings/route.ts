@@ -32,12 +32,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const { data: existingExam, error: examLookupError } = await auth.adminClient
       .from('exams')
-      .select('id')
+      .select('id, proctor_enabled, proctor_require_fullscreen, proctor_max_violations')
       .eq('id', id)
       .maybeSingle()
 
     if (examLookupError || !existingExam) {
       return NextResponse.json({ error: 'Paket ujian tidak ditemukan.' }, { status: 404 })
+    }
+
+    const settingsChanged =
+      existingExam.proctor_enabled !== enabled ||
+      existingExam.proctor_require_fullscreen !== requireFullscreen ||
+      Number(existingExam.proctor_max_violations) !== maxViolations
+
+    if (!settingsChanged) {
+      return NextResponse.json({ settings: existingExam })
     }
 
     const { count: existingSessionCount, error: sessionLookupError } = await auth.adminClient
