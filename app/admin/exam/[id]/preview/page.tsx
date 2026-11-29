@@ -118,11 +118,18 @@ export default function ExamPreviewPage() {
         if (!cancelled) { setError('Paket ujian tidak ditemukan atau tidak dapat diakses.'); setLoading(false) }
         return
       }
-      const { data: questionData, error: questionError } = await supabase.from('questions').select('*').eq('exam_id', examId).order('sort_order', { ascending: true }).order('created_at', { ascending: true })
-      if (questionError) {
-        if (!cancelled) { setError('Soal gagal dimuat: ' + questionError.message); setLoading(false) }
-        return
-      }
+      const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(examId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      })
+      const questionPayload = await questionResponse.json().catch(() => null)
+      if (!questionResponse.ok) throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+      const questionData: any[] = Array.isArray(questionPayload?.questions) ? questionPayload.questions : []
+      questionData.sort((a, b) => {
+        const orderA = Number(a.sort_order ?? Number.MAX_SAFE_INTEGER)
+        const orderB = Number(b.sort_order ?? Number.MAX_SAFE_INTEGER)
+        return orderA - orderB || String(a.created_at || '').localeCompare(String(b.created_at || ''))
+      })
       if (!cancelled) {
         setExam(examData)
         setQuestions(preparePreviewQuestions(questionData || [], examData))
