@@ -382,6 +382,28 @@ function MonitorContent() {
     } finally { setProctorEventActionLoading(false) }
   }
 
+
+  const handleApplyProctorHistory = async (change: any) => {
+    const reason = window.prompt(`Terapkan konfigurasi dari riwayat versi ${change.version} sebagai versi baru. Tuliskan alasan penerapan:`)
+    if (reason === null || !reason.trim()) return
+    setProctorEventActionLoading(true)
+    try {
+      const response = await fetch(`/api/admin/exams/${examId}/proctor-changes`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ changeId: change.id, reason: reason.trim() }),
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error || 'Konfigurasi lama gagal diterapkan.')
+      proctorDirtyRef.current = false
+      await fetchData()
+      alert(payload.result?.changed
+        ? `Konfigurasi riwayat diterapkan sebagai versi baru ${payload.result.version}. Tidak ada sesi yang dijeda otomatis.`
+        : 'Konfigurasi riwayat sama dengan pengaturan saat ini; tidak ada perubahan.')
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Konfigurasi lama gagal diterapkan.')
+    } finally { setProctorEventActionLoading(false) }
+  }
+
   const handleSaveProctorSettings = async () => {
     if (sessions.length > 0 && !proctorChangeReason.trim()) {
       alert('Tuliskan alasan perubahan pengawasan agar tercatat dalam riwayat.')
@@ -1322,6 +1344,7 @@ function MonitorContent() {
                     </div>
                     <p className="mt-1 text-slate-700">{change.reason}</p>
                     <p className="mt-1 text-slate-500">Sesi terdampak: {change.affected_sessions} · Dijeda: {change.paused_sessions}{change.archived_at ? ` · Diarsipkan ${new Date(change.archived_at).toLocaleString('id-ID')}` : ''}</p>
+                    <button type="button" disabled={proctorEventActionLoading} onClick={() => handleApplyProctorHistory(change)} className="mt-2 rounded-md bg-indigo-600 px-3 py-1.5 text-[10px] font-bold text-white disabled:opacity-40">Terapkan konfigurasi ini sebagai versi baru</button>
                   </div>
                 </div>
               </article>
