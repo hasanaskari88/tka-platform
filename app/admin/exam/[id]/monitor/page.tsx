@@ -8,7 +8,7 @@ import Link from 'next/link'
 import * as XLSX from 'xlsx'
 
 
-function HistoryPager({ search, onSearch, page, pageCount, onPage, pageSize, onPageSize, total, selectedCount, allVisibleSelected, onToggleVisible }: any) {
+function HistoryPager({ search, onSearch, page, pageCount, onPage, pageSize, onPageSize, total, selectedCount, allVisibleSelected, onToggleVisible, selectable = true }: any) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
       <input value={search} onChange={(e) => onSearch(e.target.value)} placeholder="Cari nama siswa, kelas, atau keterangan..." className="min-w-[180px] flex-1 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[10px]" />
@@ -18,10 +18,10 @@ function HistoryPager({ search, onSearch, page, pageCount, onPage, pageSize, onP
           {[10, 20, 50].map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
-      <button type="button" onClick={onToggleVisible} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700">
+      {selectable ? <button type="button" onClick={onToggleVisible} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-[10px] font-bold text-slate-700">
         {allVisibleSelected ? 'Batal pilih halaman' : 'Pilih halaman'}
-      </button>
-      <span className="text-[10px] text-slate-500">{total} data · {selectedCount} dipilih</span>
+      </button> : null}
+      <span className="text-[10px] text-slate-500">{total} data{selectable ? ` · ${selectedCount} dipilih` : ''}</span>
       <div className="ml-auto flex items-center gap-1">
         <button type="button" disabled={page <= 1} onClick={() => onPage(1)} className="rounded border px-2 py-1 text-[10px] disabled:opacity-30">«</button>
         <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className="rounded border px-2 py-1 text-[10px] disabled:opacity-30">‹</button>
@@ -1449,7 +1449,7 @@ function MonitorContent() {
             <div className="mt-4 border-t border-slate-100 pt-3">
               <h3 className="mb-2 text-xs font-black text-slate-700">Jejak Pengelolaan Catatan Pelanggaran</h3>
               <p className="mb-2 text-[10px] text-slate-500">Log audit bersifat permanen dan tidak dapat diedit/dihapus, tetapi dapat dicari dan ditelusuri.</p>
-              <HistoryPager search={eventActionSearch} onSearch={(v: string) => { setEventActionSearch(v); setEventActionPage(1) }} page={eventActionPageData.page} pageCount={eventActionPageData.pageCount} onPage={setEventActionPage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setEventActionPage(1) }} total={filteredEventActions.length} selectedCount={0} allVisibleSelected={false} onToggleVisible={() => {}} />
+              <HistoryPager search={eventActionSearch} onSearch={(v: string) => { setEventActionSearch(v); setEventActionPage(1) }} page={eventActionPageData.page} pageCount={eventActionPageData.pageCount} onPage={setEventActionPage} pageSize={historyPageSize} onPageSize={(v: number) => { setHistoryPageSize(v); setEventActionPage(1) }} total={filteredEventActions.length} selectedCount={0} allVisibleSelected={false} onToggleVisible={() => {}} selectable={false} />
               {eventActionPageData.rows.map((action: any) => (
                 <div key={action.id} className="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-[10px] text-slate-600">
                   <span className="font-bold text-slate-800">{profileMap.get(action.actor_id)?.full_name || 'Sistem/Guru'}</span>
