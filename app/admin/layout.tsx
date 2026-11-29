@@ -67,10 +67,10 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
           .eq('id', user.id)
           .single()
 
-        if (profile && profile.role === 'admin') {
+        if (profile && (profile.role === 'admin' || profile.role === 'teacher')) {
           setAuthorized(true)
         } else {
-          alert('Akses Ditolak: Halaman ini khusus untuk Admin / Guru!')
+          alert('Akses Ditolak: Halaman ini khusus untuk Guru / Admin!')
           router.replace('/')
         }
       } catch (error) {
