@@ -408,13 +408,18 @@ function AdminPracticeContent() {
     if (!confirmImport) return
 
     const supabase = createClient()
-    const { data: allQuestions, error } = await supabase
-      .from('questions')
-      .select('*, exams(subtest, title)')
-      .neq('exam_id', exam.id)
-      .limit(150)
+    const bankResponse = await fetch(`/api/admin/practice/question-bank?excludeExamId=${encodeURIComponent(exam.id)}`, {
+      method: 'GET',
+      cache: 'no-store',
+    })
+    const bankPayload = await bankResponse.json().catch(() => null)
+    if (!bankResponse.ok) {
+      alert(bankPayload?.error || 'Gagal memuat Bank Soal.')
+      return
+    }
+    const allQuestions: any[] = Array.isArray(bankPayload?.questions) ? bankPayload.questions : []
 
-    if (error || !allQuestions || allQuestions.length === 0) {
+    if (allQuestions.length === 0) {
       alert('Belum ada soal PG dari modul lain di Bank Soal Supabase.')
       return
     }
