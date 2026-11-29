@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 import * as XLSX from 'xlsx'
 
 export interface BulkUploadModalProps {
@@ -598,8 +599,6 @@ ANSWER: A
     setIsUploading(true)
     setErrorMsg(null)
 
-    const supabase = createClient()
-
     const recordsToInsert = parsedQuestions.map((q) => {
       const qType = q.question_type || 'multiple_choice'
       let finalCorrectOption = String(q.correct_option || 'A').trim()
@@ -644,12 +643,14 @@ ANSWER: A
       }
     })
 
-    const { error } = await supabase.from('questions').insert(recordsToInsert)
-
-    if (error) {
+    try {
+      await mutateAdminQuestions({ action: 'insert', examId, questions: recordsToInsert })
+    } catch (error: any) {
       setErrorMsg(`Gagal mengunggah ke database: ${error.message}`)
       setIsUploading(false)
-    } else {
+      return
+    }
+    {
       setIsUploading(false)
       onSuccess()
       onClose()

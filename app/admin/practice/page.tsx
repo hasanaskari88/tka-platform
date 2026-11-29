@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 import Link from 'next/link'
 import FlashcardEditor from '@/components/admin/FlashcardEditor'
 import { createMazeV2LevelQuestions, getMazeV2LevelNumber } from '@/lib/games/maze-v2-levels'
@@ -371,20 +372,17 @@ function AdminPracticeContent() {
       previousMazeV2Ids = (previousRows || []).map((row: any) => String(row.id))
     }
 
-    const { error: insertErr } = await supabase
-      .from('questions')
-      .insert(generatedQuestions)
+    let insertErr: any = null
+    try { await mutateAdminQuestions({ action: 'insert', examId: exam.id, questions: generatedQuestions }) }
+    catch (error: any) { insertErr = error }
 
     if (insertErr) {
       alert(`Gagal generate: ${insertErr.message}`)
     } else {
       if (actType === 'MAZE_GAME_V2' && previousMazeV2Ids.length > 0) {
-        const { error: cleanupError } = await supabase
-          .from('questions')
-          .delete()
-          .in('id', previousMazeV2Ids)
-
-        if (cleanupError) {
+        try {
+          await mutateAdminQuestions({ action: 'delete', examId: exam.id, questionIds: previousMazeV2Ids })
+        } catch (cleanupError: any) {
           alert(`Lima level baru berhasil dibuat, tetapi level lama belum terhapus: ${cleanupError.message}`)
           fetchExams()
           return
@@ -468,9 +466,9 @@ function AdminPracticeContent() {
       image_url: q.image_url || null,
     }))
 
-    const { error: insertErr } = await supabase
-      .from('questions')
-      .insert(questionsToInsert)
+    let insertErr: any = null
+    try { await mutateAdminQuestions({ action: 'insert', examId: exam.id, questions: questionsToInsert }) }
+    catch (error: any) { insertErr = error }
 
     if (insertErr) {
       alert(`Gagal impor: ${insertErr.message}`)
@@ -600,10 +598,9 @@ function AdminPracticeContent() {
         return payload
       })
 
-      const supabase = createClient()
-      const { error } = await supabase
-        .from('questions')
-        .insert(questionsToInsert)
+      let error: any = null
+      try { await mutateAdminQuestions({ action: 'insert', examId: activeExamForBulk.id, questions: questionsToInsert }) }
+      catch (caught: any) { error = caught }
 
       if (error) {
         alert(`Gagal impor bulk: ${error.message}`)
@@ -882,17 +879,14 @@ function AdminPracticeContent() {
           'Gunakan perintah Maju, Belok Kiri, dan Belok Kanan untuk mencapai bintang tanpa menabrak rintangan.',
       }
 
-      const result = targetQuestionId !== null
-        ? await supabase
-            .from('questions')
-            .update(missionPayload)
-            .eq('id', targetQuestionId)
-            .eq('exam_id', activeMazeExam.id)
-            .eq('question_type', mazeEditorType === 'MAZE_GAME_V2' ? 'maze_game_v2' : 'maze_game')
-        : await supabase.from('questions').insert(missionPayload)
-
-      if (result.error) {
-        alert(`Gagal menyimpan misi: ${result.error.message}`)
+      try {
+        if (targetQuestionId !== null) {
+          await mutateAdminQuestions({ action: 'update', examId: activeMazeExam.id, questionId: targetQuestionId, patch: missionPayload })
+        } else {
+          await mutateAdminQuestions({ action: 'insert', examId: activeMazeExam.id, questions: [missionPayload] })
+        }
+      } catch (error: any) {
+        alert(`Gagal menyimpan misi: ${error.message}`)
         return
       }
 

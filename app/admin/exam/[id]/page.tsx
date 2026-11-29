@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 import Navbar from '@/components/Navbar'
 import MathRenderer from '@/components/MathRenderer'
 import RichTextEditor from '@/components/editor/RichTextEditor'
@@ -598,12 +599,13 @@ function QuestionManagerContent() {
     )
     if (!confirmDelete) return
 
-    const supabase = createClient()
-    const { error } = await supabase.from('questions').delete().in('id', selectedIds)
-
-    if (error) {
+    try {
+      await mutateAdminQuestions({ action: 'delete', examId, questionIds: selectedIds })
+    } catch (error: any) {
       alert(`Gagal menghapus soal terpilih: ${error.message}`)
-    } else {
+      return
+    }
+    {
       alert(`✅ Berhasil menghapus ${selectedIds.length} soal terpilih!`)
       setSelectedIds([])
       loadData()
@@ -617,12 +619,13 @@ function QuestionManagerContent() {
     )
     if (!confirmDelete) return
 
-    const supabase = createClient()
-    const { error } = await supabase.from('questions').delete().eq('exam_id', examId)
-
-    if (error) {
+    try {
+      await mutateAdminQuestions({ action: 'delete', examId, deleteExam: true })
+    } catch (error: any) {
       alert(`Gagal menghapus seluruh soal: ${error.message}`)
-    } else {
+      return
+    }
+    {
       alert(`🗑️ Seluruh soal pada ujian ini berhasil dihapus!`)
       setSelectedIds([])
       loadData()
@@ -928,12 +931,7 @@ function QuestionManagerContent() {
         if (!proceed) return
       }
 
-      const { error } = await supabase
-        .from('questions')
-        .update(payload)
-        .eq('id', quickEditQuestion.id)
-        .eq('exam_id', examId)
-      if (error) throw new Error(`Gagal menyimpan Quick Edit: ${error.message}`)
+      await mutateAdminQuestions({ action: 'update', examId, questionId: quickEditQuestion.id, patch: payload })
 
       alert('Quick Edit berhasil disimpan. Jawaban dan nilai historis tidak diubah.')
       setInlineQuickEditId(null)
@@ -953,9 +951,12 @@ function QuestionManagerContent() {
     const columns = ['question_text','image_url','options','correct_option','explanation','difficulty','question_type','max_score','correct_answers','indicator','cognitive_level','target_x','target_y','maze_width','maze_height','start_x','start_y','obstacles','answer_mode','correct_answer']
     const copy: Record<string, any> = { exam_id: examId }
     columns.forEach((column) => { if (question[column] !== undefined) copy[column] = question[column] })
-    const { error } = await createClient().from('questions').insert(copy)
-    if (error) alert(`Gagal menduplikasi soal: ${error.message}`)
-    else { alert('Soal berhasil diduplikasi. Salinan baru ditambahkan tanpa mengubah soal asli.'); await loadData(); setActiveTab('list') }
+    try {
+      await mutateAdminQuestions({ action: 'insert', examId, questions: [copy] })
+      alert('Soal berhasil diduplikasi. Salinan baru ditambahkan tanpa mengubah soal asli.')
+      await loadData()
+      setActiveTab('list')
+    } catch (error: any) { alert(`Gagal menduplikasi soal: ${error.message}`) }
   }
 
   // 🟢 3. IMPORT TERPILIH: PILIH PAKET SUMBER, PRATINJAU, DAN PILIH SOAL
@@ -1054,7 +1055,9 @@ function QuestionManagerContent() {
       return copy
     })
 
-    const { error } = await supabase.from('questions').insert(rows)
+    let error: any = null
+    try { await mutateAdminQuestions({ action: 'insert', examId, questions: rows }) }
+    catch (caught: any) { error = caught }
     if (error) {
       alert(`Gagal mengimpor soal: ${error.message}`)
     } else {
@@ -1146,16 +1149,13 @@ function QuestionManagerContent() {
 
     let error: any = null
 
-    if (editingQuestionId) {
-      const res = await supabase
-        .from('questions')
-        .update(payload)
-        .eq('id', editingQuestionId)
-      error = res.error
-    } else {
-      const res = await supabase.from('questions').insert([payload])
-      error = res.error
-    }
+    try {
+      if (editingQuestionId) {
+        await mutateAdminQuestions({ action: 'update', examId, questionId: editingQuestionId, patch: payload })
+      } else {
+        await mutateAdminQuestions({ action: 'insert', examId, questions: [payload] })
+      }
+    } catch (caught: any) { error = caught }
 
     if (error) {
       setMsg(`Error: ${error.message}`)
@@ -1173,10 +1173,11 @@ function QuestionManagerContent() {
 
   const handleDeleteQuestion = async (qId: string) => {
     if (!confirm('Hapus butir soal ini?')) return
-    const supabase = createClient()
-    await supabase.from('questions').delete().eq('id', qId)
-    setSelectedIds((prev) => prev.filter((id) => id !== qId))
-    loadData()
+    try {
+      await mutateAdminQuestions({ action: 'delete', examId, questionIds: [qId] })
+      setSelectedIds((prev) => prev.filter((id) => id !== qId))
+      loadData()
+    } catch (error: any) { alert(`Gagal menghapus soal: ${error.message}`) }
   }
 
   if (loading) {

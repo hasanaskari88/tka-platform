@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import MathRenderer from '@/components/MathRenderer'
@@ -511,9 +512,10 @@ const handleQuickExamAuthorSave = async (examId: string) => {
 
       if (copiedQuestions.length > 0) {
         const rows = copiedQuestions.map((question) => ({ ...question, exam_id: newExam.id }))
-        const { error: questionsError } = await supabase.from('questions').insert(rows)
-        if (questionsError) {
-          await supabase.from('questions').delete().eq('exam_id', newExam.id)
+        try {
+          await mutateAdminQuestions({ action: 'insert', examId: newExam.id, questions: rows })
+        } catch (questionsError: any) {
+          await mutateAdminQuestions({ action: 'delete', examId: newExam.id, deleteExam: true }).catch(() => null)
           await supabase.from('exams').delete().eq('id', newExam.id)
           throw new Error(`Penyalinan soal gagal; paket sementara sudah dicoba dibersihkan. ${questionsError.message}`)
         }

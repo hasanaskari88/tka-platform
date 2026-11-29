@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { mutateAdminQuestions } from '@/lib/admin-questions-client'
 import MathRenderer from '@/components/MathRenderer'
 import RichTextEditor from '@/components/editor/RichTextEditor'
 import Link from 'next/link'
@@ -325,7 +326,9 @@ function BankSoalContent() {
       ]
     }
 
-    const { error: insertErr } = await supabase.from('questions').insert(generatedQuestions)
+    let insertErr: any = null
+    try { await mutateAdminQuestions({ action: 'insert', examId, questions: generatedQuestions }) }
+    catch (error: any) { insertErr = error }
 
     if (insertErr) {
       alert(`Gagal generate: ${insertErr.message}`)
@@ -433,7 +436,9 @@ function BankSoalContent() {
       return copy
     })
 
-    const { error } = await supabase.from('questions').insert(rows)
+    let error: any = null
+    try { await mutateAdminQuestions({ action: 'insert', examId, questions: rows }) }
+    catch (caught: any) { error = caught }
     if (error) {
       alert(`Gagal mengimpor soal: ${error.message}`)
     } else {
@@ -551,8 +556,9 @@ function BankSoalContent() {
         return payload
       })
 
-      const supabase = createClient()
-      const { error } = await supabase.from('questions').insert(questionsToInsert)
+      let error: any = null
+      try { await mutateAdminQuestions({ action: 'insert', examId, questions: questionsToInsert }) }
+      catch (caught: any) { error = caught }
 
       if (error) {
         alert(`Gagal Impor Bulk: ${error.message}`)
@@ -679,12 +685,7 @@ function BankSoalContent() {
         if (!proceed) return
       }
 
-      const { error } = await supabase
-        .from('questions')
-        .update(payload)
-        .eq('id', quickEditQuestion.id)
-        .eq('exam_id', examId)
-      if (error) throw new Error(`Gagal menyimpan Quick Edit: ${error.message}`)
+      await mutateAdminQuestions({ action: 'update', examId, questionId: quickEditQuestion.id, patch: payload })
 
       alert('Quick Edit berhasil disimpan. Jawaban dan nilai historis tidak diubah.')
       setIsQuickEditOpen(false)
@@ -781,24 +782,25 @@ function BankSoalContent() {
     }
 
     if (editingQuestion) {
-      const { error } = await supabase
-        .from('questions')
-        .update(payload)
-        .eq('id', editingQuestion.id)
-
-      if (error) {
+      try {
+        await mutateAdminQuestions({ action: 'update', examId, questionId: editingQuestion.id, patch: payload })
+      } catch (error: any) {
         alert(`Gagal memperbarui: ${error.message}`)
-      } else {
+        return
+      }
+      {
         alert('✅ Data berhasil diperbarui!')
         setIsModalOpen(false)
         fetchExamAndQuestions(false)
       }
     } else {
-      const { error } = await supabase.from('questions').insert([payload])
-
-      if (error) {
+      try {
+        await mutateAdminQuestions({ action: 'insert', examId, questions: [payload] })
+      } catch (error: any) {
         alert(`Gagal menyimpan: ${error.message}`)
-      } else {
+        return
+      }
+      {
         alert('🎉 Item/Level baru berhasil ditambahkan!')
         setIsModalOpen(false)
         fetchExamAndQuestions()
@@ -826,14 +828,9 @@ function BankSoalContent() {
   }
 
   const handleSetQuestionReviewStatus = async (questionId: string, status: 'pending' | 'edited' | 'done') => {
-    const supabase = createClient()
-    const { error } = await supabase
-      .from('questions')
-      .update({ review_status: status })
-      .eq('id', questionId)
-      .eq('exam_id', examId)
-
-    if (error) {
+    try {
+      await mutateAdminQuestions({ action: 'update', examId, questionId, patch: { review_status: status } })
+    } catch (error: any) {
       alert(`Gagal memperbarui status pemeriksaan: ${error.message}`)
       return
     }
@@ -845,12 +842,13 @@ function BankSoalContent() {
 
   const handleDeleteQuestion = async (qId: string) => {
     if (!confirm('Apakah Anda yakin ingin menghapus item ini?')) return
-    const supabase = createClient()
-    const { error } = await supabase.from('questions').delete().eq('id', qId)
-
-    if (error) {
+    try {
+      await mutateAdminQuestions({ action: 'delete', examId, questionIds: [qId] })
+    } catch (error: any) {
       alert(`Gagal menghapus: ${error.message}`)
-    } else {
+      return
+    }
+    {
       setQuestions((prev) => prev.filter((q) => q.id !== qId))
     }
   }

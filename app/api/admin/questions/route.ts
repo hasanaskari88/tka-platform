@@ -24,6 +24,7 @@ function sanitizeQuestion(input: unknown) {
   const source = input as Record<string, unknown>
   const output: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(source)) {
+    if (key === 'exam_id') continue
     if (!WRITABLE_FIELDS.has(key)) {
       throw new Error(`Kolom soal tidak diizinkan: ${key}`)
     }
