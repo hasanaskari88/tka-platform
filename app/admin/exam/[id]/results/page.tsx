@@ -588,7 +588,9 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         accuracy_percentage: Math.round(finalScore),
         is_provisional: isProvisional,
         temporary_score: Math.min(100, Math.max(0, temporaryScore + (Number(session.bonus_points) || 0))),
-        final_score: Math.min(100, Math.max(0, calculatedFinalScore + (Number(session.bonus_points) || 0))),
+        final_score: isProvisional
+          ? null
+          : Math.min(100, Math.max(0, calculatedFinalScore + (Number(session.bonus_points) || 0))),
         pending_essay_count: pendingEssayCount,
         stored_score: Number(session.score) || 0,
         rawAnswers: userAnswers,
@@ -1179,7 +1181,7 @@ const handleSaveAssessment = async () => {
           accuracy_percentage: newScore,
           is_provisional: hasPendingAnsweredEssay && !isOverrideScore,
           temporary_score: temporaryScore,
-          final_score: hasPendingAnsweredEssay && !isOverrideScore ? null : (isOverrideScore ? newScore : calculatedFinalScore),
+          final_score: hasPendingAnsweredEssay && !isOverrideScore ? null : (isOverrideScore ? newScore : Math.min(100, Math.max(0, calculatedFinalScore))),
           pending_essay_count: pendingAnsweredEssayIds.length,
           bonus_points: bonusPoints,
           score_override: isOverrideScore ? newScore : null,
