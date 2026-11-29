@@ -3350,7 +3350,6 @@ const handleSaveAllQuestionScores = async () => {
                             </div>
                           )}
                         </div>
-                      </div>
                     )}
                   </div>
                 )
