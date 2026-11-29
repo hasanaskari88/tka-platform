@@ -127,7 +127,7 @@ function ExamEngineContent() {
   const [studentNoteStatus, setStudentNoteStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [showStudentNote, setShowStudentNote] = useState(false)
   const hasEnteredFullscreenRef = useRef(false)
-  const proctorQueueRef = useRef<Array<{ eventId: string; eventType: 'tab_hidden' | 'fullscreen_exit' }>>([])
+  const proctorQueueRef = useRef<Array<{ sessionId: string; eventId: string; eventType: 'tab_hidden' | 'fullscreen_exit' }>>([])
 
   // Ref untuk menghindari stale closure dan submit ganda
   const userAnswersRef = useRef<{ [key: string]: any }>({})
@@ -896,6 +896,7 @@ function ExamEngineContent() {
       }
     }
 
+    proctorQueueRef.current = proctorQueueRef.current.filter((item) => item.sessionId === sessionId)
     if (proctorQueueRef.current.length === 0) {
       try {
         const saved = sessionStorage.getItem(storageKey)
@@ -903,7 +904,7 @@ function ExamEngineContent() {
           const parsed = JSON.parse(saved)
           if (Array.isArray(parsed)) {
             proctorQueueRef.current = parsed.filter((item) =>
-              item && typeof item.eventId === 'string' &&
+              item && item.sessionId === sessionId && typeof item.eventId === 'string' &&
               ['tab_hidden', 'fullscreen_exit'].includes(item.eventType)
             ).slice(0, 50)
           }
@@ -922,7 +923,7 @@ function ExamEngineContent() {
           const response = await fetch('/api/exam/proctor-event', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId, eventType: item.eventType, eventId: item.eventId }),
+            body: JSON.stringify({ sessionId: item.sessionId, eventType: item.eventType, eventId: item.eventId }),
             keepalive: true,
           })
           const payload = await response.json()
@@ -932,14 +933,14 @@ function ExamEngineContent() {
           // diulang dengan ID sama dan dikenali sebagai duplikat oleh database.
           proctorQueueRef.current = proctorQueueRef.current.filter((queued) => queued.eventId !== item.eventId)
           persistQueue()
-          if (Number.isFinite(Number(payload.violation_count))) {
+          if (sessionIdRef.current === item.sessionId && Number.isFinite(Number(payload.violation_count))) {
             setProctorViolationCount(Number(payload.violation_count))
           }
           if (payload.accepted && !payload.duplicate) {
             const label = item.eventType === 'tab_hidden' ? 'berpindah tab' : 'keluar dari Full Screen'
             setProctorNotice(`Terdeteksi ${label}. Peringatan ${payload.violation_count} dari ${payload.max_violations}.`)
           }
-          if (payload.paused || payload.status === 'paused') {
+          if (sessionIdRef.current === item.sessionId && (payload.paused || payload.status === 'paused')) {
             setSessionStatus('paused')
             setProctorNotice('Batas pelanggaran tercapai. Ujian dijeda dan menunggu izin admin.')
           }
@@ -960,7 +961,7 @@ function ExamEngineContent() {
         setProctorNotice('Antrean pengawasan penuh. Pastikan koneksi internet tersedia dan hubungi pengawas.')
         return
       }
-      proctorQueueRef.current.push({ eventId: crypto.randomUUID(), eventType })
+      proctorQueueRef.current.push({ sessionId, eventId: crypto.randomUUID(), eventType })
       const saved = persistQueue()
       if (!saved) {
         setProctorNotice('Catatan pengawasan sedang dikirim. Jangan tutup halaman sebelum koneksi pulih.')
