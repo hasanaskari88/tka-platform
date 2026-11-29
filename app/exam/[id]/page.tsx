@@ -131,6 +131,7 @@ function ExamEngineContent() {
   const [studentNoteStatus, setStudentNoteStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [showStudentNote, setShowStudentNote] = useState(false)
   const proctorQueueRef = useRef<Array<{ sessionId: string; eventId: string; eventType: 'tab_hidden' }>>([])
+  const proctorReloadCleanupRef = useRef<Set<string>>(new Set())
 
   // Ref untuk menghindari stale closure dan submit ganda
   const userAnswersRef = useRef<{ [key: string]: any }>({})
@@ -1030,7 +1031,14 @@ function ExamEngineContent() {
     }
 
     proctorQueueRef.current = proctorQueueRef.current.filter((item) => item.sessionId === sessionId)
-    if (proctorQueueRef.current.length === 0) {
+    const navigationEntry = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    const isFirstReloadForSession = navigationEntry?.type === 'reload' && !proctorReloadCleanupRef.current.has(sessionId)
+    if (isFirstReloadForSession) {
+      // Hapus antrean tab_hidden versi lama yang mungkin berasal dari refresh palsu.
+      proctorReloadCleanupRef.current.add(sessionId)
+      proctorQueueRef.current = []
+      try { sessionStorage.removeItem(storageKey) } catch {}
+    } else if (proctorQueueRef.current.length === 0) {
       try {
         const saved = sessionStorage.getItem(storageKey)
         if (saved) {
@@ -1107,40 +1115,29 @@ function ExamEngineContent() {
       void flushQueue()
     }
 
-    // Tunda pencatatan agar refresh/navigasi yang memicu beforeunload tidak dianggap pindah tab.
-    // Perpindahan tab/aplikasi yang menetap tetap dicatat setelah 1,2 detik.
-    let pendingHiddenTimer: number | null = null
-    const cancelPendingHidden = () => {
-      if (pendingHiddenTimer !== null) {
-        window.clearTimeout(pendingHiddenTimer)
-        pendingHiddenTimer = null
-      }
-    }
+    // Pelanggaran dicatat saat dokumen yang sama kembali terlihat, bukan saat refresh.
+    let hiddenAt: number | null = null
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
-        cancelPendingHidden()
-        pendingHiddenTimer = window.setTimeout(() => {
-          pendingHiddenTimer = null
-          if (document.visibilityState === 'hidden') enqueueProctorEvent('tab_hidden')
-        }, 1200)
-      } else {
-        cancelPendingHidden()
-        void flushQueue()
+        if (hiddenAt === null) hiddenAt = Date.now()
+        return
       }
+      if (hiddenAt !== null) {
+        const hiddenDuration = Date.now() - hiddenAt
+        hiddenAt = null
+        if (hiddenDuration >= 1200) enqueueProctorEvent('tab_hidden')
+      }
+      void flushQueue()
     }
-    const handleBeforeUnload = () => cancelPendingHidden()
     const handleOnline = () => { void flushQueue() }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
-    window.addEventListener('beforeunload', handleBeforeUnload)
     window.addEventListener('online', handleOnline)
     const retryInterval = window.setInterval(() => { void flushQueue() }, 5000)
     void flushQueue()
 
     return () => {
-      cancelPendingHidden()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
-      window.removeEventListener('beforeunload', handleBeforeUnload)
       window.removeEventListener('online', handleOnline)
       window.clearInterval(retryInterval)
     }
@@ -2145,25 +2142,27 @@ function ExamEngineContent() {
         </div>
       )}
 
-      {sessionStatus === 'ongoing' && (
-        screenWakeLockActive ? (
-          <div role="status" aria-live="polite" className="pointer-events-none fixed right-2 top-2 z-[60] rounded-full border border-emerald-300 bg-emerald-50/95 px-2 py-1 text-[9px] font-bold text-emerald-800 shadow-sm">☀️ Layar aktif</div>
-        ) : (
-          <button type="button" disabled={!screenWakeLockSupported} onClick={() => wakeLockRequestRef.current?.()} className="fixed right-2 top-2 z-[60] rounded-full border border-slate-300 bg-white/95 px-2 py-1 text-[9px] font-bold text-slate-600 shadow-sm disabled:opacity-60" title={screenWakeLockSupported ? 'Coba aktifkan penjagaan layar' : 'Browser/perangkat ini tidak mendukung Screen Wake Lock'}>
-            {screenWakeLockSupported ? '☀️ Aktifkan layar' : 'Layar tidak didukung'}
-          </button>
-        )
+      {sessionStatus === 'ongoing' && (screenWakeLockSupported || exam?.proctor_enabled) && (
+        <div className="fixed bottom-2 left-1/2 z-[60] flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center justify-center gap-2 rounded-full border border-slate-300/80 bg-white/95 px-3 py-1.5 text-[10px] font-bold text-slate-700 shadow-md backdrop-blur-sm" role="status" aria-live="polite">
+          {screenWakeLockActive ? (
+            <span className="whitespace-nowrap text-emerald-700">☀️ Layar aktif</span>
+          ) : screenWakeLockSupported ? (
+            <button type="button" onClick={() => wakeLockRequestRef.current?.()} className="whitespace-nowrap text-slate-700 underline decoration-dotted underline-offset-2">☀️ Aktifkan layar</button>
+          ) : null}
+          {screenWakeLockSupported && exam?.proctor_enabled && <span className="text-slate-300">·</span>}
+          {exam?.proctor_enabled && (
+            <span className="whitespace-nowrap text-amber-800">⚠️ Pelanggaran {proctorViolationCount}/{exam.proctor_max_violations || 3}</span>
+          )}
+        </div>
       )}
 
       {exam?.proctor_enabled && proctorNotice && sessionStatus === 'ongoing' && (
-        <div role="status" aria-live="polite" className="pointer-events-none fixed right-2 top-10 z-[65] max-w-[72vw] truncate rounded-full border border-amber-300 bg-amber-50/95 px-2.5 py-1 text-[9px] font-bold text-amber-900 shadow-sm">
-          {proctorNotice.includes('Peringatan')
-            ? `⚠️ Pelanggaran ${proctorViolationCount}/${exam.proctor_max_violations || 3}`
+        <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-12 left-1/2 z-[65] max-w-[calc(100vw-1.5rem)] -translate-x-1/2 truncate rounded-full border border-amber-300 bg-amber-50/95 px-3 py-1.5 text-[10px] font-bold text-amber-900 shadow-sm">
+          {proctorNotice.toLowerCase().includes('koneksi') || proctorNotice.toLowerCase().includes('antrean')
+            ? '⌛ Catatan menunggu koneksi'
             : proctorNotice.includes('Batas pelanggaran')
               ? '⏸ Jeda otomatis aktif'
-              : proctorNotice.toLowerCase().includes('koneksi') || proctorNotice.toLowerCase().includes('antrean')
-                ? '⌛ Catatan menunggu koneksi'
-                : '⚠️ Status pengawasan diperbarui'}
+              : '⚠️ Catatan pengawasan diperbarui'}
         </div>
       )}
 

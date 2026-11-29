@@ -19,18 +19,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const { id } = await context.params
     const body = await request.json()
-    const enabled = body.enabled
-    const requireFullscreen = body.requireFullscreen
-    const maxViolations = Number(body.maxViolations)
-    const scope = body.scope === 'ALL' ? 'ALL' : body.scope === 'MAIN_ONLY' ? 'MAIN_ONLY' : ''
-    const violationAction = body.violationAction === 'RECORD_ONLY' ? 'RECORD_ONLY' : body.violationAction === 'PAUSE_5M' ? 'PAUSE_5M' : ''
-    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : ''
-    const pauseSessions = body.pauseSessions === true
-
-    if (typeof enabled !== 'boolean' || typeof requireFullscreen !== 'boolean' ||
-      !Number.isInteger(maxViolations) || maxViolations < 1 || maxViolations > 50 || !scope || !violationAction) {
-      return NextResponse.json({ error: 'Pengaturan pengawasan tidak valid.' }, { status: 400 })
-    }
 
     const { data: existingExam, error: examLookupError } = await auth.adminClient
       .from('exams')
@@ -40,6 +28,25 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     if (examLookupError || !existingExam) {
       return NextResponse.json({ error: 'Paket ujian tidak ditemukan.' }, { status: 404 })
+    }
+
+    const enabled = body.enabled
+    const requireFullscreen = body.requireFullscreen
+    const maxViolations = Number(body.maxViolations)
+    // Halaman admin yang masih memakai bundle lama boleh tidak mengirim dua opsi tambahan.
+    // Dalam kasus itu, pertahankan nilai tersimpan; nilai eksplisit yang tidak sah tetap ditolak.
+    const scope = body.scope === undefined
+      ? (existingExam.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY')
+      : body.scope === 'ALL' ? 'ALL' : body.scope === 'MAIN_ONLY' ? 'MAIN_ONLY' : ''
+    const violationAction = body.violationAction === undefined
+      ? (existingExam.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M')
+      : body.violationAction === 'RECORD_ONLY' ? 'RECORD_ONLY' : body.violationAction === 'PAUSE_5M' ? 'PAUSE_5M' : ''
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : ''
+    const pauseSessions = body.pauseSessions === true
+
+    if (typeof enabled !== 'boolean' || typeof requireFullscreen !== 'boolean' ||
+      !Number.isInteger(maxViolations) || maxViolations < 1 || maxViolations > 50 || !scope || !violationAction) {
+      return NextResponse.json({ error: 'Pengaturan pengawasan tidak valid.' }, { status: 400 })
     }
 
     const { data: result, error } = await auth.adminClient.rpc('apply_exam_proctor_settings', {
