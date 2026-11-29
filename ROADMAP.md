@@ -1152,3 +1152,15 @@ Migration Production: 20261129130000_secure_exam_summary_payload dan 20261129131
 - [ ] Masih ada operasi INSERT/UPDATE soal yang menulis kolom kunci langsung dari browser pada editor dan bank soal. Jangan mencabut akses tulis kolom kunci publik sebelum operasi tulis tersebut dipindahkan ke endpoint server.
 - [ ] Halaman preview/pemantauan dan Practice lama harus diuji regresi, termasuk import bank soal, ekspor, cetak LJK, dan pemindaian.
 - [ ] Akses kunci publik belum dicabut. Tahap ini baru memindahkan pembacaan pada konsumen admin yang teridentifikasi, bukan menutup celah sepenuhnya.
+
+## 14. Penetapan role Guru dengan hak global setara Admin — 29 November 2026
+
+- [x] Menambahkan nilai enum `teacher` pada `public.user_role` melalui migration `20261129170000_add_teacher_global_admin_role` di Production.
+- [x] `requireTrustedAdmin()` kini menerima role `admin` maupun `teacher`; keduanya memakai hak kelola global yang sama. Penugasan kelas tidak menjadi syarat otorisasi.
+- [x] Layout `/admin` menerima role `teacher` pada seluruh halaman, bukan hanya Rekap Nilai.
+- [x] API pembuatan, pengubahan, dan impor massal akun menerima role `teacher`.
+- [x] Halaman Manajemen Pengguna menyediakan pilihan `TEACHER (Guru — Akses Global)` serta filter role Teacher.
+- [x] Trigger `prevent_profile_role_escalation()` tetap melindungi perubahan role dari browser; hanya layanan admin tepercaya/service role yang dapat menetapkan role.
+- [ ] Belum ada akun yang otomatis diubah menjadi `teacher`. Snapshot Production sebelum tahap ini hanya memperlihatkan role `admin` dan `student`; dua akun yang terhubung ke penugasan wali kelas sudah ber-role admin. Beberapa baris penugasan guru tidak memiliki `user_id` yang cocok dengan profil, sehingga tidak aman menebak akun pemiliknya.
+- [ ] Admin perlu menetapkan role `teacher` pada akun guru yang benar melalui Manajemen Pengguna. Setelah ditetapkan, guru memperoleh hak global setara admin walaupun tidak memiliki penugasan kelas; penugasan hanya menentukan filter prioritas.
+- [ ] Build Production untuk rangkaian perubahan role Guru dan QA login guru belum selesai. Jangan menganggap role baru sudah siap dipakai sampai deployment READY dan uji akses dilakukan.
