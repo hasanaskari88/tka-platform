@@ -77,6 +77,8 @@ export async function PUT(request: Request) {
       user_id: user.id,
       content,
       updated_at: now,
+      archived_at: null,
+      archived_by: null,
     }, { onConflict: 'session_id,user_id' }).select('updated_at').single()
     if (error) throw error
     return NextResponse.json({ saved: true, updated_at: data.updated_at })
