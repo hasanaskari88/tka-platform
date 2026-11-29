@@ -14,7 +14,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const auth=await requireTrustedAdmin()
     if(!auth.authorized)return NextResponse.json({error:auth.error},{status:auth.status})
     const {id}=await context.params
-    const [activeResult,archivedResult,changesResult,actionsResult]=await Promise.all([
+    const [activeResult,archivedResult,changesResult,actionsResult,changeActionsResult]=await Promise.all([
       auth.adminClient.from('exam_proctor_events').select('id, session_id, user_id, event_type, violation_number, occurred_at, archived_at, archived_by')
         .eq('exam_id',id).eq('event_type','tab_hidden').is('archived_at',null).order('occurred_at',{ascending:false}).limit(500),
       auth.adminClient.from('exam_proctor_events').select('id, session_id, user_id, event_type, violation_number, occurred_at, archived_at, archived_by')
@@ -22,11 +22,13 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       auth.adminClient.from('exam_proctor_changes').select('id, changed_by, version, reason, previous_settings, new_settings, paused_sessions, affected_sessions, created_at, archived_at, archived_by')
         .eq('exam_id',id).order('version',{ascending:false}).limit(100),
       auth.adminClient.from('exam_proctor_event_actions').select('id, event_id, session_id, user_id, action, actor_id, reason, created_at, client_event_id')
-        .eq('exam_id',id).order('created_at',{ascending:false}).limit(100),
+        .eq('exam_id',id).order('created_at',{ascending:false}).limit(500),
+      auth.adminClient.from('exam_proctor_change_actions').select('id, change_id, action, actor_id, reason, created_at')
+        .eq('exam_id',id).order('created_at',{ascending:false}).limit(500),
     ])
     if(activeResult.error)return NextResponse.json({error:activeResult.error.message},{status:400})
-    if(archivedResult.error||changesResult.error||actionsResult.error)return NextResponse.json({error:'Riwayat pengawasan belum dapat dimuat.'},{status:503})
-    return NextResponse.json({events:activeResult.data||[],archivedEvents:archivedResult.data||[],changes:changesResult.data||[],actions:actionsResult.data||[]})
+    if(archivedResult.error||changesResult.error||actionsResult.error||changeActionsResult.error)return NextResponse.json({error:'Riwayat pengawasan belum dapat dimuat.'},{status:503})
+    return NextResponse.json({events:activeResult.data||[],archivedEvents:archivedResult.data||[],changes:changesResult.data||[],actions:actionsResult.data||[],changeActions:changeActionsResult.data||[]})
   }catch(error){
     const message=error instanceof Error?error.message:'Kesalahan server.'
     return NextResponse.json({error:message},{status:500})
