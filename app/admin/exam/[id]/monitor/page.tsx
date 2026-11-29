@@ -114,7 +114,7 @@ function MonitorContent() {
   }, [])
 
   // 🔄 Fetch Data dari Supabase
-  const fetchData = async () => {
+  const fetchData = async (includeHistory = true) => {
     if (!examId) return
     const supabase = createClient()
 
@@ -158,6 +158,7 @@ function MonitorContent() {
       setProctorViolationAction(examData.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M')
     }
     setQuestionsCount(qCount || 0); setSessions(sessionData); setProfiles(profileData)
+    if (includeHistory) {
     try {
       const [eventResponse, noteResponse] = await Promise.all([
         fetch(`/api/admin/exams/${examId}/proctor-events`, { cache: 'no-store' }),
@@ -187,6 +188,7 @@ function MonitorContent() {
       setProctorHistoryStatus('error')
       console.warn('Riwayat pengawasan atau catatan siswa belum dapat dimuat:', error)
     }
+    }
     setLastUpdated(new Date())
     setLoading(false)
   }
@@ -211,7 +213,7 @@ function MonitorContent() {
     let intervalId: NodeJS.Timeout
     if (autoRefresh) {
       intervalId = setInterval(() => {
-        fetchData()
+        fetchData(false)
       }, 5000)
     }
 
