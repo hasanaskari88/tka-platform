@@ -2,8 +2,6 @@ import { NextResponse } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 
-export const dynamic = 'force-dynamic'
-
 const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase()
 const isEmptyAnswer = (value: any) =>
   value === undefined || value === null || value === '' ||
