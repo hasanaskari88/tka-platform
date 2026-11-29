@@ -1033,3 +1033,15 @@ Pemeriksaan lanjutan membaca file pada GitHub `main` dan mencocokkannya dengan o
 - Validasi wajib setelah migration: jumlah baris dan kesamaan seluruh empat kolom kunci/pembahasan harus sama dengan `public.questions`; uji trigger insert/update/delete harus dilakukan dengan transaksi yang dapat di-rollback atau data uji terisolasi.
 - **Batas tahap:** kunci pada `public.questions` masih dapat dibaca publik. Celah belum ditutup. Jangan mencabut akses lama sebelum tahap server-side CBT, Practice, admin, ringkasan, analisis, LJK, bank soal, dan Force Submit selesai serta lulus uji regresi.
 - Tidak ada deployment aplikasi pada tahap 1 karena tidak ada file aplikasi yang berubah. Deployment tidak boleh dipakai sebagai pengganti uji runtime.
+
+
+#### Hasil pelaksanaan tahap 1
+
+- [x] Commit kode/migration pada `main`: `4ec722b3b9eac500296a41f5752986766948c34c` — `security: prepare private question answer key mirror`.
+- [x] Migration berhasil diterapkan pada Supabase Production; tercatat sebagai `20261129063202_create_private_question_answer_keys`.
+- [x] Validasi pascamigrasi: 1.672 baris di `public.questions`, 1.672 baris di `private.question_answer_keys`, 0 baris berbeda, dan 0 baris yatim.
+- [x] Uji sinkronisasi trigger dengan UPDATE identik dalam transaksi yang di-rollback: 0 ketidaksesuaian setelah trigger.
+- [x] Kolom dan policy lama `public.questions` tidak diubah; tabel `answers` dan `exam_sessions` tidak diubah.
+- [x] Tidak ada perubahan aplikasi atau deployment. Alur CBT/Practice yang berjalan tetap memakai jalur lama.
+- [ ] Belum dilakukan uji anon/siswa terhadap tabel privat melalui Data API; belum dilakukan karena belum ada consumer server baru. Privilege tabel telah dibatasi ke `service_role`.
+- [ ] Tahap berikutnya: implementasi jalur server-side untuk CBT dan Force Submit, kemudian Practice serta konsumen admin/hasil. Setelah seluruh konsumen beralih dan diuji, baru tutup akses publik pada kolom kunci di `public.questions`.
