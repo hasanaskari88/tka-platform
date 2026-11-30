@@ -53,24 +53,64 @@ function HomePageContent() {
     let isMounted = true
     let loadingTimeout: number | null = null
 
-    async function fetchData() {
-      try {
-        const supabase = createClient()
+    async function fetchPrimaryExams() {
+      const supabase = createClient()
 
-        // Data utama halaman dimuat bersamaan agar tidak saling menunggu.
+      try {
+        // Paket ujian adalah data utama beranda. Jangan menahan tampilnya
+        // halaman karena Auth, pengumuman, materi, atau papan juara lambat.
+        const examRequest = (async () => await supabase
+          .from('exams')
+          .select('*, author:profiles!exams_created_by_fkey(full_name)')
+          .eq('is_published', true)
+          .order('created_at', { ascending: false })
+          .limit(100))()
+
+        const examResult = await Promise.race([
+          examRequest,
+          new Promise<never>((_, reject) => {
+            loadingTimeout = window.setTimeout(
+              () => reject(new Error('Koneksi layanan sedang bermasalah. Paket ujian belum dapat dimuat. Silakan coba lagi.')),
+              12000
+            )
+          }),
+        ])
+
+        if (!isMounted) return
+
+        if (examResult.error) {
+          setError('Paket ujian belum dapat dimuat. Periksa koneksi lalu coba muat ulang.')
+        } else {
+          const filteredExams = (examResult.data || []).filter(
+            (exam: any) => exam.target_mode !== 'PRACTICE_ONLY'
+          )
+          setExams(filteredExams)
+          setError(null)
+        }
+
+        // Beranda tidak menunggu permintaan sekunder.
+        setLoading(false)
+        if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
+
+        void fetchSecondaryData(supabase)
+      } catch (err: any) {
+        if (isMounted) {
+          setError(err?.message || 'Paket ujian belum dapat dimuat. Silakan coba lagi.')
+          setLoading(false)
+        }
+      } finally {
+        if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
+      }
+    }
+
+    async function fetchSecondaryData(supabase: ReturnType<typeof createClient>) {
+      try {
         const [
           authResult,
-          examResult,
           announcementResult,
           materialResult,
         ] = await Promise.all([
           supabase.auth.getUser(),
-          supabase
-            .from('exams')
-            .select('*, author:profiles!exams_created_by_fkey(full_name)')
-            .eq('is_published', true)
-            .order('created_at', { ascending: false })
-            .limit(100),
           supabase
             .from('announcements')
             .select('*')
@@ -84,135 +124,74 @@ function HomePageContent() {
             .limit(50),
         ])
 
+        if (!isMounted) return
+
+        if (announcementResult.data) setAnnouncements(announcementResult.data)
+        if (materialResult.data) setMaterials(materialResult.data)
+
         const user = authResult.data?.user || null
         let currentProfile: any = null
 
-        // Profil diperlukan untuk identitas siswa dan peringkat kelas.
         if (user) {
           const [{ data: profile, error: profileError }, { data: activeSessions, error: activeSessionsError }] = await Promise.all([
             supabase.from('profiles').select('id, full_name, username, class_code, avatar_url, xp, level, badges').eq('id', user.id).maybeSingle(),
             supabase.from('exam_sessions').select('id, exam_id, status, created_at').eq('user_id', user.id).in('status', ['ongoing', 'paused']).order('created_at', { ascending: false }).limit(5),
           ])
+
+          if (!isMounted) return
           if (activeSessionsError) console.error('Gagal memuat sesi ujian yang belum selesai:', activeSessionsError)
           else {
-            const examRows = examResult.data || []
-            setResumeSessions((activeSessions || []).map((session: any) => ({ ...session, exam: examRows.find((item: any) => item.id === session.exam_id) || null })).filter((session: any) => session.exam))
+            setResumeSessions((activeSessions || []).map((session: any) => ({ ...session, exam: examsRef.current?.find((item: any) => item.id === session.exam_id) || null })).filter((session: any) => session.exam))
           }
-
-          if (profileError) {
-            console.error('Gagal memuat profil pengguna:', profileError)
-          }
-
+          if (profileError) console.error('Gagal memuat profil pengguna:', profileError)
           if (profile) {
             currentProfile = profile
-            if (isMounted) setUserProfile(profile)
+            setUserProfile(profile)
           }
         }
 
-        if (!isMounted) return
-
-        if (examResult.error) {
-          setError(examResult.error.message)
-        } else {
-          setError(null)
-          const filteredExams = (examResult.data || []).filter(
-            (exam: any) =>
-              // Semua paket yang mendukung ujian resmi tetap tampil di beranda.
-              // EXAM_ONLY adalah mode ujian resmi, bukan alasan untuk menyembunyikan paket.
-              exam.target_mode !== 'PRACTICE_ONLY',
-          )
-          setExams(filteredExams)
-        }
-
-        if (announcementResult.error) {
-          console.log('Pengumuman belum dapat dimuat:', announcementResult.error.message)
-        } else if (announcementResult.data) {
-          setAnnouncements(announcementResult.data)
-        }
-
-        if (materialResult.error) {
-          console.log('Materi belajar belum dapat dimuat:', materialResult.error.message)
-        } else if (materialResult.data) {
-          setMaterials(materialResult.data)
-        }
-
-        // Tampilkan konten utama tanpa menunggu distribusi XP seluruh siswa.
-        setLoading(false)
-        if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
-
-        // Data papan juara dan gelar arcade bersifat sekunder; muat paralel
-        // setelah halaman utama sudah dapat digunakan.
-        const [globalTopResult, studentScoresResult, classTopResult] =
-          await Promise.all([
-            supabase
-              .from('profiles')
-              .select('id, full_name, username, class_code, xp, level, avatar_url')
-              .not('class_code', 'ilike', 'guru')
-              .order('xp', { ascending: false })
-              .limit(3),
-            supabase
-              .from('profiles')
-              .select('id, class_code, xp')
-              .order('xp', { ascending: false })
-              .limit(500),
-            currentProfile?.class_code
-              ? supabase
-                  .from('profiles')
-                  .select('id, full_name, username, class_code, xp, level, avatar_url')
-                  .eq('class_code', currentProfile.class_code)
-                  .not('class_code', 'ilike', 'guru')
-                  .order('xp', { ascending: false })
-                  .limit(3)
-              : Promise.resolve({ data: [], error: null }),
-          ])
+        const [globalTopResult, studentScoresResult, classTopResult] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('id, full_name, username, class_code, xp, level, avatar_url')
+            .not('class_code', 'ilike', 'guru')
+            .order('xp', { ascending: false })
+            .limit(3),
+          supabase
+            .from('profiles')
+            .select('id, class_code, xp')
+            .order('xp', { ascending: false })
+            .limit(500),
+          currentProfile?.class_code
+            ? supabase
+                .from('profiles')
+                .select('id, full_name, username, class_code, xp, level, avatar_url')
+                .eq('class_code', currentProfile.class_code)
+                .not('class_code', 'ilike', 'guru')
+                .order('xp', { ascending: false })
+                .limit(3)
+            : Promise.resolve({ data: [], error: null }),
+        ])
 
         if (!isMounted) return
-
-        if (globalTopResult.error) {
-          console.error('Gagal memuat papan juara global:', globalTopResult.error)
-        }
-        setGlobalLeaderboard(
-          (globalTopResult.data || []).filter(
-            (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
-          )
-        )
-
-        if (studentScoresResult.error) {
-          console.error('Gagal memuat distribusi XP siswa:', studentScoresResult.error)
-        }
-        setGlobalStudentScores(
-          (studentScoresResult.data || []).filter(
-            (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
-          )
-        )
-
-        if (classTopResult.error) {
-          console.error('Gagal memuat papan juara kelas:', classTopResult.error)
-        }
-        setClassLeaderboard(
-          (classTopResult.data || []).filter(
-            (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
-          )
-        )
-      } catch (err: any) {
-        if (isMounted) {
-          setError(err.message || 'Terjadi kesalahan saat memuat data.')
-        }
-      } finally {
-        if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
-        if (isMounted) setLoading(false)
+        if (globalTopResult.error) console.error('Gagal memuat papan juara global:', globalTopResult.error)
+        setGlobalLeaderboard((globalTopResult.data || []).filter(
+          (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
+        ))
+        if (studentScoresResult.error) console.error('Gagal memuat distribusi XP siswa:', studentScoresResult.error)
+        setGlobalStudentScores((studentScoresResult.data || []).filter(
+          (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
+        ))
+        if (classTopResult.error) console.error('Gagal memuat papan juara kelas:', classTopResult.error)
+        setClassLeaderboard((classTopResult.data || []).filter(
+          (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
+        ))
+      } catch (err) {
+        console.error('Data pendukung beranda belum dapat dimuat:', err)
       }
     }
 
-    // Supabase yang tidak merespons tidak boleh membuat beranda berputar tanpa batas.
-    loadingTimeout = window.setTimeout(() => {
-      if (isMounted) {
-        setError((current) => current || 'Koneksi layanan sedang bermasalah. Sebagian data belum dapat dimuat. Silakan coba muat ulang beberapa saat lagi.')
-        setLoading(false)
-      }
-    }, 15000)
-
-    fetchData()
+    fetchPrimaryExams()
 
     return () => {
       isMounted = false
