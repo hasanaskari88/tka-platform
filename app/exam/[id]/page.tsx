@@ -837,8 +837,61 @@ function ExamEngineContent() {
     }
   }, [examId, loading, sessionId, router, exam])
 
-  // Konfigurasi proctor diperiksa terpisah setiap 15 detik (bukan setiap 3 detik).
-  // Satu permintaan saja boleh berjalan; kegagalan jaringan tidak membuat request menumpuk.
+  // Ambil konfigurasi pengawasan langsung dari Supabase Browser Client.
+  // Tidak melewati route API server tambahan untuk polling peserta.
+  useEffect(() => {
+    if (!examId || loading || !sessionId || !['ongoing', 'paused'].includes(sessionStatus)) return
+
+    let inFlight = false
+    let cancelled = false
+
+    const checkProctorConfig = async () => {
+      if (inFlight || cancelled || !navigator.onLine) return
+      const currentId = sessionIdRef.current
+      if (!currentId || currentId !== sessionId) return
+
+      inFlight = true
+      try {
+        const supabase = createClient()
+        const { data: latestExam, error } = await supabase
+          .from('exams')
+          .select('proctor_enabled, proctor_require_fullscreen, proctor_max_violations, proctor_scope, proctor_violation_action, proctor_settings_version')
+          .eq('id', examId)
+          .eq('is_published', true)
+          .maybeSingle()
+
+        if (error) throw error
+        if (!latestExam || cancelled || sessionIdRef.current !== currentId) return
+
+        const nextVersion = Math.max(1, Number(latestExam.proctor_settings_version) || 1)
+        if (nextVersion > proctorSettingsVersionRef.current) {
+          proctorSettingsVersionRef.current = nextVersion
+          setExam((current: any) => current ? ({
+            ...current,
+            proctor_enabled: Boolean(latestExam.proctor_enabled),
+            proctor_require_fullscreen: Boolean(latestExam.proctor_require_fullscreen),
+            proctor_max_violations: Number(latestExam.proctor_max_violations) || 3,
+            proctor_scope: latestExam.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY',
+            proctor_violation_action: latestExam.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M',
+            proctor_settings_version: nextVersion,
+          }) : current)
+          setProctorChangeNotice('Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.')
+        }
+      } catch (error) {
+        if (!cancelled) console.warn('Pembaruan pengawasan belum dapat diperiksa langsung:', error)
+      } finally {
+        inFlight = false
+      }
+    }
+
+    void checkProctorConfig()
+    const configInterval = window.setInterval(() => { void checkProctorConfig() }, 60000)
+    return () => {
+      cancelled = true
+      window.clearInterval(configInterval)
+    }
+  }, [examId, loading, sessionId, sessionStatus])
+
   useEffect(() => {
     if (!examId || loading || !sessionId || !['ongoing', 'paused'].includes(sessionStatus)) return
 
