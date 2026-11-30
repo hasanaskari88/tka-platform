@@ -892,71 +892,7 @@ function ExamEngineContent() {
     }
   }, [examId, loading, sessionId, sessionStatus])
 
-  useEffect(() => {
-    if (!examId || loading || !sessionId || !['ongoing', 'paused'].includes(sessionStatus)) return
-
-    let inFlight = false
-    let cancelled = false
-    let activeController: AbortController | null = null
-
-    const checkProctorConfig = async () => {
-      if (inFlight || cancelled || !navigator.onLine) return
-      const currentId = sessionIdRef.current
-      if (!currentId || currentId !== sessionId) return
-
-      inFlight = true
-      activeController = new AbortController()
-      const timeoutId = window.setTimeout(() => activeController?.abort(), 10000)
-      try {
-        const response = await fetch(
-          `/api/exam/proctor-config?sessionId=${encodeURIComponent(currentId)}&afterVersion=${proctorSettingsVersionRef.current}`,
-          { cache: 'no-store', signal: activeController.signal }
-        )
-        if (!response.ok) return
-
-        const payload = await response.json()
-        if (cancelled || sessionIdRef.current !== currentId) return
-
-        const nextVersion = Number(payload.version) || proctorSettingsVersionRef.current
-        if (nextVersion > proctorSettingsVersionRef.current && payload.settings) {
-          proctorSettingsVersionRef.current = nextVersion
-          setExam((current: any) => current ? ({
-            ...current,
-            proctor_enabled: payload.settings.enabled,
-            proctor_require_fullscreen: payload.settings.requireFullscreen,
-            proctor_max_violations: payload.settings.maxViolations,
-            proctor_scope: payload.settings.scope,
-            proctor_violation_action: payload.settings.violationAction,
-            proctor_settings_version: nextVersion,
-          }) : current)
-
-          const latestChange = Array.isArray(payload.changes) ? payload.changes[payload.changes.length - 1] : null
-          const count = Array.isArray(payload.changes) ? payload.changes.length : 0
-          setProctorChangeNotice(
-            latestChange
-              ? `Pengaturan pengawasan diperbarui oleh guru. Konfigurasi terbaru telah diterapkan.${count > 1 ? ` Ada ${count} pembaruan sejak pemeriksaan terakhir.` : ''}`
-              : 'Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.'
-          )
-        }
-      } catch (error) {
-        if (!cancelled && (error as any)?.name !== 'AbortError') {
-          console.warn('Pembaruan pengawasan belum dapat diperiksa:', error)
-        }
-      } finally {
-        window.clearTimeout(timeoutId)
-        activeController = null
-        inFlight = false
-      }
-    }
-
-    void checkProctorConfig()
-    const configInterval = window.setInterval(() => { void checkProctorConfig() }, 60000)
-    return () => {
-      cancelled = true
-      if (activeController) activeController.abort()
-      window.clearInterval(configInterval)
-    }
-  }, [examId, loading, sessionId, sessionStatus])
+  // Polling konfigurasi tunggal di atas memakai Browser Client; endpoint API lama sudah dihapus.
 
   useEffect(() => {
     if (!forceSubmitDeadline) return

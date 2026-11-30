@@ -46,6 +46,7 @@ function MonitorContent() {
   const [profiles, setProfiles] = useState<any[]>([])
   const profilesLoadedRef = useRef(false)
   const profilesCacheRef = useRef<any[]>([])
+  const fetchInFlightRef = useRef(false)
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
 
@@ -113,84 +114,106 @@ function MonitorContent() {
     return () => { active = false; clearInterval(timerInterval) }
   }, [])
 
-  // 🔄 Fetch Data dari Supabase
+  // Fetch dibatasi satu proses pada satu waktu agar refresh tidak menumpuk.
   const fetchData = async (includeHistory = true) => {
-    if (!examId) return
-    const supabase = createClient()
-
-    // 1. Fetch Data Ujian
-    const { data: examData } = await supabase
-      .from('exams')
-      .select('*')
-      .eq('id', examId)
-      .single()
-
-    if (!examData) {
-      alert('Ujian tidak ditemukan!')
-      router.push('/admin')
-      return
-    }
-
-    // 2. Fetch Jumlah Soal
-    const { count: qCount } = await supabase
-      .from('questions')
-      .select('id', { count: 'exact', head: true })
-      .eq('exam_id', examId)
-
-    // 3. Ambil sesi bertahap agar tidak terkena batas hasil API.
-    const sessionData: any[] = []
-    for (let offset = 0; ; offset += 500) {
-      const { data: pageData, error: pageError } = await supabase.from('exam_sessions').select('*').eq('exam_id', examId).order('created_at', { ascending: true }).range(offset, offset + 499)
-      if (pageError) { console.error('Gagal memuat sesi:', pageError); break }
-      sessionData.push(...(pageData || []))
-      if (!pageData || pageData.length < 500) break
-    }
-    let profileData = profilesCacheRef.current
-    if (!profilesLoadedRef.current) {
-      const { data, error: profileError } = await supabase.from('profiles').select('id, full_name, username, class_code')
-      if (!profileError) { profileData = data || []; profilesCacheRef.current = profileData; setProfiles(profileData); profilesLoadedRef.current = true }
-    }
-    setExam(examData)
-    if (!proctorDirtyRef.current) {
-      setProctorEnabled(Boolean(examData.proctor_enabled))
-      setProctorMaxViolations(Number(examData.proctor_max_violations) || 3)
-      setProctorScope(examData.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY')
-      setProctorViolationAction(examData.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M')
-    }
-    setQuestionsCount(qCount || 0); setSessions(sessionData); setProfiles(profileData)
-    if (includeHistory) {
+    if (!examId || fetchInFlightRef.current) return
+    fetchInFlightRef.current = true
     try {
-      const [eventResponse, noteResponse] = await Promise.all([
-        fetch(`/api/admin/exams/${examId}/proctor-events`, { cache: 'no-store' }),
-        fetch(`/api/admin/exams/${examId}/session-notes`, { cache: 'no-store' }),
-      ])
-      if (!eventResponse.ok || !noteResponse.ok) {
-        setProctorHistoryStatus('error')
-        console.warn('Riwayat pengawasan belum lengkap:', {
-          events: eventResponse.status,
-          notes: noteResponse.status,
-        })
-      } else {
-        const [eventPayload, notePayload] = await Promise.all([
-          eventResponse.json(),
-          noteResponse.json(),
-        ])
-        setProctorEvents(Array.isArray(eventPayload.events) ? eventPayload.events : [])
-        setProctorArchivedEvents(Array.isArray(eventPayload.archivedEvents) ? eventPayload.archivedEvents : [])
-        setProctorEventActions(Array.isArray(eventPayload.actions) ? eventPayload.actions : [])
-        setProctorChangeActions(Array.isArray(eventPayload.changeActions) ? eventPayload.changeActions : [])
-        setProctorChanges(Array.isArray(eventPayload.changes) ? eventPayload.changes : [])
-        setSessionNotes(Array.isArray(notePayload.notes) ? notePayload.notes : [])
-        setSessionNoteActions(Array.isArray(notePayload.actions) ? notePayload.actions : [])
-        setProctorHistoryStatus('loaded')
+      const supabase = createClient()
+
+      const { data: examData } = await supabase
+        .from('exams')
+        .select('*')
+        .eq('id', examId)
+        .single()
+
+      if (!examData) {
+        alert('Ujian tidak ditemukan!')
+        router.push('/admin')
+        return
       }
-    } catch (error) {
-      setProctorHistoryStatus('error')
-      console.warn('Riwayat pengawasan atau catatan siswa belum dapat dimuat:', error)
+
+      const { count: qCount } = await supabase
+        .from('questions')
+        .select('id', { count: 'exact', head: true })
+        .eq('exam_id', examId)
+
+      const sessionData: any[] = []
+      for (let offset = 0; ; offset += 500) {
+        const { data: pageData, error: pageError } = await supabase
+          .from('exam_sessions')
+          .select('*')
+          .eq('exam_id', examId)
+          .order('created_at', { ascending: true })
+          .range(offset, offset + 499)
+        if (pageError) {
+          console.error('Gagal memuat sesi:', pageError)
+          break
+        }
+        sessionData.push(...(pageData || []))
+        if (!pageData || pageData.length < 500) break
+      }
+
+      let profileData = profilesCacheRef.current
+      if (!profilesLoadedRef.current) {
+        const { data, error: profileError } = await supabase
+          .from('profiles')
+          .select('id, full_name, username, class_code')
+        if (!profileError) {
+          profileData = data || []
+          profilesCacheRef.current = profileData
+          setProfiles(profileData)
+          profilesLoadedRef.current = true
+        }
+      }
+
+      setExam(examData)
+      if (!proctorDirtyRef.current) {
+        setProctorEnabled(Boolean(examData.proctor_enabled))
+        setProctorMaxViolations(Number(examData.proctor_max_violations) || 3)
+        setProctorScope(examData.proctor_scope === 'ALL' ? 'ALL' : 'MAIN_ONLY')
+        setProctorViolationAction(examData.proctor_violation_action === 'RECORD_ONLY' ? 'RECORD_ONLY' : 'PAUSE_5M')
+      }
+      setQuestionsCount(qCount || 0)
+      setSessions(sessionData)
+      setProfiles(profileData)
+
+      if (includeHistory) {
+        try {
+          const [eventResponse, noteResponse] = await Promise.all([
+            fetch(`/api/admin/exams/${examId}/proctor-events`, { cache: 'no-store' }),
+            fetch(`/api/admin/exams/${examId}/session-notes`, { cache: 'no-store' }),
+          ])
+          if (!eventResponse.ok || !noteResponse.ok) {
+            setProctorHistoryStatus('error')
+            console.warn('Riwayat pengawasan belum lengkap:', {
+              events: eventResponse.status,
+              notes: noteResponse.status,
+            })
+          } else {
+            const [eventPayload, notePayload] = await Promise.all([
+              eventResponse.json(),
+              noteResponse.json(),
+            ])
+            setProctorEvents(Array.isArray(eventPayload.events) ? eventPayload.events : [])
+            setProctorArchivedEvents(Array.isArray(eventPayload.archivedEvents) ? eventPayload.archivedEvents : [])
+            setProctorEventActions(Array.isArray(eventPayload.actions) ? eventPayload.actions : [])
+            setProctorChangeActions(Array.isArray(eventPayload.changeActions) ? eventPayload.changeActions : [])
+            setProctorChanges(Array.isArray(eventPayload.changes) ? eventPayload.changes : [])
+            setSessionNotes(Array.isArray(notePayload.notes) ? notePayload.notes : [])
+            setSessionNoteActions(Array.isArray(notePayload.actions) ? notePayload.actions : [])
+            setProctorHistoryStatus('loaded')
+          }
+        } catch (error) {
+          setProctorHistoryStatus('error')
+          console.warn('Riwayat pengawasan atau catatan siswa belum dapat dimuat:', error)
+        }
+      }
+      setLastUpdated(new Date())
+      setLoading(false)
+    } finally {
+      fetchInFlightRef.current = false
     }
-    }
-    setLastUpdated(new Date())
-    setLoading(false)
   }
 
   useEffect(() => {
@@ -206,7 +229,7 @@ function MonitorContent() {
     return () => window.clearTimeout(timer)
   }, [targetSessionId, loading, sessions, viewMode])
 
-  // Load awal & Interval Auto-Refresh (setiap 5 detik)
+  // Load awal & Interval Auto-Refresh (setiap 15 detik; tidak ada fetch yang saling tumpang tindih)
   useEffect(() => {
     fetchData()
 
@@ -214,7 +237,7 @@ function MonitorContent() {
     if (autoRefresh) {
       intervalId = setInterval(() => {
         fetchData(false)
-      }, 5000)
+      }, 15000)
     }
 
     return () => {
