@@ -6,9 +6,8 @@ import {
 import { HOMEPAGE_SURFACES, type HomepageSurface } from '@/lib/homepage-pins/types'
 
 // Pin metadata is served through this filtered endpoint. The underlying table
-// remains inaccessible to anon/authenticated roles.
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+// remains inaccessible to anon/authenticated roles. The handler reads the
+// request URL and uses a server-side client, so it remains request-time data.
 
 function jsonError(message: string, status: number) {
   return NextResponse.json(
