@@ -121,52 +121,76 @@ function MonitorContent() {
     try {
       const supabase = createClient()
 
-      const { data: examData } = await supabase
+      // Validasi ujian terlebih dahulu. Jangan mengambil sesi, profil, atau
+      // jumlah soal jika ID ujian tidak ditemukan / tidak dapat diakses.
+      const { data: examData, error: examError } = await supabase
         .from('exams')
         .select('*')
         .eq('id', examId)
         .single()
 
-      if (!examData) {
-        alert('Ujian tidak ditemukan!')
+      if (examError || !examData) {
+        if (examError) console.error('Gagal memuat data ujian monitor:', examError)
+        alert('Ujian tidak ditemukan atau tidak dapat diakses!')
         router.push('/admin')
         return
       }
 
-      const { count: qCount } = await supabase
-        .from('questions')
-        .select('id', { count: 'exact', head: true })
-        .eq('exam_id', examId)
-
-      const sessionData: any[] = []
-      for (let offset = 0; ; offset += 500) {
-        const { data: pageData, error: pageError } = await supabase
+      // Setelah ujian valid, data pendukung yang independen dimuat paralel.
+      // Halaman sesi berikutnya tetap diambil berurutan agar paginasi lengkap.
+      const [questionCountResponse, firstSessionResponse, profileResponse] = await Promise.all([
+        supabase
+          .from('questions')
+          .select('id', { count: 'exact', head: true })
+          .eq('exam_id', examId),
+        supabase
           .from('exam_sessions')
           .select('*')
           .eq('exam_id', examId)
           .order('created_at', { ascending: true })
-          .range(offset, offset + 499)
-        if (pageError) {
-          console.error('Gagal memuat sesi:', pageError)
-          break
+          .range(0, 499),
+        profilesLoadedRef.current
+          ? Promise.resolve({ data: profilesCacheRef.current, error: null })
+          : supabase
+              .from('profiles')
+              .select('id, full_name, username, class_code'),
+      ])
+
+      const { count: qCount } = questionCountResponse
+      const { data: firstSessionPage, error: firstSessionError } = firstSessionResponse
+
+      const sessionData: any[] = [...(firstSessionPage || [])]
+      if (firstSessionError) {
+        console.error('Gagal memuat sesi:', firstSessionError)
+      } else if ((firstSessionPage || []).length === 500) {
+        for (let offset = 500; ; offset += 500) {
+          const { data: pageData, error: pageError } = await supabase
+            .from('exam_sessions')
+            .select('*')
+            .eq('exam_id', examId)
+            .order('created_at', { ascending: true })
+            .range(offset, offset + 499)
+          if (pageError) {
+            console.error('Gagal memuat sesi:', pageError)
+            break
+          }
+          sessionData.push(...(pageData || []))
+          if (!pageData || pageData.length < 500) break
         }
-        sessionData.push(...(pageData || []))
-        if (!pageData || pageData.length < 500) break
       }
 
       let profileData = profilesCacheRef.current
       if (!profilesLoadedRef.current) {
-        const { data, error: profileError } = await supabase
-          .from('profiles')
-          .select('id, full_name, username, class_code')
+        const { data, error: profileError } = profileResponse
         if (!profileError) {
           profileData = data || []
           profilesCacheRef.current = profileData
           setProfiles(profileData)
           profilesLoadedRef.current = true
+        } else {
+          console.error('Gagal memuat profil monitor:', profileError)
         }
       }
-
       setExam(examData)
       if (!proctorDirtyRef.current) {
         setProctorEnabled(Boolean(examData.proctor_enabled))
@@ -229,19 +253,21 @@ function MonitorContent() {
     return () => window.clearTimeout(timer)
   }, [targetSessionId, loading, sessions, viewMode])
 
-  // Load awal & Interval Auto-Refresh (setiap 15 detik; tidak ada fetch yang saling tumpang tindih)
+  // Load awal; pemantauan tetap 15 detik saat tab terlihat.
+  // Saat tab tersembunyi polling berhenti, lalu langsung diperbarui ketika kembali.
   useEffect(() => {
     fetchData()
+    if (!autoRefresh) return
 
-    let intervalId: NodeJS.Timeout
-    if (autoRefresh) {
-      intervalId = setInterval(() => {
-        fetchData(false)
-      }, 15000)
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchData(false)
     }
+    const intervalId = window.setInterval(refreshIfVisible, 15000)
+    document.addEventListener('visibilitychange', refreshIfVisible)
 
     return () => {
-      if (intervalId) clearInterval(intervalId)
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [examId, autoRefresh])
 
@@ -889,7 +915,7 @@ function MonitorContent() {
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {autoRefresh ? '⚡ Auto-Refresh ON (5s)' : '⏸️ Auto-Refresh PAUSED'}
+              {autoRefresh ? '⚡ Auto-Refresh ON (15s)' : '⏸️ Auto-Refresh PAUSED'}
             </button>
 
             <button
