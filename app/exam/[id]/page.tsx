@@ -826,7 +826,7 @@ function ExamEngineContent() {
       const timeoutId = window.setTimeout(() => activeController?.abort(), 10000)
       try {
         const response = await fetch(
-          \`/api/exam/proctor-config?sessionId=\${encodeURIComponent(currentId)}&afterVersion=\${proctorSettingsVersionRef.current}\`,
+          `/api/exam/proctor-config?sessionId=${encodeURIComponent(currentId)}&afterVersion=${proctorSettingsVersionRef.current}`,
           { cache: 'no-store', signal: activeController.signal }
         )
         if (!response.ok) return
@@ -851,7 +851,7 @@ function ExamEngineContent() {
           const count = Array.isArray(payload.changes) ? payload.changes.length : 0
           setProctorChangeNotice(
             latestChange
-              ? \`Pengaturan pengawasan diperbarui oleh guru. Konfigurasi terbaru telah diterapkan.\${count > 1 ? \` Ada \${count} pembaruan sejak pemeriksaan terakhir.\` : ''}\`
+              ? `Pengaturan pengawasan diperbarui oleh guru. Konfigurasi terbaru telah diterapkan.${count > 1 ? ` Ada ${count} pembaruan sejak pemeriksaan terakhir.` : ''}`
               : 'Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.'
           )
         }
