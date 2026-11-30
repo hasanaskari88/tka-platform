@@ -749,7 +749,7 @@ function ExamEngineContent() {
     let cancelled = false
     let inFlight = false
     let timer: number | null = null
-    let retryDelayMs = 5000
+    let retryDelayMs = 15000
 
     const scheduleNext = (delay: number) => {
       if (cancelled) return
@@ -765,12 +765,12 @@ function ExamEngineContent() {
       const currentId = sessionIdRef.current
       const currentUserId = userIdRef.current
       if (!currentId || !currentUserId) {
-        scheduleNext(5000)
+        scheduleNext(15000)
         return
       }
 
       inFlight = true
-      let nextDelay = 3000
+      let nextDelay = 15000
       const controller = new AbortController()
       const timeoutId = window.setTimeout(() => controller.abort(), 10000)
 
@@ -787,11 +787,11 @@ function ExamEngineContent() {
         if (error) {
           console.error('Gagal memeriksa status sesi:', error)
           nextDelay = retryDelayMs
-          retryDelayMs = Math.min(retryDelayMs * 2, 60000)
+          retryDelayMs = Math.min(retryDelayMs * 2, 120000)
           return
         }
 
-        retryDelayMs = 5000
+        retryDelayMs = 15000
 
         // Hasil kosong belum cukup untuk memastikan sesi dihapus.
         // Pertahankan cadangan jawaban; polling berikutnya akan memeriksa kembali.
@@ -822,7 +822,7 @@ function ExamEngineContent() {
       } catch (error) {
         console.error('Koneksi pemeriksaan status sesi terputus:', error)
         nextDelay = retryDelayMs
-        retryDelayMs = Math.min(retryDelayMs * 2, 60000)
+        retryDelayMs = Math.min(retryDelayMs * 2, 120000)
       } finally {
         window.clearTimeout(timeoutId)
         inFlight = false
@@ -1076,7 +1076,7 @@ function ExamEngineContent() {
     const storageKey = `tka:proctor-events:${sessionId}`
     let flushing = false
     let cancelled = false
-    let retryDelayMs = 5000
+    let retryDelayMs = 15000
     let retryTimer: number | null = null
 
     const persistQueue = () => {
@@ -1141,7 +1141,7 @@ function ExamEngineContent() {
           // diulang dengan ID sama dan dikenali sebagai duplikat oleh database.
           proctorQueueRef.current = proctorQueueRef.current.filter((queued) => queued.eventId !== item.eventId)
           persistQueue()
-          retryDelayMs = 5000
+          retryDelayMs = 15000
           if (retryTimer) {
             clearTimeout(retryTimer)
             retryTimer = null
@@ -1169,7 +1169,7 @@ function ExamEngineContent() {
         setProctorNotice('Catatan pengawasan menunggu koneksi. Ujian dan jawaban tetap berjalan; sistem akan mencoba mengirim ulang.')
         if (!cancelled && retryTimer === null) {
           const delay = retryDelayMs
-          retryDelayMs = Math.min(retryDelayMs * 2, 60000)
+          retryDelayMs = Math.min(retryDelayMs * 2, 120000)
           retryTimer = window.setTimeout(() => {
             retryTimer = null
             void flushQueue()
@@ -1215,7 +1215,7 @@ function ExamEngineContent() {
         clearTimeout(retryTimer)
         retryTimer = null
       }
-      retryDelayMs = 5000
+      retryDelayMs = 15000
       void flushQueue()
     }
 
