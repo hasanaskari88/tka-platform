@@ -775,60 +775,16 @@ function ExamEngineContent() {
         return
       }
 
-      let effectiveSessionStatus = activeSession.status
-      let effectivePauseUntil: string | null = activeSession.proctor_auto_pause_until || null
-      let effectivePausedDurationSeconds = Number(activeSession.paused_duration_seconds) || 0
+      const effectivePausedDurationSeconds = Number(activeSession.paused_duration_seconds) || 0
 
-      // Sinkronkan konfigurasi pengawasan berversi tanpa memuat ulang atau mengubah sesi/jawaban.
-      try {
-        const configResponse = await fetch(
-          `/api/exam/proctor-config?sessionId=${encodeURIComponent(currentId)}&afterVersion=${proctorSettingsVersionRef.current}`,
-          { cache: 'no-store' }
-        )
-        if (configResponse.ok) {
-          const configPayload = await configResponse.json()
-          const nextVersion = Number(configPayload.version) || proctorSettingsVersionRef.current
-          if (nextVersion > proctorSettingsVersionRef.current && configPayload.settings) {
-            proctorSettingsVersionRef.current = nextVersion
-            setExam((current: any) => current ? ({
-              ...current,
-              proctor_enabled: configPayload.settings.enabled,
-              proctor_require_fullscreen: configPayload.settings.requireFullscreen,
-              proctor_max_violations: configPayload.settings.maxViolations,
-              proctor_scope: configPayload.settings.scope,
-              proctor_violation_action: configPayload.settings.violationAction,
-              proctor_settings_version: nextVersion,
-            }) : current)
-            const latestChange = Array.isArray(configPayload.changes) ? configPayload.changes[configPayload.changes.length - 1] : null
-            const count = Array.isArray(configPayload.changes) ? configPayload.changes.length : 0
-            setProctorChangeNotice(
-              latestChange
-                ? `Pengaturan pengawasan diperbarui oleh guru. ${latestChange.reason ? `Keterangan: ${latestChange.reason}. ` : ''}Konfigurasi terbaru telah diterapkan.${count > 1 ? ` Ada ${count} pembaruan sejak pemeriksaan terakhir.` : ''}`
-                : 'Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.'
-            )
-          }
-          if (configPayload.sessionStatus) effectiveSessionStatus = configPayload.sessionStatus
-          effectivePauseUntil = configPayload.pauseUntil || null
-          if (Number.isFinite(Number(configPayload.pausedDurationSeconds))) {
-            effectivePausedDurationSeconds = Number(configPayload.pausedDurationSeconds)
-          }
-        }
-      } catch (configError) {
-        console.warn('Pembaruan pengawasan belum dapat diperiksa; akan dicoba kembali:', configError)
-      }
-
-      setSessionStatus(effectiveSessionStatus)
+      // Status sesi tetap diperiksa setiap 3 detik. Sinkronisasi konfigurasi
+      // pengawasan dipisahkan agar tidak menambah autentikasi/API pada setiap polling status.
+      setSessionStatus(activeSession.status)
       setProctorViolationCount(Number(activeSession.proctor_violation_count) || 0)
       setProctorPauseReason(activeSession.proctor_pause_reason || null)
-      setProctorPauseUntil(effectivePauseUntil)
+      setProctorPauseUntil(activeSession.proctor_auto_pause_until || null)
       if (activeSession.start_time && exam?.duration_minutes) {
         setDeadlineAtMs(new Date(activeSession.start_time).getTime() + (Number(exam.duration_minutes) * 60 + effectivePausedDurationSeconds + (Number(activeSession.extra_time_seconds) || 0)) * 1000)
-      }
-      if (activeSession.force_submit_state === 'requested' && activeSession.force_submit_deadline_at) {
-        setForceSubmitDeadline(activeSession.force_submit_deadline_at)
-      } else {
-        setForceSubmitDeadline(null)
-        setForceSubmitSeconds(0)
       }
 
       // Sesi dipaksa selesai oleh proktor.
@@ -850,6 +806,74 @@ function ExamEngineContent() {
 
     return () => clearInterval(statusInterval)
 }, [examId, loading, sessionId, router, exam])
+
+  // Konfigurasi proctor diperiksa terpisah setiap 15 detik (bukan setiap 3 detik).
+  // Satu permintaan saja boleh berjalan; kegagalan jaringan tidak membuat request menumpuk.
+  useEffect(() => {
+    if (!examId || loading || !sessionId || !['ongoing', 'paused'].includes(sessionStatus)) return
+
+    let inFlight = false
+    let cancelled = false
+    let activeController: AbortController | null = null
+
+    const checkProctorConfig = async () => {
+      if (inFlight || cancelled || !navigator.onLine) return
+      const currentId = sessionIdRef.current
+      if (!currentId || currentId !== sessionId) return
+
+      inFlight = true
+      activeController = new AbortController()
+      const timeoutId = window.setTimeout(() => activeController?.abort(), 10000)
+      try {
+        const response = await fetch(
+          \`/api/exam/proctor-config?sessionId=\${encodeURIComponent(currentId)}&afterVersion=\${proctorSettingsVersionRef.current}\`,
+          { cache: 'no-store', signal: activeController.signal }
+        )
+        if (!response.ok) return
+
+        const payload = await response.json()
+        if (cancelled || sessionIdRef.current !== currentId) return
+
+        const nextVersion = Number(payload.version) || proctorSettingsVersionRef.current
+        if (nextVersion > proctorSettingsVersionRef.current && payload.settings) {
+          proctorSettingsVersionRef.current = nextVersion
+          setExam((current: any) => current ? ({
+            ...current,
+            proctor_enabled: payload.settings.enabled,
+            proctor_require_fullscreen: payload.settings.requireFullscreen,
+            proctor_max_violations: payload.settings.maxViolations,
+            proctor_scope: payload.settings.scope,
+            proctor_violation_action: payload.settings.violationAction,
+            proctor_settings_version: nextVersion,
+          }) : current)
+
+          const latestChange = Array.isArray(payload.changes) ? payload.changes[payload.changes.length - 1] : null
+          const count = Array.isArray(payload.changes) ? payload.changes.length : 0
+          setProctorChangeNotice(
+            latestChange
+              ? \`Pengaturan pengawasan diperbarui oleh guru. Konfigurasi terbaru telah diterapkan.\${count > 1 ? \` Ada \${count} pembaruan sejak pemeriksaan terakhir.\` : ''}\`
+              : 'Pengaturan pengawasan telah diperbarui oleh guru dan kini berlaku.'
+          )
+        }
+      } catch (error) {
+        if (!cancelled && (error as any)?.name !== 'AbortError') {
+          console.warn('Pembaruan pengawasan belum dapat diperiksa:', error)
+        }
+      } finally {
+        window.clearTimeout(timeoutId)
+        activeController = null
+        inFlight = false
+      }
+    }
+
+    void checkProctorConfig()
+    const configInterval = window.setInterval(() => { void checkProctorConfig() }, 15000)
+    return () => {
+      cancelled = true
+      if (activeController) activeController.abort()
+      window.clearInterval(configInterval)
+    }
+  }, [examId, loading, sessionId, sessionStatus])
 
   useEffect(() => {
     if (!forceSubmitDeadline) return
@@ -1021,6 +1045,9 @@ function ExamEngineContent() {
     if (!exam?.proctor_enabled || !sessionId || !['ongoing', 'paused'].includes(sessionStatus)) return
     const storageKey = `tka:proctor-events:${sessionId}`
     let flushing = false
+    let cancelled = false
+    let retryDelayMs = 5000
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
 
     const persistQueue = () => {
       try {
@@ -1076,6 +1103,11 @@ function ExamEngineContent() {
           // diulang dengan ID sama dan dikenali sebagai duplikat oleh database.
           proctorQueueRef.current = proctorQueueRef.current.filter((queued) => queued.eventId !== item.eventId)
           persistQueue()
+          retryDelayMs = 5000
+          if (retryTimer) {
+            clearTimeout(retryTimer)
+            retryTimer = null
+          }
           if (sessionIdRef.current === item.sessionId && Number.isFinite(Number(payload.violation_count))) {
             setProctorViolationCount(Number(payload.violation_count))
           }
@@ -1097,6 +1129,14 @@ function ExamEngineContent() {
       } catch (error) {
         console.error('Gagal mengirim catatan pengawasan; antrean dipertahankan:', error)
         setProctorNotice('Catatan pengawasan menunggu koneksi. Ujian dan jawaban tetap berjalan; sistem akan mencoba mengirim ulang.')
+        if (!cancelled && retryTimer === null) {
+          const delay = retryDelayMs
+          retryDelayMs = Math.min(retryDelayMs * 2, 60000)
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null
+            void flushQueue()
+          }, delay)
+        }
       } finally {
         flushing = false
       }
@@ -1132,17 +1172,24 @@ function ExamEngineContent() {
       }
       void flushQueue()
     }
-    const handleOnline = () => { void flushQueue() }
+    const handleOnline = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      retryDelayMs = 5000
+      void flushQueue()
+    }
 
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('online', handleOnline)
-    const retryInterval = window.setInterval(() => { void flushQueue() }, 5000)
     void flushQueue()
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('online', handleOnline)
-      window.clearInterval(retryInterval)
+      cancelled = true
+      if (retryTimer) window.clearTimeout(retryTimer)
     }
   }, [exam?.proctor_enabled, sessionId, sessionStatus])
 
