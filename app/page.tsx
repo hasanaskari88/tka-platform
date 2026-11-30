@@ -51,6 +51,7 @@ function HomePageContent() {
 
   useEffect(() => {
     let isMounted = true
+    let loadingTimeout: number | null = null
 
     async function fetchData() {
       try {
@@ -137,6 +138,7 @@ function HomePageContent() {
 
         // Tampilkan konten utama tanpa menunggu distribusi XP seluruh siswa.
         setLoading(false)
+        if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
 
         // Data papan juara dan gelar arcade bersifat sekunder; muat paralel
         // setelah halaman utama sudah dapat digunakan.
@@ -151,7 +153,8 @@ function HomePageContent() {
             supabase
               .from('profiles')
               .select('id, class_code, xp')
-              .order('xp', { ascending: false }),
+              .order('xp', { ascending: false })
+              .limit(500),
             currentProfile?.class_code
               ? supabase
                   .from('profiles')
@@ -196,23 +199,24 @@ function HomePageContent() {
           setError(err.message || 'Terjadi kesalahan saat memuat data.')
         }
       } finally {
+        if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
         if (isMounted) setLoading(false)
       }
     }
 
-    fetchData()
-
     // Supabase yang tidak merespons tidak boleh membuat beranda berputar tanpa batas.
-    const loadingTimeout = window.setTimeout(() => {
+    loadingTimeout = window.setTimeout(() => {
       if (isMounted) {
         setError((current) => current || 'Koneksi layanan sedang bermasalah. Sebagian data belum dapat dimuat. Silakan coba muat ulang beberapa saat lagi.')
         setLoading(false)
       }
     }, 15000)
 
+    fetchData()
+
     return () => {
       isMounted = false
-      window.clearTimeout(loadingTimeout)
+      if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
     }
   }, [])
 
