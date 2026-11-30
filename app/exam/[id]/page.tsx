@@ -336,9 +336,8 @@ function ExamEngineContent() {
     const launchIntentKey = `cbt_launch_intent_${examId}`
     const hasLaunchIntent =
       explicitStart && sessionStorage.getItem(launchIntentKey) === '1'
-    // Niat mulai hanya boleh dipakai sekali. Refresh berikutnya tidak boleh
-    // dianggap sebagai perintah membuat percobaan baru.
-    if (hasLaunchIntent) sessionStorage.removeItem(launchIntentKey)
+    // Niat mulai dipertahankan sampai sesi berhasil ditemukan/dibuat.
+    // Jika koneksi putus sebelum itu, tombol coba lagi tetap boleh melanjutkan proses.
     setLoading(true)
     setAuthCheckFailed(false)
     setLoadError(null)
@@ -490,9 +489,7 @@ function ExamEngineContent() {
 
     if (sessionError) {
       console.error('Gagal memuat sesi:', sessionError)
-      alert('Gagal memuat sesi ujian. Silakan coba kembali.')
-      setLoading(false)
-      return
+      throw new Error(`Koneksi belum berhasil memuat sesi ujian: ${sessionError.message}. Jawaban lokal tetap dipertahankan; tekan Coba Periksa Kembali.`)
     }
 
 
@@ -540,9 +537,7 @@ function ExamEngineContent() {
           .in('status', ['ongoing', 'paused']).order('created_at', { ascending: false }).limit(1).maybeSingle()
         if (raceLookupError || !racedSession) {
           console.error('Gagal membuat sesi:', createError, raceLookupError)
-          alert(`Gagal membuat sesi ujian baru: ${createError?.message || raceLookupError?.message || 'Data sesi tidak dikembalikan oleh database.'}`)
-          setLoading(false)
-          return
+          throw new Error(`Sesi ujian belum berhasil dibuat karena koneksi/database belum merespons: ${createError?.message || raceLookupError?.message || 'Data sesi tidak dikembalikan oleh database.'}. Tekan Coba Periksa Kembali; sistem akan mencari sesi yang sama sebelum membuat sesi baru.`)
         }
         currentSession = racedSession
         currentSessId = racedSession.id
@@ -580,8 +575,9 @@ function ExamEngineContent() {
       throw new Error('Database tidak mengembalikan waktu mulai sesi ujian.')
     }
 
-    // Hapus penanda start dari URL setelah sesi ditemukan/dibuat. Reload berikutnya
-    // hanya boleh melanjutkan sesi aktif, bukan otomatis membuat percobaan baru.
+    // Konsumsi niat mulai hanya setelah sesi benar-benar ditemukan/dibuat.
+    // Ini mencegah peserta terlempar ke beranda saat koneksi gagal di tengah proses.
+    if (currentSessId) sessionStorage.removeItem(launchIntentKey)
     if (explicitStart) router.replace(`/exam/${examId}`)
 
     // Buat placeholder untuk semua soal; ignoreDuplicates menjaga jawaban saat resume.
