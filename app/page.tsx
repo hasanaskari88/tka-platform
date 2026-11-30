@@ -92,7 +92,7 @@ function HomePageContent() {
         setLoading(false)
         if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
 
-        void fetchSecondaryData(supabase)
+        void fetchSecondaryData(supabase, examResult.data || [])
       } catch (err: any) {
         if (isMounted) {
           setError(err?.message || 'Paket ujian belum dapat dimuat. Silakan coba lagi.')
@@ -103,7 +103,7 @@ function HomePageContent() {
       }
     }
 
-    async function fetchSecondaryData(supabase: ReturnType<typeof createClient>) {
+    async function fetchSecondaryData(supabase: ReturnType<typeof createClient>, examRows: any[]) {
       try {
         const [
           authResult,
@@ -141,7 +141,7 @@ function HomePageContent() {
           if (!isMounted) return
           if (activeSessionsError) console.error('Gagal memuat sesi ujian yang belum selesai:', activeSessionsError)
           else {
-            setResumeSessions((activeSessions || []).map((session: any) => ({ ...session, exam: examsRef.current?.find((item: any) => item.id === session.exam_id) || null })).filter((session: any) => session.exam))
+            setResumeSessions((activeSessions || []).map((session: any) => ({ ...session, exam: examRows.find((item: any) => item.id === session.exam_id) || null })).filter((session: any) => session.exam))
           }
           if (profileError) console.error('Gagal memuat profil pengguna:', profileError)
           if (profile) {
