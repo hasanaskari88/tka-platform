@@ -121,14 +121,24 @@ function MonitorContent() {
     try {
       const supabase = createClient()
 
-      // Muat data awal yang independen secara paralel. Halaman sesi berikutnya
-      // tetap diambil berurutan agar paginasi dan kelengkapan data tidak berubah.
-      const [examResponse, questionCountResponse, firstSessionResponse, profileResponse] = await Promise.all([
-        supabase
-          .from('exams')
-          .select('*')
-          .eq('id', examId)
-          .single(),
+      // Validasi ujian terlebih dahulu. Jangan mengambil sesi, profil, atau
+      // jumlah soal jika ID ujian tidak ditemukan / tidak dapat diakses.
+      const { data: examData, error: examError } = await supabase
+        .from('exams')
+        .select('*')
+        .eq('id', examId)
+        .single()
+
+      if (examError || !examData) {
+        if (examError) console.error('Gagal memuat data ujian monitor:', examError)
+        alert('Ujian tidak ditemukan atau tidak dapat diakses!')
+        router.push('/admin')
+        return
+      }
+
+      // Setelah ujian valid, data pendukung yang independen dimuat paralel.
+      // Halaman sesi berikutnya tetap diambil berurutan agar paginasi lengkap.
+      const [questionCountResponse, firstSessionResponse, profileResponse] = await Promise.all([
         supabase
           .from('questions')
           .select('id', { count: 'exact', head: true })
@@ -146,15 +156,8 @@ function MonitorContent() {
               .select('id, full_name, username, class_code'),
       ])
 
-      const { data: examData } = examResponse
       const { count: qCount } = questionCountResponse
       const { data: firstSessionPage, error: firstSessionError } = firstSessionResponse
-
-      if (!examData) {
-        alert('Ujian tidak ditemukan!')
-        router.push('/admin')
-        return
-      }
 
       const sessionData: any[] = [...(firstSessionPage || [])]
       if (firstSessionError) {
@@ -250,7 +253,8 @@ function MonitorContent() {
     return () => window.clearTimeout(timer)
   }, [targetSessionId, loading, sessions, viewMode])
 
-  // Load awal; refresh berkala hanya saat tab terlihat agar tidak membebani sesi CBT.
+  // Load awal; pemantauan tetap 15 detik saat tab terlihat.
+  // Saat tab tersembunyi polling berhenti, lalu langsung diperbarui ketika kembali.
   useEffect(() => {
     fetchData()
     if (!autoRefresh) return
@@ -258,7 +262,7 @@ function MonitorContent() {
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') fetchData(false)
     }
-    const intervalId = window.setInterval(refreshIfVisible, 30000)
+    const intervalId = window.setInterval(refreshIfVisible, 15000)
     document.addEventListener('visibilitychange', refreshIfVisible)
 
     return () => {
@@ -911,7 +915,7 @@ function MonitorContent() {
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {autoRefresh ? '⚡ Auto-Refresh ON (30s)' : '⏸️ Auto-Refresh PAUSED'}
+              {autoRefresh ? '⚡ Auto-Refresh ON (15s)' : '⏸️ Auto-Refresh PAUSED'}
             </button>
 
             <button
