@@ -191,7 +191,56 @@ function HomePageContent() {
       }
     }
 
+    async function fetchHomepagePinOrders() {
+      const surfaces = ['cbt', 'material', 'announcement'] as const
+      try {
+        const results = await Promise.all(
+          surfaces.map(async (surface) => {
+            try {
+              const response = await fetch('/api/homepage-pins?surface=' + surface, { cache: 'no-store' })
+              if (!response.ok) return { surface, pins: [] as any[] }
+              const payload = await response.json()
+              return { surface, pins: Array.isArray(payload?.pins) ? payload.pins : [] }
+            } catch {
+              return { surface, pins: [] as any[] }
+            }
+          }),
+        )
+
+        if (!isMounted) return
+
+        const nextOrder = {
+          cbt: {} as Record<string, number>,
+          cbtCategories: {} as Record<string, number>,
+          material: {} as Record<string, number>,
+          announcement: {} as Record<string, number>,
+        }
+
+        for (const { surface, pins } of results) {
+          for (const pin of pins) {
+            const order = Number(pin?.sort_order)
+            if (!Number.isFinite(order) || order <= 0) continue
+
+            if (pin?.scope === 'category' && surface === 'cbt' && typeof pin.category_key === 'string') {
+              nextOrder.cbtCategories[pin.category_key.toLocaleLowerCase('id')] = order
+              continue
+            }
+
+            if (pin?.scope !== 'item' || typeof pin.id !== 'string') continue
+            if (surface === 'cbt') nextOrder.cbt[pin.id] = order
+            else if (surface === 'material') nextOrder.material[pin.id] = order
+            else if (surface === 'announcement') nextOrder.announcement[pin.id] = order
+          }
+        }
+
+        setHomePinOrder(nextOrder)
+      } catch (pinError) {
+        console.warn('Prioritas beranda belum dapat dimuat:', pinError)
+      }
+    }
+
     fetchPrimaryExams()
+    void fetchHomepagePinOrders()
 
     return () => {
       isMounted = false
