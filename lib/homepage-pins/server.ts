@@ -52,7 +52,7 @@ function buildSourceQuery(adminClient: any, surface: HomepageSurface, ids?: stri
 export function isSurfaceItemEligible(surface: HomepageSurface, item: any): boolean {
   if (surface === 'cbt') {
     return item.is_published === true &&
-      (!item.target_mode || item.target_mode === 'CBT_ONLY' || item.target_mode === 'BOTH')
+      (!item.target_mode || item.target_mode === 'EXAM_ONLY' || item.target_mode === 'BOTH')
   }
 
   if (surface === 'practice') {
