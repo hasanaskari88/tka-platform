@@ -50,33 +50,6 @@ function HomePageContent() {
   const [selectedArcadeMission, setSelectedArcadeMission] = useState(0)
 
   useEffect(() => {
-    let active = true
-
-    const loadPinSurface = async (surface: string): Promise<{ items: Record<string, number>; categories: Record<string, number> }> => {
-      try {
-        const response = await fetch('/api/homepage-pins?surface=' + surface, { cache: 'no-store' })
-        if (!response.ok) return { items: {}, categories: {} }
-        const payload = await response.json()
-        const pins = Array.isArray(payload?.pins) ? payload.pins : []
-        return { items: Object.fromEntries(pins.filter((pin: any) => (pin.scope || 'item') === 'item').map((pin: any) => [String(pin.id), Number(pin.sort_order)])), categories: Object.fromEntries(pins.filter((pin: any) => pin.scope === 'category').map((pin: any) => [String(pin.category_key), Number(pin.sort_order)])) }
-      } catch (error) {
-        console.warn('Prioritas beranda ' + surface + ' tidak tersedia:', error)
-        return { items: {}, categories: {} }
-      }
-    }
-
-    void Promise.all([
-      loadPinSurface('cbt'),
-      loadPinSurface('material'),
-      loadPinSurface('announcement'),
-    ]).then(([cbt, material, announcement]) => {
-      if (active) setHomePinOrder({ cbt: cbt.items, cbtCategories: cbt.categories, material: material.items, announcement: announcement.items })
-    })
-
-    return () => { active = false }
-  }, [])
-
-  useEffect(() => {
     let isMounted = true
 
     async function fetchData() {
@@ -95,16 +68,19 @@ function HomePageContent() {
             .from('exams')
             .select('*, author:profiles!exams_created_by_fkey(full_name)')
             .eq('is_published', true)
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(100),
           supabase
             .from('announcements')
             .select('*')
             .eq('is_active', true)
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(20),
           supabase
             .from('study_materials')
             .select('*, author:profiles!study_materials_created_by_fkey(full_name)')
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(50),
         ])
 
         const user = authResult.data?.user || null
