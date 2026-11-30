@@ -139,9 +139,9 @@ function HomePageContent() {
         } else {
           const filteredExams = (examResult.data || []).filter(
             (exam: any) =>
-              !exam.target_mode ||
-              exam.target_mode === 'CBT_ONLY' ||
-              exam.target_mode === 'BOTH',
+              // Semua paket yang mendukung ujian resmi tetap tampil di beranda.
+              // EXAM_ONLY adalah mode ujian resmi, bukan alasan untuk menyembunyikan paket.
+              exam.target_mode !== 'PRACTICE_ONLY',
           )
           setExams(filteredExams)
         }
