@@ -745,67 +745,101 @@ function ExamEngineContent() {
     loadExamData()
   }, [examId, explicitStart])
 
-  // 🟢 HOOK CEK STATUS SESI (PAUSE/RESUME) REAL-TIME
+  // Pemeriksaan status tetap cepat saat koneksi sehat, tetapi memakai backoff
+  // dan satu permintaan aktif agar gangguan Supabase tidak membuat request menumpuk.
   useEffect(() => {
     if (!examId || loading) return
 
-    const checkSessionStatus = async () => {
-      const supabase = createClient()
-      const currentId = sessionIdRef.current
-      const currentUserId = userIdRef.current
-      if (!currentId || !currentUserId) return
+    let cancelled = false
+    let inFlight = false
+    let timer: number | null = null
+    let retryDelayMs = 5000
 
-      const { data: activeSession, error } = await supabase
-        .from('exam_sessions')
-        .select('id, status, start_time, paused_at, paused_duration_seconds, extra_time_seconds, force_submit_state, force_submit_deadline_at, proctor_violation_count, proctor_pause_reason, proctor_auto_pause_until')
-        .eq('id', currentId)
-        .eq('user_id', currentUserId)
-        .maybeSingle()
-
-      if (error) {
-        console.error('Gagal memeriksa status sesi:', error)
-        return
-      }
-
-      // Hasil kosong belum cukup untuk memastikan sesi dihapus.
-      // Pertahankan cadangan jawaban; polling berikutnya akan memeriksa kembali.
-      if (!activeSession) {
-        setSessionStatus('missing')
-        console.warn('Sesi CBT belum ditemukan. Jawaban lokal tetap dipertahankan.')
-        return
-      }
-
-      const effectivePausedDurationSeconds = Number(activeSession.paused_duration_seconds) || 0
-
-      // Status sesi tetap diperiksa setiap 3 detik. Sinkronisasi konfigurasi
-      // pengawasan dipisahkan agar tidak menambah autentikasi/API pada setiap polling status.
-      setSessionStatus(activeSession.status)
-      setProctorViolationCount(Number(activeSession.proctor_violation_count) || 0)
-      setProctorPauseReason(activeSession.proctor_pause_reason || null)
-      setProctorPauseUntil(activeSession.proctor_auto_pause_until || null)
-      if (activeSession.start_time && exam?.duration_minutes) {
-        setDeadlineAtMs(new Date(activeSession.start_time).getTime() + (Number(exam.duration_minutes) * 60 + effectivePausedDurationSeconds + (Number(activeSession.extra_time_seconds) || 0)) * 1000)
-      }
-
-      // Sesi dipaksa selesai oleh proktor.
-      if (activeSession.status === 'completed') {
-        sessionCompletedRef.current = true
-        setSaveStatus('saved')
-        isSubmittingRef.current = false
-        setIsSubmitting(false)
-        router.replace(
-          `/exam/${examId}/summary?session_id=${activeSession.id}`
-        )
-        return
-      }
-
+    const scheduleNext = (delay: number) => {
+      if (cancelled) return
+      if (timer !== null) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        timer = null
+        void checkSessionStatus()
+      }, delay)
     }
 
-    checkSessionStatus()
-    const statusInterval = setInterval(checkSessionStatus, 3000)
+    const checkSessionStatus = async () => {
+      if (cancelled || inFlight) return
+      const currentId = sessionIdRef.current
+      const currentUserId = userIdRef.current
+      if (!currentId || !currentUserId) {
+        scheduleNext(5000)
+        return
+      }
 
-    return () => clearInterval(statusInterval)
-}, [examId, loading, sessionId, router, exam])
+      inFlight = true
+      let nextDelay = 3000
+      const controller = new AbortController()
+      const timeoutId = window.setTimeout(() => controller.abort(), 10000)
+
+      try {
+        const supabase = createClient()
+        const { data: activeSession, error } = await supabase
+          .from('exam_sessions')
+          .select('id, status, start_time, paused_at, paused_duration_seconds, extra_time_seconds, force_submit_state, force_submit_deadline_at, proctor_violation_count, proctor_pause_reason, proctor_auto_pause_until')
+          .eq('id', currentId)
+          .eq('user_id', currentUserId)
+          .abortSignal(controller.signal)
+          .maybeSingle()
+
+        if (error) {
+          console.error('Gagal memeriksa status sesi:', error)
+          nextDelay = retryDelayMs
+          retryDelayMs = Math.min(retryDelayMs * 2, 60000)
+          return
+        }
+
+        retryDelayMs = 5000
+
+        // Hasil kosong belum cukup untuk memastikan sesi dihapus.
+        // Pertahankan cadangan jawaban; polling berikutnya akan memeriksa kembali.
+        if (!activeSession) {
+          setSessionStatus('missing')
+          console.warn('Sesi CBT belum ditemukan. Jawaban lokal tetap dipertahankan.')
+          return
+        }
+
+        const effectivePausedDurationSeconds = Number(activeSession.paused_duration_seconds) || 0
+
+        setSessionStatus(activeSession.status)
+        setProctorViolationCount(Number(activeSession.proctor_violation_count) || 0)
+        setProctorPauseReason(activeSession.proctor_pause_reason || null)
+        setProctorPauseUntil(activeSession.proctor_auto_pause_until || null)
+        if (activeSession.start_time && exam?.duration_minutes) {
+          setDeadlineAtMs(new Date(activeSession.start_time).getTime() + (Number(exam.duration_minutes) * 60 + effectivePausedDurationSeconds + (Number(activeSession.extra_time_seconds) || 0)) * 1000)
+        }
+
+        if (activeSession.status === 'completed') {
+          sessionCompletedRef.current = true
+          setSaveStatus('saved')
+          isSubmittingRef.current = false
+          setIsSubmitting(false)
+          router.replace(`/exam/${examId}/summary?session_id=${activeSession.id}`)
+          return
+        }
+      } catch (error) {
+        console.error('Koneksi pemeriksaan status sesi terputus:', error)
+        nextDelay = retryDelayMs
+        retryDelayMs = Math.min(retryDelayMs * 2, 60000)
+      } finally {
+        window.clearTimeout(timeoutId)
+        inFlight = false
+        if (!cancelled && !sessionCompletedRef.current) scheduleNext(nextDelay)
+      }
+    }
+
+    void checkSessionStatus()
+    return () => {
+      cancelled = true
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [examId, loading, sessionId, router, exam])
 
   // Konfigurasi proctor diperiksa terpisah setiap 15 detik (bukan setiap 3 detik).
   // Satu permintaan saja boleh berjalan; kegagalan jaringan tidak membuat request menumpuk.
