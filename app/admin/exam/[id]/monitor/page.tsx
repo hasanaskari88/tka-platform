@@ -121,11 +121,34 @@ function MonitorContent() {
     try {
       const supabase = createClient()
 
-      const { data: examData } = await supabase
-        .from('exams')
-        .select('*')
-        .eq('id', examId)
-        .single()
+      // Muat data awal yang independen secara paralel. Halaman sesi berikutnya
+      // tetap diambil berurutan agar paginasi dan kelengkapan data tidak berubah.
+      const [examResponse, questionCountResponse, firstSessionResponse, profileResponse] = await Promise.all([
+        supabase
+          .from('exams')
+          .select('*')
+          .eq('id', examId)
+          .single(),
+        supabase
+          .from('questions')
+          .select('id', { count: 'exact', head: true })
+          .eq('exam_id', examId),
+        supabase
+          .from('exam_sessions')
+          .select('*')
+          .eq('exam_id', examId)
+          .order('created_at', { ascending: true })
+          .range(0, 499),
+        profilesLoadedRef.current
+          ? Promise.resolve({ data: profilesCacheRef.current, error: null })
+          : supabase
+              .from('profiles')
+              .select('id, full_name, username, class_code'),
+      ])
+
+      const { data: examData } = examResponse
+      const { count: qCount } = questionCountResponse
+      const { data: firstSessionPage, error: firstSessionError } = firstSessionResponse
 
       if (!examData) {
         alert('Ujian tidak ditemukan!')
@@ -133,40 +156,38 @@ function MonitorContent() {
         return
       }
 
-      const { count: qCount } = await supabase
-        .from('questions')
-        .select('id', { count: 'exact', head: true })
-        .eq('exam_id', examId)
-
-      const sessionData: any[] = []
-      for (let offset = 0; ; offset += 500) {
-        const { data: pageData, error: pageError } = await supabase
-          .from('exam_sessions')
-          .select('*')
-          .eq('exam_id', examId)
-          .order('created_at', { ascending: true })
-          .range(offset, offset + 499)
-        if (pageError) {
-          console.error('Gagal memuat sesi:', pageError)
-          break
+      const sessionData: any[] = [...(firstSessionPage || [])]
+      if (firstSessionError) {
+        console.error('Gagal memuat sesi:', firstSessionError)
+      } else if ((firstSessionPage || []).length === 500) {
+        for (let offset = 500; ; offset += 500) {
+          const { data: pageData, error: pageError } = await supabase
+            .from('exam_sessions')
+            .select('*')
+            .eq('exam_id', examId)
+            .order('created_at', { ascending: true })
+            .range(offset, offset + 499)
+          if (pageError) {
+            console.error('Gagal memuat sesi:', pageError)
+            break
+          }
+          sessionData.push(...(pageData || []))
+          if (!pageData || pageData.length < 500) break
         }
-        sessionData.push(...(pageData || []))
-        if (!pageData || pageData.length < 500) break
       }
 
       let profileData = profilesCacheRef.current
       if (!profilesLoadedRef.current) {
-        const { data, error: profileError } = await supabase
-          .from('profiles')
-          .select('id, full_name, username, class_code')
+        const { data, error: profileError } = profileResponse
         if (!profileError) {
           profileData = data || []
           profilesCacheRef.current = profileData
           setProfiles(profileData)
           profilesLoadedRef.current = true
+        } else {
+          console.error('Gagal memuat profil monitor:', profileError)
         }
       }
-
       setExam(examData)
       if (!proctorDirtyRef.current) {
         setProctorEnabled(Boolean(examData.proctor_enabled))
@@ -229,19 +250,20 @@ function MonitorContent() {
     return () => window.clearTimeout(timer)
   }, [targetSessionId, loading, sessions, viewMode])
 
-  // Load awal & Interval Auto-Refresh (setiap 15 detik; tidak ada fetch yang saling tumpang tindih)
+  // Load awal; refresh berkala hanya saat tab terlihat agar tidak membebani sesi CBT.
   useEffect(() => {
     fetchData()
+    if (!autoRefresh) return
 
-    let intervalId: NodeJS.Timeout
-    if (autoRefresh) {
-      intervalId = setInterval(() => {
-        fetchData(false)
-      }, 15000)
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') fetchData(false)
     }
+    const intervalId = window.setInterval(refreshIfVisible, 30000)
+    document.addEventListener('visibilitychange', refreshIfVisible)
 
     return () => {
-      if (intervalId) clearInterval(intervalId)
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
     }
   }, [examId, autoRefresh])
 
@@ -889,7 +911,7 @@ function MonitorContent() {
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {autoRefresh ? '⚡ Auto-Refresh ON (5s)' : '⏸️ Auto-Refresh PAUSED'}
+              {autoRefresh ? '⚡ Auto-Refresh ON (30s)' : '⏸️ Auto-Refresh PAUSED'}
             </button>
 
             <button
