@@ -148,6 +148,7 @@ function ExamEngineContent() {
   const dirtyQuestionIdsRef = useRef<Set<string>>(new Set())
   const serverClockOffsetRef = useRef(0)
   const loadStartedRef = useRef(false)
+  const pendingSubmitRecoveryAttemptedRef = useRef(false)
 
   // Helper Acak Array (Fisher-Yates Shuffle)
   const shuffleArray = (array: any[]) => {
@@ -333,6 +334,7 @@ function ExamEngineContent() {
     localStorage.removeItem(`cbt_answers_${examId}`)
     localStorage.removeItem(`cbt_flags_${examId}`)
     localStorage.removeItem(`cbt_start_time_${examId}`)
+    localStorage.removeItem(`cbt_pending_submit_${examId}_${activeSessionId || ''}`)
   }
 
   // 1. MEMUAT DATA UJIAN, BUKA/HUBUNGKAN SESI ONGOING SUPABASE, & HITUNG TIMER AKURAT
@@ -1373,6 +1375,19 @@ function ExamEngineContent() {
     }
     if (reviewConfirmed) setShowSubmitReview(false)
 
+    const submitIntentKey = `cbt_pending_submit_${examId}_${sessionIdRef.current}`
+    // Persist the student's explicit submit intent before the first network request.
+    try {
+      localStorage.setItem(submitIntentKey, JSON.stringify({
+        sessionId: sessionIdRef.current,
+        requestedAt: new Date().toISOString(),
+      }))
+    } catch (storageError) {
+      console.error('Niat pengumpulan belum dapat disimpan di perangkat:', storageError)
+      alert('Penyimpanan perangkat tidak tersedia. Jangan tutup halaman; periksa izin penyimpanan browser sebelum mengumpulkan.')
+      return
+    }
+
     isSubmittingRef.current = true
     setIsSubmitting(true)
 
@@ -1444,6 +1459,7 @@ function ExamEngineContent() {
         sessionCompletedRef.current = true
         setSessionStatus('completed')
         setSaveStatus('saved')
+        clearLocalSubmissionBackup(activeSessId)
         isSubmittingRef.current = false
         setIsSubmitting(false)
         router.replace(`/exam/${examId}/summary?session_id=${activeSessId}`)
@@ -1492,6 +1508,36 @@ function ExamEngineContent() {
     }
 
   }
+
+  // Resume a previously requested submission after reload or reconnection.
+  // Only one automatic recovery attempt is made per online period; the student
+  // can still retry manually if the server remains unavailable.
+  useEffect(() => {
+    if (!sessionId || loading || !isOnline || photoUploadInProgress || sessionCompletedRef.current) {
+      if (!isOnline) pendingSubmitRecoveryAttemptedRef.current = false
+      return
+    }
+
+    const pendingKey = `cbt_pending_submit_${examId}_${sessionId}`
+    const pendingRaw = localStorage.getItem(pendingKey)
+    if (!pendingRaw || pendingSubmitRecoveryAttemptedRef.current) return
+
+    try {
+      const pending = JSON.parse(pendingRaw)
+      if (pending?.sessionId !== sessionId) return
+    } catch {
+      console.error('Penanda pengumpulan tertunda tidak dapat dibaca.')
+      return
+    }
+
+    pendingSubmitRecoveryAttemptedRef.current = true
+    const timer = window.setTimeout(() => {
+      if (!isSubmittingRef.current && !sessionCompletedRef.current) {
+        void handleFinishExam(true)
+      }
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [examId, sessionId, loading, isOnline, photoUploadInProgress, sessionStatus])
 
   // Jika halaman dibuka kembali setelah batas waktu, kirim sesi yang masih aktif
   // menggunakan jawaban hasil pemulihan Supabase + localStorage.
