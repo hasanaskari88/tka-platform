@@ -36,7 +36,7 @@ function openDatabase(): Promise<IDBDatabase | null> {
 
   if (databasePromise) return databasePromise
 
-  databasePromise = new Promise((resolve) => {
+  const openingPromise = new Promise<IDBDatabase | null>((resolve) => {
     try {
       const request = window.indexedDB.open(DATABASE_NAME, DATABASE_VERSION)
 
@@ -53,12 +53,15 @@ function openDatabase(): Promise<IDBDatabase | null> {
     } catch {
       resolve(null)
     }
-  }).then((database) => {
+  })
+
+  const resolvedPromise = openingPromise.then((database) => {
     if (!database) databasePromise = null
     return database
   })
 
-  return databasePromise
+  databasePromise = resolvedPromise
+  return resolvedPromise
 }
 
 export async function readBrowserCache<T>(
