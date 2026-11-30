@@ -114,19 +114,47 @@ function HistoryContent() {
       return
     }
 
-    const { data: profileData } = await supabase
-      .from('profiles')
-      .select('id, full_name, username, class_code')
-      .eq('id', user.id)
-      .single()
+    // Data profil, penandatangan, riwayat ujian, daftar paket, dan latihan
+    // tidak saling bergantung setelah identitas pengguna terverifikasi.
+    // Jalankan bersama agar waktu tunggu jaringan tidak dijumlahkan berurutan.
+    const [
+      profileResponse,
+      signatoryResponse,
+      sessionResponse,
+      examResponse,
+      practiceResponse,
+    ] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, full_name, username, class_code')
+        .eq('id', user.id)
+        .single(),
+      supabase
+        .from('teacher_signatories')
+        .select('id,full_name,position,class_code,nip')
+        .eq('is_active', true),
+      supabase
+        .from('exam_sessions')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false }),
+      supabase.from('exams').select('*'),
+      supabase
+        .from('practice_attempts')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false }),
+    ])
+
+    const { data: profileData } = profileResponse
+    const { data: signatoryData, error: signatoryError } = signatoryResponse
+    const { data: sessionData } = sessionResponse
+    const { data: examData } = examResponse
+    const { data: practiceData, error: practiceError } = practiceResponse
 
     if (profileData) setProfile(profileData)
 
     // Ambil daftar penandatangan aktif. Siswa hanya memilih guru untuk kelasnya dan kepala sekolah.
-    const { data: signatoryData, error: signatoryError } = await supabase
-      .from('teacher_signatories')
-      .select('id,full_name,position,class_code,nip')
-      .eq('is_active', true)
     if (signatoryError) console.error('Daftar penandatangan belum tersedia:', signatoryError)
     if (signatoryData) {
       setSignatories(signatoryData)
@@ -136,19 +164,6 @@ function HistoryContent() {
       if (principal) setSelectedPrincipalId(principal.id)
     }
 
-    const { data: sessionData } = await supabase
-      .from('exam_sessions')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-
-    const { data: examData } = await supabase.from('exams').select('*')
-    const { data: practiceData, error: practiceError } = await supabase
-      .from('practice_attempts')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-    
     if (practiceError) {
       console.error('Gagal mengambil riwayat latihan:', practiceError)
     }
@@ -157,16 +172,19 @@ function HistoryContent() {
       examData.forEach((e) => examMap.set(e.id, e))
     }
 
-    // Ambil tipe soal dan hasil penilaian per sesi agar status nilai ikut berubah
-    // setelah guru menyimpan penilaian essay/uraian.
+    // Tipe soal dan jawaban dibutuhkan bersama untuk menghitung status penilaian.
     const examIds = [...new Set((sessionData || []).map((session: any) => session.exam_id).filter(Boolean))]
     const sessionIds = (sessionData || []).map((session: any) => session.id).filter(Boolean)
-    const { data: questionRows, error: questionError } = examIds.length
-      ? await supabase.from('questions').select('id,exam_id,question_type').in('exam_id', examIds)
-      : { data: [], error: null }
-    const { data: answerRows, error: answerError } = sessionIds.length
-      ? await supabase.from('answers').select('session_id,question_id,user_answer,selected_option,teacher_score').in('session_id', sessionIds)
-      : { data: [], error: null }
+    const [questionResponse, answerResponse] = await Promise.all([
+      examIds.length
+        ? supabase.from('questions').select('id,exam_id,question_type').in('exam_id', examIds)
+        : Promise.resolve({ data: [], error: null }),
+      sessionIds.length
+        ? supabase.from('answers').select('session_id,question_id,user_answer,selected_option,teacher_score').in('session_id', sessionIds)
+        : Promise.resolve({ data: [], error: null }),
+    ])
+    const { data: questionRows, error: questionError } = questionResponse
+    const { data: answerRows, error: answerError } = answerResponse
 
     if (questionError) console.error('Gagal mengambil tipe soal riwayat:', questionError)
     if (answerError) console.error('Gagal mengambil status penilaian riwayat:', answerError)
