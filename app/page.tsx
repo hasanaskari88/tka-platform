@@ -137,6 +137,7 @@ function HomePageContent() {
         if (examResult.error) {
           setError(examResult.error.message)
         } else {
+          setError(null)
           const filteredExams = (examResult.data || []).filter(
             (exam: any) =>
               // Semua paket yang mendukung ujian resmi tetap tampil di beranda.
@@ -225,8 +226,17 @@ function HomePageContent() {
 
     fetchData()
 
+    // Supabase yang tidak merespons tidak boleh membuat beranda berputar tanpa batas.
+    const loadingTimeout = window.setTimeout(() => {
+      if (isMounted) {
+        setError((current) => current || 'Koneksi layanan sedang bermasalah. Sebagian data belum dapat dimuat. Silakan coba muat ulang beberapa saat lagi.')
+        setLoading(false)
+      }
+    }, 15000)
+
     return () => {
       isMounted = false
+      window.clearTimeout(loadingTimeout)
     }
   }, [])
 
