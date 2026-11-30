@@ -293,6 +293,11 @@ function ExamEngineContent() {
         return
       } catch (error) {
         lastError = error
+        // Beri jeda bertahap agar gangguan database tidak memicu retry beruntun.
+        // Cadangan lokal tetap dipertahankan sampai submit benar-benar berhasil.
+        if (attempt < 2) {
+          await new Promise((resolve) => window.setTimeout(resolve, (attempt + 1) * 1000))
+        }
       }
     }
     throw lastError
