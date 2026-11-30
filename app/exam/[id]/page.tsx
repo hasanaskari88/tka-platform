@@ -1047,7 +1047,7 @@ function ExamEngineContent() {
     let flushing = false
     let cancelled = false
     let retryDelayMs = 5000
-    let retryTimer: ReturnType<typeof window.setTimeout> | null = null
+    let retryTimer: number | null = null
 
     const persistQueue = () => {
       try {
