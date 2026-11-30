@@ -33,10 +33,16 @@ export default function LoginPage() {
     const internalEmail = `${cleanedUsername}@grisan.com`
 
     const supabase = createClient()
+    let requestTimeout: number | null = null
+
+    try {
+    const timeout = new Promise<never>((_, reject) => {
+      requestTimeout = window.setTimeout(() => reject(new Error('REQUEST_TIMEOUT')), 15000)
+    })
 
     if (isRegister) {
       // Pendaftaran Akun Baru (Register)
-      const { data, error } = await supabase.auth.signUp({
+      const { data, error } = await Promise.race([supabase.auth.signUp({
         email: internalEmail,
         password,
         options: {
@@ -46,7 +52,7 @@ export default function LoginPage() {
             class_code: classCode.trim().toUpperCase(),
           },
         },
-      })
+      }), timeout])
 
       if (error) {
         if (error.message.includes('already registered')) {
@@ -64,10 +70,10 @@ export default function LoginPage() {
       }
     } else {
       // Masuk ke Akun (Login)
-      const { error } = await supabase.auth.signInWithPassword({
+      const { error } = await Promise.race([supabase.auth.signInWithPassword({
         email: internalEmail,
         password,
-      })
+      }), timeout])
 
       if (error) {
         setErrorMsg('Username atau Password salah. Silakan periksa kembali.')
@@ -76,8 +82,18 @@ export default function LoginPage() {
         router.refresh()
       }
     }
-
-    setLoading(false)
+    } catch (error) {
+      console.error('Permintaan login/pendaftaran gagal:', error)
+      const message = error instanceof Error ? error.message : String(error || '')
+      if (message === 'REQUEST_TIMEOUT' || /fetch|network|connection|timeout|failed to/i.test(message)) {
+        setErrorMsg('Koneksi ke layanan login sedang terganggu. Akun Anda belum tentu bermasalah. Periksa koneksi lalu coba lagi.')
+      } else {
+        setErrorMsg('Terjadi kendala saat memproses akun. Silakan coba kembali.')
+      }
+    } finally {
+      if (requestTimeout !== null) window.clearTimeout(requestTimeout)
+      setLoading(false)
+    }
   }
 
   return (
