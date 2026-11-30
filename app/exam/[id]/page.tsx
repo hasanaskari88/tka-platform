@@ -901,7 +901,7 @@ function ExamEngineContent() {
     }
 
     void checkProctorConfig()
-    const configInterval = window.setInterval(() => { void checkProctorConfig() }, 15000)
+    const configInterval = window.setInterval(() => { void checkProctorConfig() }, 60000)
     return () => {
       cancelled = true
       if (activeController) activeController.abort()
@@ -1124,12 +1124,20 @@ function ExamEngineContent() {
       try {
         while (navigator.onLine && proctorQueueRef.current.length > 0) {
           const item = proctorQueueRef.current[0]
-          const response = await fetch('/api/exam/proctor-event', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId: item.sessionId, eventType: item.eventType, eventId: item.eventId }),
-            keepalive: true,
-          })
+          const requestController = new AbortController()
+          const requestTimeout = window.setTimeout(() => requestController.abort(), 10000)
+          let response: Response
+          try {
+            response = await fetch('/api/exam/proctor-event', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId: item.sessionId, eventType: item.eventType, eventId: item.eventId }),
+              keepalive: true,
+              signal: requestController.signal,
+            })
+          } finally {
+            window.clearTimeout(requestTimeout)
+          }
           const payload = await response.json()
           if (!response.ok) throw new Error(payload.error || 'Pelanggaran belum dapat dicatat.')
 
