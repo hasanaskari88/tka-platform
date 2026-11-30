@@ -971,6 +971,11 @@ const getFilteredGradingQuestions = () => {
   }
 
   useEffect(() => {
+    if (!loading && searchParams.get('tab') === 'grading') {
+      setMainActiveTab('grading')
+      setGradingQuestionFilter('essay')
+    }
+
     const targetSessionId = searchParams.get('sessionId')
     if (loading || !targetSessionId || autoOpenedSession.current === targetSessionId) return
     const targetSession = sessions.find((session) => session.id === targetSessionId)

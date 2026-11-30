@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Users, ClipboardList, BookOpen, Megaphone, FileText, BarChart3, GraduationCap, Dumbbell, Trophy, ClipboardCheck, ArrowUpRight, Layers3, Newspaper, LogOut, UserRound, ShieldCheck, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { Users, ClipboardList, BookOpen, Megaphone, FileText, BarChart3, GraduationCap, Dumbbell, Trophy, ClipboardCheck, ArrowUpRight, Layers3, Newspaper, LogOut, UserRound, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { dedupeBrowserRequest, readMemoryCache, writeMemoryCache, deleteMemoryCachePrefix } from '@/lib/browser-cache'
 
 type Student = { id:string; full_name:string|null; username:string|null; class_code:string|null; xp:number; level:number; practiceXp:number; practiceAttempts:number; practiceBest:number; examCount:number; examAverage:number }
 type ExamMeta = { id:string; title:string; subtest:string|null; target_mode:string|null; activity_type:string|null; duration_minutes:number|null }
@@ -34,9 +35,15 @@ export default function AdminDashboardPage() {
   const [examMeta,setExamMeta]=useState<ExamMeta[]>([])
   const [stats,setStats]=useState({exams:0,questions:0,materials:0,announcements:0})
   const [loading,setLoading]=useState(true)
+  const [refreshing,setRefreshing]=useState(false)
+  const loadInProgressRef=useRef(false)
+  const refreshDashboardRef=useRef<()=>void>(()=>{})
+  const refreshCurrentDataRef=useRef<()=>void>(()=>{})
+  const monitorOpenRef=useRef(false)
   const [warning,setWarning]=useState('')
   const [pendingWork,setPendingWork]=useState<any[]>([])
   const [pendingFilter,setPendingFilter]=useState<'ALL'|'UNFINISHED'|'UNGRADED'>('ALL')
+  const [pendingView,setPendingView]=useState<'PACKAGE'|'STUDENT'>('PACKAGE')
   const [pendingOpen,setPendingOpen]=useState(false)
   const [pendingPage,setPendingPage]=useState(1)
   const pendingPageSize=6
@@ -62,10 +69,15 @@ export default function AdminDashboardPage() {
   const [examRankSort,setExamRankSort]=useState('average')
   const [studentPracticeGraphSort,setStudentPracticeGraphSort]=useState('xp')
   const [studentExamGraphSort,setStudentExamGraphSort]=useState('average')
+  monitorOpenRef.current=pendingOpen||liveOpen
 
   useEffect(()=>{
     let active=true
-    async function load(){
+    async function load(forceRefresh=false){
+      if(loadInProgressRef.current)return
+      loadInProgressRef.current=true
+      setRefreshing(true)
+      setWarning('')
       const db=createClient()
       try{
         const {data:{user:currentUser}}=await db.auth.getUser()
@@ -73,19 +85,33 @@ export default function AdminDashboardPage() {
           const {data:currentProfile}=await db.from('profiles').select('full_name,role,avatar_url').eq('id',currentUser.id).maybeSingle()
           if(active)setTeacherProfile({full_name:currentProfile?.full_name||null,role:currentProfile?.role||null,avatar_url:currentProfile?.avatar_url||null,email:currentUser.email||null})
         }
-        const [p,pr,ex,em,ec,qc,qmeta,mc,ac]=await Promise.all([
-          fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
-          // select * keeps compatibility before/after the staged credited_xp migration.
-          // Pagination also keeps dashboard totals/rankings complete above 1,000 attempts.
-          fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('*').order('id').range(from,to)),
-          fetchAllRows<any>((from,to)=>db.from('exam_sessions').select('*').order('id').range(from,to)),
-          fetchAllRows<ExamMeta>((from,to)=>db.from('exams').select('id,title,subtest,target_mode,activity_type,duration_minutes').order('id').range(from,to)),
-          db.from('exams').select('id',{count:'exact',head:true}),
-          db.from('questions').select('id',{count:'exact',head:true}),
-          fetchAllRows<any>((from,to)=>db.from('questions').select('id,exam_id,question_type').order('id').range(from,to)),
-          db.from('study_materials').select('id',{count:'exact',head:true}),
-          db.from('announcements').select('id',{count:'exact',head:true}),
-        ])
+        const cacheKey='private:admin-dashboard:'+String(currentUser?.id||'unknown')+':base:v1'
+        const cachedBase=readMemoryCache<any>(cacheKey)
+        let baseData:any
+        if(cachedBase?.isFresh&&!forceRefresh){
+          baseData=cachedBase.value
+        }else{
+          baseData=await dedupeBrowserRequest(cacheKey,async()=>{
+            const [p,pr,em,ec,qc,qmeta,mc,ac]=await Promise.all([
+              fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
+              // select * mempertahankan kompatibilitas credited_xp tanpa menambah kolom asumsi.
+              fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('*').order('id').range(from,to)),
+              fetchAllRows<ExamMeta>((from,to)=>db.from('exams').select('id,title,subtest,target_mode,activity_type,duration_minutes').order('id').range(from,to)),
+              db.from('exams').select('id',{count:'exact',head:true}),
+              db.from('questions').select('id',{count:'exact',head:true}),
+              fetchAllRows<any>((from,to)=>db.from('questions').select('id,exam_id,question_type').order('id').range(from,to)),
+              db.from('study_materials').select('id',{count:'exact',head:true}),
+              db.from('announcements').select('id',{count:'exact',head:true}),
+            ])
+            return {p,pr,em,ec,qc,qmeta,mc,ac}
+          })
+          const hasBaseErrors=[baseData.p?.error,baseData.pr?.error,baseData.em?.error,baseData.ec?.error,baseData.qc?.error,baseData.qmeta?.error,baseData.mc?.error,baseData.ac?.error].some(Boolean)
+          if(!hasBaseErrors)writeMemoryCache(cacheKey,baseData,5*60*1000)
+        }
+        const {p,pr,em,ec,qc,qmeta,mc,ac}=baseData
+        // Sesi ujian selalu dibaca terbaru agar daftar tindak lanjut dan monitor
+        // tidak tertahan oleh cache ringkasan lima menit.
+        const ex=await fetchAllRows<any>((from,to)=>db.from('exam_sessions').select('*').order('id').range(from,to))
         if(!active)return
         if(p.error)throw p.error
         const problems:string[]=[]
@@ -167,9 +193,25 @@ export default function AdminDashboardPage() {
         }))
         setStats({exams:ec.count||0,questions:qc.count||0,materials:mc.count||0,announcements:ac.count||0})
       }catch(e:any){if(active)setWarning(e?.message||'Gagal memuat dashboard.')}
-      finally{if(active)setLoading(false)}
+      finally{
+        if(active){setLoading(false);setRefreshing(false)}
+        loadInProgressRef.current=false
+      }
     }
-    void load();return()=>{active=false}
+    refreshDashboardRef.current=()=>{void load(true)}
+    refreshCurrentDataRef.current=()=>{void load(false)}
+    void load()
+    const summaryRefresh=window.setInterval(()=>{
+      if(document.visibilityState==='visible')void load()
+    },5*60*1000)
+    const monitoringRefresh=window.setInterval(()=>{
+      if(document.visibilityState==='visible'&&monitorOpenRef.current)void load()
+    },2*60*1000)
+    return()=>{
+      active=false
+      window.clearInterval(summaryRefresh)
+      window.clearInterval(monitoringRefresh)
+    }
   },[])
 
   const classes=useMemo(()=>[...new Set(students.map(s=>s.class_code).filter(Boolean) as string[])].sort(),[students])
@@ -217,8 +259,27 @@ export default function AdminDashboardPage() {
   const pendingPageCount=Math.max(1,Math.ceil(filteredPendingWork.length/pendingPageSize))
   const currentPendingPage=Math.min(pendingPage,pendingPageCount)
   const visiblePendingWork=filteredPendingWork.slice((currentPendingPage-1)*pendingPageSize,currentPendingPage*pendingPageSize)
+  // Kelompok paket hanya mengubah cara melihat pekerjaan, bukan aturan penilaian.
+  const pendingPackageMap=new Map<string,{id:string;title:string;sessions:any[];ungradedEssayCount:number;unfinishedCount:number;studentIds:Set<string>}>()
+  pendingWork.forEach(item=>{
+    let group=pendingPackageMap.get(item.examId)
+    if(!group){
+      group={id:item.examId,title:item.examTitle||'Paket ujian',sessions:[],ungradedEssayCount:0,unfinishedCount:0,studentIds:new Set<string>()}
+      pendingPackageMap.set(item.examId,group)
+    }
+    group.sessions.push(item)
+    group.ungradedEssayCount+=Number(item.ungradedEssayCount||0)
+    if(item.unfinished)group.unfinishedCount+=1
+    if(item.userId)group.studentIds.add(item.userId)
+  })
+  const filteredPendingPackages=[...pendingPackageMap.values()]
+    .filter(item=>pendingFilter==='ALL'||(pendingFilter==='UNFINISHED'?item.unfinishedCount>0:item.ungradedEssayCount>0))
+    .sort((a,b)=>pendingSort==='title'?a.title.localeCompare(b.title,'id'):(b.ungradedEssayCount-a.ungradedEssayCount)||(b.unfinishedCount-a.unfinishedCount)||a.title.localeCompare(b.title,'id'))
+  const pendingPackagePageCount=Math.max(1,Math.ceil(filteredPendingPackages.length/pendingPageSize))
+  const currentPendingPackagePage=Math.min(pendingPage,pendingPackagePageCount)
+  const visiblePendingPackages=filteredPendingPackages.slice((currentPendingPackagePage-1)*pendingPageSize,currentPendingPackagePage*pendingPageSize)
   const hasPendingActions=pendingWork.length>0
-  const handleAdminLogout=async()=>{setLoggingOut(true);const db=createClient();await db.auth.signOut();window.location.href='/login'}
+  const handleAdminLogout=async()=>{setLoggingOut(true);deleteMemoryCachePrefix('private:admin-dashboard:');const db=createClient();await db.auth.signOut();window.location.href='/login'}
   const liveMonitorSummaries=examRows.reduce((groups:any[],session:any)=>{
     if(!['ongoing','paused'].includes(session.status))return groups
     let group=groups.find(item=>item.examId===session.exam_id)
@@ -288,6 +349,7 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             <div className="flex shrink-0 flex-col gap-1.5">
+              <button type="button" onClick={()=>refreshDashboardRef.current()} disabled={refreshing} className="inline-flex min-w-[112px] items-center justify-center gap-1.5 rounded-lg border border-white/30 bg-white/15 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-white/25 disabled:opacity-60"><RefreshCw size={12} className={refreshing?"animate-spin":""}/>{refreshing?"Memperbarui...":"Perbarui Ringkasan"}</button>
               <Link href="/profile" className="inline-flex min-w-[112px] items-center justify-center gap-1.5 rounded-lg border border-white/30 bg-white/15 px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-white/25"><UserRound size={12}/> Ubah Profil</Link>
               <button type="button" onClick={handleAdminLogout} disabled={loggingOut} className="inline-flex min-w-[112px] items-center justify-center gap-1.5 rounded-lg bg-white px-2.5 py-2 text-[10px] font-bold text-indigo-800 shadow-sm transition hover:bg-indigo-50 disabled:opacity-60"><LogOut size={12}/>{loggingOut?'Keluar...':'Logout'}</button>
             </div>
@@ -308,28 +370,48 @@ export default function AdminDashboardPage() {
     </header>
     {warning&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</div>}
     <section className={`rounded-2xl border p-3 shadow-sm transition-colors md:p-4 ${hasPendingActions?'border-rose-300 bg-rose-50/90 shadow-rose-100':'border-emerald-200 bg-emerald-50/80 shadow-emerald-100'}`}>
-      <button type="button" onClick={()=>setPendingOpen(v=>!v)} aria-expanded={pendingOpen} className="flex w-full items-center justify-between gap-3 text-left">
+      <button type="button" onClick={()=>{setPendingOpen(!pendingOpen);if(!pendingOpen)refreshCurrentDataRef.current()}} aria-expanded={pendingOpen} className="flex w-full items-center justify-between gap-3 text-left">
         <span><span className={`flex items-center gap-2 text-base font-black ${hasPendingActions?'text-rose-900':'text-emerald-900'}`}>{hasPendingActions?<AlertCircle size={18}/>:<CheckCircle2 size={18}/>}Perlu Ditindaklanjuti</span><span className={`mt-1 block text-[11px] ${hasPendingActions?'text-rose-700':'text-emerald-700'}`}>{hasPendingActions?'Ada pekerjaan yang memerlukan perhatian. Periksa sesi dan penilaian berikut.':'Semua tertangani. Tidak ada sesi tertunda atau essay yang menunggu penilaian.'}</span></span>
         <span className="flex shrink-0 items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-black ${hasPendingActions?'bg-rose-600 text-white':'bg-emerald-100 text-emerald-800'}`}>{pendingWork.length} item</span><span className={`text-lg ${hasPendingActions?'text-rose-600':'text-emerald-600'}`}>{pendingOpen?'▲':'▼'}</span></span>
       </button>
       {pendingOpen&&<div className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap gap-2">
+        <button type="button" onClick={()=>{setPendingView('PACKAGE');setPendingPage(1);setPendingSort('priority')}} className={"rounded-lg border px-3 py-2 text-xs font-bold transition "+(pendingView==='PACKAGE'?'border-indigo-600 bg-indigo-600 text-white':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300')}>Per Paket</button>
+        <button type="button" onClick={()=>{setPendingView('STUDENT');setPendingPage(1);setPendingSort('priority')}} className={"rounded-lg border px-3 py-2 text-xs font-bold transition "+(pendingView==='STUDENT'?'border-indigo-600 bg-indigo-600 text-white':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300')}>Per Siswa</button>
         {([{value:'ALL',label:'Semua',count:pendingWork.length},{value:'UNFINISHED',label:'Sesi belum selesai',count:pendingWork.filter(item=>item.unfinished).length},{value:'UNGRADED',label:'Essay belum dinilai',count:pendingWork.filter(item=>item.ungradedEssayCount>0).length}] as const).map(option=><button key={option.value} type="button" onClick={()=>{setPendingFilter(option.value);setPendingPage(1)}} className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${pendingFilter===option.value?'border-indigo-600 bg-indigo-600 text-white':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'}`}>{option.label} <span className={pendingFilter===option.value?'text-indigo-100':'text-slate-400'}>({option.count})</span></button>)}
-      </div><label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">Urutkan <select value={pendingSort} onChange={e=>setPendingSort(e.target.value as any)} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs"><option value="priority">Prioritas tindakan</option><option value="student">Nama siswa A–Z</option><option value="class">Kelas</option><option value="title">Nama paket</option></select></label></div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {visiblePendingWork.map(item=><article key={item.id} className={`rounded-lg border bg-white p-2.5 shadow-sm ${item.ungradedEssayCount>0?'border-rose-200':'border-slate-200'}`}>
+      </div><label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">Urutkan <select value={pendingSort} onChange={e=>setPendingSort(e.target.value as any)} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs">{pendingView==='PACKAGE'?<><option value="priority">Prioritas koreksi</option><option value="title">Nama paket</option></>:<><option value="priority">Prioritas tindakan</option><option value="student">Nama siswa A–Z</option><option value="class">Kelas</option><option value="title">Nama paket</option></>}</select></label></div>
+
+      {pendingView==='PACKAGE'?<div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {visiblePendingPackages.map(item=>{
+          const firstUnfinished=item.sessions.find(session=>session.unfinished)
+          return <article key={item.id} className={"rounded-lg border bg-white p-3 shadow-sm "+(item.ungradedEssayCount>0?'border-rose-200':'border-orange-200')}>
+            <div className="flex items-start justify-between gap-2"><b className="min-w-0 text-xs font-extrabold text-slate-800">{item.title}</b><span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-600">{item.studentIds.size} siswa</span></div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {item.ungradedEssayCount>0&&<span className="rounded-md bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-800">{item.ungradedEssayCount} jawaban essay belum dinilai</span>}
+              {item.unfinishedCount>0&&<span className="rounded-md bg-orange-100 px-2 py-1 text-[10px] font-bold text-orange-800">{item.unfinishedCount} sesi belum selesai</span>}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {item.ungradedEssayCount>0&&<Link href={'/admin/exam/'+item.id+'/results?tab=grading'} className="rounded-md bg-rose-600 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-rose-700">Buka Penilaian Paket →</Link>}
+              {firstUnfinished&&<Link href={'/admin/exam/'+item.id+'/monitor?sessionId='+firstUnfinished.id} className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100">Pantau Sesi →</Link>}
+            </div>
+          </article>
+        })}
+        {!loading&&!filteredPendingPackages.length&&<p className="rounded-xl border border-dashed border-emerald-200 bg-white/80 p-5 text-center text-xs text-emerald-800 sm:col-span-2 xl:col-span-3">{pendingWork.length?'Tidak ada paket pada kategori ini.':'Tidak ada sesi tertunda atau essay yang menunggu penilaian.'}</p>}
+      </div>:<div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        {visiblePendingWork.map(item=><article key={item.id} className={"rounded-lg border bg-white p-2.5 shadow-sm "+(item.ungradedEssayCount>0?'border-rose-200':'border-slate-200')}>
           <div className="flex flex-wrap items-center justify-between gap-2"><b className="min-w-0 truncate text-xs font-extrabold text-slate-800">{item.studentName}</b><span className="shrink-0 text-[9px] font-bold text-slate-500">{item.classCode}</span></div>
           <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">{item.examTitle}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">{item.unfinished&&<span className={`rounded-md px-2 py-1 text-[10px] font-bold ${item.isExpired?'bg-rose-100 text-rose-800':'bg-orange-100 text-orange-800'}`}>{item.isExpired?'Waktu Habis — perlu submit manual':`Sesi ${item.status}`}</span>}{item.ungradedEssayCount>0&&<span className="rounded-md bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-800">{item.ungradedEssayCount} essay belum dinilai</span>}</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">{item.unfinished&&<span className={"rounded-md px-2 py-1 text-[10px] font-bold "+(item.isExpired?'bg-rose-100 text-rose-800':'bg-orange-100 text-orange-800')}>{item.isExpired?'Waktu Habis — perlu submit manual':('Sesi '+item.status)}</span>}{item.ungradedEssayCount>0&&<span className="rounded-md bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-800">{item.ungradedEssayCount} essay belum dinilai</span>}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">{item.unfinished&&<Link href={'/admin/exam/'+item.examId+'/monitor?sessionId='+item.id} className="rounded-md bg-indigo-600 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-indigo-700">{item.isExpired?'Submit Manual →':'Pantau Sesi →'}</Link>}{item.ungradedEssayCount>0&&<Link href={'/admin/exam/'+item.examId+'/results?sessionId='+item.id+'&tab=grading'} className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-100">Nilai Essay →</Link>}</div>
         </article>)}
         {!loading&&!filteredPendingWork.length&&<p className="rounded-xl border border-dashed border-emerald-200 bg-white/80 p-5 text-center text-xs text-emerald-800 sm:col-span-2 xl:col-span-3">{pendingWork.length?'Tidak ada item pada kategori ini.':'Tidak ada sesi tertunda atau essay yang menunggu penilaian.'}</p>}
-      </div>
-      {filteredPendingWork.length>0&&<div className="mt-3 flex flex-col justify-between gap-2 border-t border-black/5 pt-3 text-[10px] text-slate-600 sm:flex-row sm:items-center"><span>Menampilkan {(currentPendingPage-1)*pendingPageSize+1}–{Math.min(currentPendingPage*pendingPageSize,filteredPendingWork.length)} dari {filteredPendingWork.length} item · Halaman {currentPendingPage}/{pendingPageCount}</span><div className="flex items-center gap-1.5"><button type="button" disabled={currentPendingPage<=1} onClick={()=>setPendingPage(p=>Math.max(1,p-1))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button><button type="button" disabled={currentPendingPage>=pendingPageCount} onClick={()=>setPendingPage(p=>Math.min(pendingPageCount,p+1))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 disabled:opacity-40">Berikutnya</button></div></div>}
+      </div>}
+      {pendingView==='PACKAGE'?filteredPendingPackages.length>0&&<div className="mt-3 flex flex-col justify-between gap-2 border-t border-black/5 pt-3 text-[10px] text-slate-600 sm:flex-row sm:items-center"><span>Menampilkan {(currentPendingPackagePage-1)*pendingPageSize+1}–{Math.min(currentPendingPackagePage*pendingPageSize,filteredPendingPackages.length)} dari {filteredPendingPackages.length} paket · Halaman {currentPendingPackagePage}/{pendingPackagePageCount}</span><div className="flex items-center gap-1.5"><button type="button" disabled={currentPendingPackagePage<=1} onClick={()=>setPendingPage(p=>Math.max(1,p-1))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button><button type="button" disabled={currentPendingPackagePage>=pendingPackagePageCount} onClick={()=>setPendingPage(p=>Math.min(pendingPackagePageCount,p+1))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 disabled:opacity-40">Berikutnya</button></div></div>:null}
+      {pendingView==='STUDENT'&&filteredPendingWork.length>0&&<div className="mt-3 flex flex-col justify-between gap-2 border-t border-black/5 pt-3 text-[10px] text-slate-600 sm:flex-row sm:items-center"><span>Menampilkan {(currentPendingPage-1)*pendingPageSize+1}–{Math.min(currentPendingPage*pendingPageSize,filteredPendingWork.length)} dari {filteredPendingWork.length} item · Halaman {currentPendingPage}/{pendingPageCount}</span><div className="flex items-center gap-1.5"><button type="button" disabled={currentPendingPage<=1} onClick={()=>setPendingPage(p=>Math.max(1,p-1))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 disabled:opacity-40">Sebelumnya</button><button type="button" disabled={currentPendingPage>=pendingPageCount} onClick={()=>setPendingPage(p=>Math.min(pendingPageCount,p+1))} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-bold text-slate-700 disabled:opacity-40">Berikutnya</button></div></div>}
       </div>}
     </section>
     <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm md:p-5">
-      <button type="button" onClick={()=>setLiveOpen(v=>!v)} aria-expanded={liveOpen} className="flex w-full items-center justify-between gap-3 text-left"><span><span className="block text-lg font-black text-slate-900">Live Monitor</span><span className="block text-xs text-slate-500">Paket dengan peserta yang sedang mengerjakan atau dijeda.</span></span><span className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{liveMonitorSummaries.length} paket aktif</span><span className="text-lg text-slate-500">{liveOpen?'▲':'▼'}</span></span></button>
+      <button type="button" onClick={()=>{setLiveOpen(!liveOpen);if(!liveOpen)refreshCurrentDataRef.current()}} aria-expanded={liveOpen} className="flex w-full items-center justify-between gap-3 text-left"><span><span className="block text-lg font-black text-slate-900">Live Monitor</span><span className="block text-xs text-slate-500">Paket dengan peserta yang sedang mengerjakan atau dijeda.</span></span><span className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{liveMonitorSummaries.length} paket aktif</span><span className="text-lg text-slate-500">{liveOpen?'▲':'▼'}</span></span></button>
       {liveOpen&&<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
         {liveMonitorSummaries.map((item:any)=><article key={item.examId} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-black text-slate-800">{item.title}</h3><div className="mt-2 flex flex-wrap gap-2 text-[11px]"><span className="rounded-md bg-emerald-50 px-2 py-1 font-bold text-emerald-700">{item.ongoing} mengerjakan</span><span className="rounded-md bg-amber-50 px-2 py-1 font-bold text-amber-700">{item.paused} dipause</span></div><Link href={'/admin/exam/'+item.examId+'/monitor'} className="mt-3 inline-flex rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white hover:bg-slate-700">Buka Live Monitor →</Link></article>)}
         {!loading&&!liveMonitorSummaries.length&&<p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500 md:col-span-2 xl:col-span-3">Belum ada paket dengan sesi yang sedang berjalan atau dipause.</p>}

@@ -9,6 +9,7 @@ import { useTheme } from '@/context/ThemeContext'
 import MathRenderer from '@/components/MathRenderer'
 import { getSummaryHtml } from '@/lib/content-summary'
 import Link from 'next/link'
+import { deleteBrowserCache, getCachedOrFetchBrowser } from '@/lib/browser-cache'
 
 function HomePageContent() {
   const { theme } = useTheme()
@@ -50,6 +51,8 @@ function HomePageContent() {
   const [selectedArcadeMission, setSelectedArcadeMission] = useState(0)
 
   useEffect(() => {
+    // Hapus cache materi lama yang mungkin pernah berisi draf admin sebelum filter publik diterapkan.
+    void deleteBrowserCache('public:home:materials:v1')
     let isMounted = true
     let loadingTimeout: number | null = null
 
@@ -59,15 +62,26 @@ function HomePageContent() {
       try {
         // Paket ujian adalah data utama beranda. Jangan menahan tampilnya
         // halaman karena Auth, pengumuman, materi, atau papan juara lambat.
-        const examRequest = (async () => await supabase
-          .from('exams')
-          .select('*, author:profiles!exams_created_by_fkey(full_name)')
-          .eq('is_published', true)
-          .order('created_at', { ascending: false })
-          .limit(100))()
-
-        const examResult = await Promise.race([
-          examRequest,
+        const examRows = await Promise.race([
+          getCachedOrFetchBrowser<any[]>(
+            'public:home:published-exams:v1',
+            10 * 60 * 1000,
+            async () => {
+              const { data, error } = await supabase
+                .from('exams')
+                .select('*, author:profiles!exams_created_by_fkey(full_name)')
+                .eq('is_published', true)
+                .order('created_at', { ascending: false })
+                .limit(100)
+              if (error) throw error
+              return data || []
+            },
+            (freshRows) => {
+              if (!isMounted) return
+              setExams(freshRows.filter((exam: any) => exam.target_mode !== 'PRACTICE_ONLY'))
+              setError(null)
+            }
+          ),
           new Promise<never>((_, reject) => {
             loadingTimeout = window.setTimeout(
               () => reject(new Error('Koneksi layanan sedang bermasalah. Paket ujian belum dapat dimuat. Silakan coba lagi.')),
@@ -78,21 +92,17 @@ function HomePageContent() {
 
         if (!isMounted) return
 
-        if (examResult.error) {
-          setError('Paket ujian belum dapat dimuat. Periksa koneksi lalu coba muat ulang.')
-        } else {
-          const filteredExams = (examResult.data || []).filter(
-            (exam: any) => exam.target_mode !== 'PRACTICE_ONLY'
-          )
-          setExams(filteredExams)
-          setError(null)
-        }
+        const filteredExams = (examRows || []).filter(
+          (exam: any) => exam.target_mode !== 'PRACTICE_ONLY'
+        )
+        setExams(filteredExams)
+        setError(null)
 
         // Beranda tidak menunggu permintaan sekunder.
         setLoading(false)
         if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
 
-        void fetchSecondaryData(supabase, examResult.data || [])
+        void fetchSecondaryData(supabase, examRows || [])
       } catch (err: any) {
         if (isMounted) {
           setError(err?.message || 'Paket ujian belum dapat dimuat. Silakan coba lagi.')
@@ -105,29 +115,58 @@ function HomePageContent() {
 
     async function fetchSecondaryData(supabase: ReturnType<typeof createClient>, examRows: any[]) {
       try {
-        const [
-          authResult,
-          announcementResult,
-          materialResult,
-        ] = await Promise.all([
+        const [authResult, announcementRows, materialRows] = await Promise.all([
           supabase.auth.getUser(),
-          supabase
-            .from('announcements')
-            .select('*')
-            .eq('is_active', true)
-            .order('created_at', { ascending: false })
-            .limit(20),
-          supabase
-            .from('study_materials')
-            .select('*, author:profiles!study_materials_created_by_fkey(full_name)')
-            .order('created_at', { ascending: false })
-            .limit(50),
+          (async () => {
+            try {
+              return await getCachedOrFetchBrowser<any[]>(
+                'public:home:announcements:v1',
+                5 * 60 * 1000,
+                async () => {
+                  const { data, error } = await supabase
+                    .from('announcements')
+                    .select('*')
+                    .eq('is_active', true)
+                    .order('created_at', { ascending: false })
+                    .limit(20)
+                  if (error) throw error
+                  return data || []
+                },
+                (rows) => { if (isMounted) setAnnouncements(rows) }
+              )
+            } catch (cacheError) {
+              console.error('Gagal memuat pengumuman:', cacheError)
+              return []
+            }
+          })(),
+          (async () => {
+            try {
+              return await getCachedOrFetchBrowser<any[]>(
+                'public:home:materials:v2',
+                10 * 60 * 1000,
+                async () => {
+                  const { data, error } = await supabase
+                    .from('study_materials')
+                    .select('*, author:profiles!study_materials_created_by_fkey(full_name)')
+                    .eq('status', 'published')
+                    .order('created_at', { ascending: false })
+                    .limit(50)
+                  if (error) throw error
+                  return data || []
+                },
+                (rows) => { if (isMounted) setMaterials(rows) }
+              )
+            } catch (cacheError) {
+              console.error('Gagal memuat materi:', cacheError)
+              return []
+            }
+          })(),
         ])
 
         if (!isMounted) return
 
-        if (announcementResult.data) setAnnouncements(announcementResult.data)
-        if (materialResult.data) setMaterials(materialResult.data)
+        setAnnouncements(announcementRows)
+        setMaterials(materialRows)
 
         const user = authResult.data?.user || null
         let currentProfile: any = null
@@ -150,40 +189,86 @@ function HomePageContent() {
           }
         }
 
-        const [globalTopResult, studentScoresResult, classTopResult] = await Promise.all([
-          supabase
-            .from('profiles')
-            .select('id, full_name, username, class_code, xp, level, avatar_url')
-            .not('class_code', 'ilike', 'guru')
-            .order('xp', { ascending: false })
-            .limit(3),
-          supabase
-            .from('profiles')
-            .select('id, class_code, xp')
-            .order('xp', { ascending: false })
-            .limit(500),
-          currentProfile?.class_code
-            ? supabase
-                .from('profiles')
-                .select('id, full_name, username, class_code, xp, level, avatar_url')
-                .eq('class_code', currentProfile.class_code)
-                .not('class_code', 'ilike', 'guru')
-                .order('xp', { ascending: false })
-                .limit(3)
-            : Promise.resolve({ data: [], error: null }),
+        const classCode = currentProfile?.class_code || null
+        const [globalTopRows, studentScoreRows, classTopRows] = await Promise.all([
+          (async () => {
+            try {
+              return await getCachedOrFetchBrowser<any[]>(
+                'public:home:leaderboard:global-top:v1',
+                10 * 60 * 1000,
+                async () => {
+                  const { data, error } = await supabase
+                    .from('profiles')
+                    .select('id, full_name, username, class_code, xp, level, avatar_url')
+                    .not('class_code', 'ilike', 'guru')
+                    .order('xp', { ascending: false })
+                    .limit(3)
+                  if (error) throw error
+                  return data || []
+                },
+                (rows) => { if (isMounted) setGlobalLeaderboard(rows.filter((student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru')) }
+              )
+            } catch (leaderboardError) {
+              console.error('Gagal memuat papan juara global:', leaderboardError)
+              return []
+            }
+          })(),
+          (async () => {
+            try {
+              return await getCachedOrFetchBrowser<any[]>(
+                'public:home:leaderboard:xp-distribution:v1',
+                10 * 60 * 1000,
+                async () => {
+                  const { data, error } = await supabase
+                    .from('profiles')
+                    .select('id, class_code, xp')
+                    .order('xp', { ascending: false })
+                    .limit(500)
+                  if (error) throw error
+                  return data || []
+                },
+                (rows) => { if (isMounted) setGlobalStudentScores(rows.filter((student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru')) }
+              )
+            } catch (leaderboardError) {
+              console.error('Gagal memuat distribusi XP siswa:', leaderboardError)
+              return []
+            }
+          })(),
+          classCode
+            ? (async () => {
+                try {
+                  return await getCachedOrFetchBrowser<any[]>(
+                    'public:home:leaderboard:class:' + encodeURIComponent(classCode) + ':v1',
+                    10 * 60 * 1000,
+                    async () => {
+                      const { data, error } = await supabase
+                        .from('profiles')
+                        .select('id, full_name, username, class_code, xp, level, avatar_url')
+                        .eq('class_code', classCode)
+                        .not('class_code', 'ilike', 'guru')
+                        .order('xp', { ascending: false })
+                        .limit(3)
+                      if (error) throw error
+                      return data || []
+                    },
+                    (rows) => { if (isMounted) setClassLeaderboard(rows.filter((student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru')) }
+                  )
+                } catch (leaderboardError) {
+                  console.error('Gagal memuat papan juara kelas:', leaderboardError)
+                  return []
+                }
+              })()
+            : Promise.resolve([]),
         ])
 
         if (!isMounted) return
-        if (globalTopResult.error) console.error('Gagal memuat papan juara global:', globalTopResult.error)
-        setGlobalLeaderboard((globalTopResult.data || []).filter(
+        setGlobalLeaderboard(globalTopRows.filter(
           (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
         ))
-        if (studentScoresResult.error) console.error('Gagal memuat distribusi XP siswa:', studentScoresResult.error)
-        setGlobalStudentScores((studentScoresResult.data || []).filter(
+        setGlobalStudentScores(studentScoreRows.filter(
           (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
         ))
-        if (classTopResult.error) console.error('Gagal memuat papan juara kelas:', classTopResult.error)
-        setClassLeaderboard((classTopResult.data || []).filter(
+        setClassLeaderboard(classTopRows.filter(
           (student: any) => String(student.class_code || '').trim().toLowerCase() !== 'guru'
         ))
       } catch (err) {
@@ -193,14 +278,45 @@ function HomePageContent() {
 
     async function fetchHomepagePinOrders() {
       const surfaces = ['cbt', 'material', 'announcement'] as const
+      const applySurfacePins = (previous: typeof homePinOrder, surface: typeof surfaces[number], pins: any[]) => {
+        const next = {
+          cbt: { ...previous.cbt },
+          cbtCategories: { ...previous.cbtCategories },
+          material: { ...previous.material },
+          announcement: { ...previous.announcement },
+        }
+        for (const pin of pins) {
+          const order = Number(pin?.sort_order)
+          if (!Number.isFinite(order) || order <= 0) continue
+          if (pin?.scope === 'category' && surface === 'cbt' && typeof pin.category_key === 'string') {
+            next.cbtCategories[pin.category_key.toLocaleLowerCase('id')] = order
+            continue
+          }
+          if (pin?.scope !== 'item' || typeof pin.id !== 'string') continue
+          if (surface === 'cbt') next.cbt[pin.id] = order
+          else if (surface === 'material') next.material[pin.id] = order
+          else next.announcement[pin.id] = order
+        }
+        return next
+      }
       try {
         const results = await Promise.all(
           surfaces.map(async (surface) => {
             try {
-              const response = await fetch('/api/homepage-pins?surface=' + surface, { cache: 'no-store' })
-              if (!response.ok) return { surface, pins: [] as any[] }
-              const payload = await response.json()
-              return { surface, pins: Array.isArray(payload?.pins) ? payload.pins : [] }
+              const pins = await getCachedOrFetchBrowser<any[]>(
+                'public:home:pins:' + surface + ':v1',
+                10 * 60 * 1000,
+                async () => {
+                  const response = await fetch('/api/homepage-pins?surface=' + surface, { cache: 'no-store' })
+                  if (!response.ok) throw new Error('Gagal memuat prioritas ' + surface)
+                  const payload = await response.json()
+                  return Array.isArray(payload?.pins) ? payload.pins : []
+                },
+                (freshPins) => {
+                  if (isMounted) setHomePinOrder(previous => applySurfacePins(previous, surface, freshPins))
+                }
+              )
+              return { surface, pins }
             } catch {
               return { surface, pins: [] as any[] }
             }
