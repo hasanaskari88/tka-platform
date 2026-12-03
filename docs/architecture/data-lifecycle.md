@@ -1,0 +1,136 @@
+# Data lifecycle, pagination, and cache policy
+
+## Purpose and status
+
+This document connects data writers, persisted records, readers, cache behavior, and downstream dependencies. It defines the default loading standard for keeping the website responsive and reducing unnecessary Supabase work.
+
+The pagination/cache rules below are an **architecture standard for incremental implementation**. They are not a claim that every existing page already follows them. Existing CBT and grading behavior is protected; optimization must be introduced in bounded domains and regression-tested.
+
+## Data loading principles
+
+### 1. Page data instead of loading whole collections
+
+For any list that can grow, request one bounded page from Supabase/API:
+- Load the first page when the list is opened.
+- Load the next page only after the user selects **Selanjutnya**.
+- Do not fetch all rows and then paginate only in the browser.
+- Keep page size appropriate to the screen and payload; avoid a universal large limit.
+- Preserve filters and sort order when moving between pages.
+- Use stable ordering with a unique tie-breaker (for example, `created_at DESC, id DESC`).
+- Prefer cursor/keyset pagination for large or frequently changing collections. Use range/offset pagination for bounded lists where it remains predictable.
+- Do not issue an exact total count on every page unless the interface needs it. A next-page indicator is often enough.
+
+When records can be inserted/deleted while paging, define whether the UI uses a stable snapshot/cursor or accepts a live list. Prevent duplicate/missing rows where practical; reset the cursor when filters or sort order change.
+
+### 2. Cache data that does not change often
+
+Good cache candidates:
+- reference/master lists and static configuration;
+- published material/announcement summaries;
+- lists whose contents change infrequently;
+- derived summaries that are expensive but have a clear invalidation path.
+
+Cache requirements:
+- Define a query/cache key using data domain, authenticated user/role where relevant, filters, sort, and page/cursor.
+- Never share private user/session data across identities.
+- Record the cache owner, freshness/TTL, stale behavior, and invalidation triggers.
+- Prefer cache-first with safe revalidation for noncritical read-only data.
+- Keep last-known-good data visible when a refresh fails, while clearly showing stale/error state.
+- Do not create many overlapping cache layers for the same dataset without a reason.
+
+### 3. Update only the affected data after a successful mutation
+
+After create/update/delete succeeds:
+- update or invalidate only the affected record and list/query keys;
+- patch the current visible row optimistically only when rollback/error handling is safe;
+- update counts or derived summaries only if they depend on the changed record;
+- do not refetch unrelated dashboard tabs, all list pages, or the full homepage;
+- invalidate the affected page and relevant summary key if the mutation changes sort position, filter membership, publication status, or aggregate values.
+
+A failed write must not be presented as saved and must not permanently poison the cache. Reconcile from the server when optimistic state is uncertain.
+
+### 4. Manual refresh is a scoped fallback
+
+Add a manual refresh control where users benefit from checking for external or concurrent changes. It should:
+- refresh only the current domain/filter/page or explicitly selected section;
+- revalidate the relevant cache without discarding unrelated cached data;
+- prevent concurrent duplicate refresh requests;
+- show last-updated/loading/error state;
+- retain last-good data if refresh fails;
+- not poll continuously or become a substitute for correct mutation invalidation.
+
+### 5. Data freshness classes
+
+| Class | Examples | Default behavior |
+|---|---|---|
+| Correctness-critical / live | CBT session ownership/status, answer writes, submit/force-submit, grading writes, authorization decisions | Authoritative server/database read/write; no stale shared cache for decisions or writes. |
+| Frequently changing operational | Live exam monitor, pending work, current activity counts | Bounded query, deliberate refresh cadence or user refresh, in-flight guard, last-good data. Avoid loading all supporting data on every page render. |
+| Relatively stable | Published catalog pages, reference data, configuration, subtest lists, static labels | Cache-first with explicit freshness/TTL and targeted invalidation on successful changes. |
+| Derived/aggregate | XP leaderboard, dashboard summaries, counts | Cache/compute deliberately; invalidate only when a contributing record changes. Verify all producer paths. |
+| Large historical lists | Exam sessions, student histories, answer/result lists, audit/history views | Server-side pagination, selected columns, stable ordering, filters pushed to the query, no unbounded client-side collection load. |
+
+## Feature lifecycle and dependencies
+
+### Identity and account provisioning
+
+1. User authenticates through Supabase Auth.
+2. The profile lifecycle associates the Auth user with `public.profiles`.
+3. Trusted teacher/admin provisioning uses server-side authorization and service-role operations; role assignment is not delegated to arbitrary client metadata.
+4. Account/profile updates and Auth credential updates are separate operations. A partial failure can leave profile metadata updated while the Auth password remains unchanged; reconcile this explicitly until the workflow is made atomic.
+
+Sources: `app/api/admin/users/route.ts`, `app/api/admin/users/bulk/route.ts`, `app/admin/layout.tsx`, `lib/supabase/trusted-admin.ts`. Auth trigger and role-guard status must be cited with environment-specific inspection evidence.
+
+### Exam authoring to student results
+
+1. Teacher creates or edits an exam and question definitions.
+2. Student starts a session linked to the exam.
+3. Answer patches are saved through `public.save_exam_answer_patches`, which verifies authenticated ownership and question membership and serializes writes with session completion.
+4. Session recovery/completion must not replace newer server answers with stale local state.
+5. Results read session answers and grading data. Current question definitions may affect historical interpretation unless a snapshot/version mechanism is present.
+6. Teachers may explicitly score an empty essay/uraian response. Empty essay default remains zero; explicit teacher score must not be erased.
+
+Critical fields to preserve: `teacher_score`, `teacher_bonus`, `bonus_points`, `score_override`, answer flags, and existing answer values.
+
+### Student answer photos
+
+The student component compresses images in the browser, uploads to the private `student-answer-photos` bucket using a `userId/sessionId/questionId/fileId.jpg` path, inserts `answer_images` metadata, and creates a one-hour signed URL. If metadata insertion fails, it attempts object cleanup; if metadata deletion succeeds but Storage removal fails, a possible orphan object remains. Component behavior is source-verified; bucket policies require environment-specific DB evidence.
+
+### Question media
+
+Question images and rich content are authored through the question editor and uploaded using the configured media flow. Google Drive connect/callback/upload routes exist, but their existence does not prove every question image uses Drive. Provider fallback and timeout behavior may create orphaned or duplicate remote files; this is a recorded risk, not a confirmed incident. Keep question media separate from private student answer photos.
+
+### Practice and rewards
+
+Practice, Maze, and Flashcard produce attempts and reward events. The complete lifecycle is activity → persisted attempt/result → XP/badge update → profile/leaderboard read → cache refresh. Verify each producer and reward RPC together. Badge authority, idempotency, and full cache invalidation coverage remain open until their exact paths and DB ACLs are verified.
+
+### Content and homepage
+
+Admin content changes flow through database writes and RLS. Publication status determines whether student-facing catalog/detail pages can read a row. Homepage announcements, materials, and pins have separate query paths and cache layers. A successful database write does not guarantee every browser cache is invalidated; map each mutation to only the affected keys.
+
+## Source and evidence reference
+
+| Domain | Source paths / symbols | Data / policy reference | Evidence status |
+|---|---|---|---|
+| Identity/access | `lib/supabase/trusted-admin.ts`; admin user APIs; Rekap Nilai access helper/route | `profiles.role`; `handle_new_user()`; `prevent_profile_role_escalation()` | Source helper VERIFIED-SOURCE; Auth trigger/role guard VERIFIED-DB only for named environment checks. Whole-app API/RLS parity is not claimed. |
+| CBT | `app/exam/[id]/page.tsx`; `save_exam_answer_patches`; `20261203090000_save_exam_answer_patches_atomically.sql` | `exam_sessions`, answer data, exam/question relations | Source and previously recorded Production/runtime checks; verify current deployment only when source changes or an incident requires it. |
+| Photos | `components/exam/StudentAnswerPhotos.tsx` | `answer_images`; private `student-answer-photos`; owner/session/question policies | Component source verified; Production policy evidence is separately recorded; Test bucket/policy state was absent in the 2026-12-03 preflight. |
+| Question media | `RichTextEditor.tsx`; Google Drive connect/callback/upload; `token-encryption.ts` | Provider-specific metadata and encrypted token record | Route/helper source verified; actual provider per saved question and cleanup completeness remain UNVERIFIED. |
+| Results | `app/admin/exam/[id]/results/page.tsx`; `MathRenderer.tsx` | question/answer/session score fields | Source verified; historical snapshot/version strategy UNVERIFIED. |
+| Practice/XP | `app/admin/practice/page.tsx`; question-bank API; Maze/Flashcard engines; `get_admin_practice_question_bank`; `add_user_xp` | attempts, profile XP/badges, RPC ACL | Route/RPC call source verified; exact DB ACL, all badge writers and complete invalidation remain open. |
+| Content/pins | material/announcement pages; `content-summary.ts`; `homepage-pins/route.ts` | `study_materials`, announcements, pin records/policies | Reader/source verified; exact write policy and runtime cache freshness remain open. |
+
+Do not fill unknown cells by guessing. Use `UNVERIFIED` or `NOT CHECKED IN THIS REVIEW` when an object, policy, or runtime behavior has not been inspected at the named environment and baseline.
+
+## Failure and reconciliation
+
+Record partial writes, retry behavior, cleanup attempts, and idempotency keys where available. Do not assume a multi-request UI save is transactional. For cleanup, identify exact synthetic/test records and introduced objects; never use broad truncation or indiscriminate deletion.
+
+## Incremental implementation order
+
+1. Protect CBT answer persistence, submission, and grading invariants; do not add shared stale cache to this path.
+2. Apply pagination to the largest historical lists and admin directories, using bounded server-side queries and stable ordering.
+3. Cache relatively stable reference/content data with scoped keys and explicit freshness.
+4. Connect each successful mutation to targeted invalidation/update for only its dependent list and summaries.
+5. Add scoped manual refresh controls where users need reconciliation.
+6. Measure query count, payload size, page response time, and Supabase load before tuning page size or TTL further.
+7. Extend to other domains in small batches with regression checks; do not refactor all data loaders at once.
