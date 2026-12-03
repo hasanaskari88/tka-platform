@@ -174,10 +174,9 @@ function HomePageContent() {
         let currentProfile: any = null
 
         if (user) {
-          const [{ data: profile, error: profileError }, { data: activeSessions, error: activeSessionsError }, { data: completedSessions, error: completedSessionsError }] = await Promise.all([
+          const [{ data: profile, error: profileError }, { data: activeSessions, error: activeSessionsError }] = await Promise.all([
             supabase.from('profiles').select('id, full_name, username, class_code, avatar_url, xp, level, badges').eq('id', user.id).maybeSingle(),
             supabase.from('exam_sessions').select('id, exam_id, status, created_at').eq('user_id', user.id).in('status', ['ongoing', 'paused']).order('created_at', { ascending: false }).limit(5),
-            supabase.from('exam_sessions').select('id, exam_id, status, completed_at').eq('user_id', user.id).eq('status', 'completed').gte('completed_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).order('completed_at', { ascending: false }).limit(10),
           ])
 
           if (!isMounted) return
@@ -185,23 +184,48 @@ function HomePageContent() {
           else {
             setResumeSessions((activeSessions || []).map((session: any) => ({ ...session, exam: examRows.find((item: any) => item.id === session.exam_id) || null })).filter((session: any) => session.exam))
           }
-          if (completedSessionsError) console.error('Gagal memuat sesi untuk pemulihan jawaban:', completedSessionsError)
-          else {
-            const localRecoveries = (completedSessions || []).flatMap((session: any) => {
-              try {
-                const key = 'cbt_pending_edits_' + session.exam_id + '_' + session.id
-                const journal = JSON.parse(window.localStorage.getItem(key) || '{}')
-                const pendingCount = Object.values(journal || {}).filter((edit: any) =>
-                  edit && (Object.prototype.hasOwnProperty.call(edit, 'answer') || Object.prototype.hasOwnProperty.call(edit, 'is_flagged'))
-                ).length
-                if (!pendingCount) return []
-                return [{ ...session, pendingCount, exam: examRows.find((item: any) => item.id === session.exam_id) || null }]
-              } catch (storageError) {
-                console.warn('Jurnal jawaban lokal tidak dapat dibaca:', storageError)
-                return []
-              }
-            }).filter((session: any) => session.exam)
-            setRecoverySessions(localRecoveries)
+
+          // Periksa jurnal di perangkat dahulu. Tanpa jurnal lokal, jangan
+          // menambah query Supabase untuk sesi yang sudah selesai.
+          const localJournalCandidates: Array<{ examId: string; sessionId: string; pendingCount: number }> = []
+          try {
+            const prefix = 'cbt_pending_edits_'
+            for (let index = 0; index < window.localStorage.length; index += 1) {
+              const key = window.localStorage.key(index)
+              if (!key?.startsWith(prefix)) continue
+              const ids = key.slice(prefix.length).split('_')
+              if (ids.length !== 2) continue
+              const journal = JSON.parse(window.localStorage.getItem(key) || '{}')
+              const pendingCount = Object.values(journal || {}).filter((edit: any) =>
+                edit && (Object.prototype.hasOwnProperty.call(edit, 'answer') || Object.prototype.hasOwnProperty.call(edit, 'is_flagged'))
+              ).length
+              if (pendingCount > 0) localJournalCandidates.push({ examId: ids[0], sessionId: ids[1], pendingCount })
+            }
+          } catch (storageError) {
+            console.warn('Jurnal jawaban lokal tidak dapat diperiksa:', storageError)
+          }
+
+          if (localJournalCandidates.length > 0) {
+            const { data: completedSessions, error: completedSessionsError } = await supabase
+              .from('exam_sessions')
+              .select('id, exam_id, status, completed_at')
+              .eq('user_id', user.id)
+              .eq('status', 'completed')
+              .gte('completed_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+              .in('id', localJournalCandidates.map((item) => item.sessionId))
+
+            if (completedSessionsError) {
+              console.error('Gagal memuat sesi untuk pemulihan jawaban:', completedSessionsError)
+            } else {
+              const candidatesBySession = new Map(localJournalCandidates.map((item) => [item.sessionId, item]))
+              setRecoverySessions((completedSessions || []).map((session: any) => ({
+                ...session,
+                pendingCount: candidatesBySession.get(session.id)?.pendingCount || 0,
+                exam: examRows.find((item: any) => item.id === session.exam_id) || null,
+              })).filter((session: any) => session.pendingCount > 0 && session.exam))
+            }
+          } else {
+            setRecoverySessions([])
           }
           if (profileError) console.error('Gagal memuat profil pengguna:', profileError)
           if (profile) {
