@@ -1434,7 +1434,7 @@ function ExamEngineContent() {
     if (!sessionIdRef.current || isSubmittingRef.current) return
     setSaveStatus('saving')
     try {
-      await queueAutosave(true)
+      await queueAutosave(false)
       if (Object.keys(pendingAnswerEditsRef.current).length > 0) throw new Error('Masih ada jawaban yang belum tersinkron.')
       setSaveStatus('saved')
       setLocalBackupFailed(false)
