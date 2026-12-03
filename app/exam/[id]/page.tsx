@@ -1523,6 +1523,14 @@ function ExamEngineContent() {
       if (!latestSession) throw new Error('Sesi ujian tidak ditemukan. Cadangan jawaban lokal tetap dipertahankan.')
       if (latestSession.status === 'completed') {
         sessionCompletedRef.current = true
+        if (Object.keys(pendingAnswerEditsRef.current).length > 0) {
+          setSessionStatus('completed')
+          setSaveStatus('error')
+          isSubmittingRef.current = false
+          setIsSubmitting(false)
+          alert('Server sudah menutup ujian, tetapi masih ada perubahan jawaban di perangkat yang belum terkonfirmasi tersimpan. Cadangan lokal TIDAK dihapus. Jangan tutup halaman; segera minta bantuan pengawas.')
+          return
+        }
         clearLocalSubmissionBackup(activeSessId)
         router.replace(`/exam/${examId}/summary?session_id=${activeSessId}`)
         return
@@ -1549,10 +1557,15 @@ function ExamEngineContent() {
       if (postFlushSession.status === 'completed') {
         sessionCompletedRef.current = true
         setSessionStatus('completed')
-        setSaveStatus('saved')
-        clearLocalSubmissionBackup(activeSessId)
         isSubmittingRef.current = false
         setIsSubmitting(false)
+        if (Object.keys(pendingAnswerEditsRef.current).length > 0) {
+          setSaveStatus('error')
+          alert('Server sudah menutup ujian, tetapi masih ada perubahan jawaban di perangkat yang belum terkonfirmasi tersimpan. Cadangan lokal TIDAK dihapus. Jangan tutup halaman; segera minta bantuan pengawas.')
+          return
+        }
+        setSaveStatus('saved')
+        clearLocalSubmissionBackup(activeSessId)
         router.replace(`/exam/${examId}/summary?session_id=${activeSessId}`)
         return
       }
