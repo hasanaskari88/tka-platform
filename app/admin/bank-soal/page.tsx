@@ -99,10 +99,11 @@ function BankSoalManagementContent() {
     if (!cached) return
     const { data, error } = await db.from(config.table).select(config.select).eq('id', id).maybeSingle()
     if (error) return
+    const row: any = data
     const visible = kind === 'exam'
-      ? data?.is_published === true && data?.target_mode !== 'PRACTICE_ONLY'
-      : kind === 'announcement' ? data?.is_active === true : data?.status === 'published'
-    await updateBrowserCacheList(config.key, id, visible ? data : null, config.ttl, config.limit)
+      ? row?.is_published === true && row?.target_mode !== 'PRACTICE_ONLY'
+      : kind === 'announcement' ? row?.is_active === true : row?.status === 'published'
+    await updateBrowserCacheList(config.key, id, visible ? row : null, config.ttl, config.limit)
   }
 
   const fetchData = async () => {
