@@ -37,18 +37,6 @@ const RichTextEditor = dynamic(
   }
 )
 
-const StudentAnswerPhotos = dynamic(
-  () => import('@/components/exam/StudentAnswerPhotos'),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
-        Menyiapkan fitur foto jawaban...
-      </div>
-    ),
-  }
-)
-
 const PROCTOR_TAB_SWITCH_THRESHOLD_MS = 3_000
 
 function getPlainAnswerText(value: any): string {
@@ -126,7 +114,6 @@ function ExamEngineContent() {
   const [authCheckFailed, setAuthCheckFailed] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [photoUploadInProgress, setPhotoUploadInProgress] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved')
   const [isOnline, setIsOnline] = useState(true)
   const [screenWakeLockActive, setScreenWakeLockActive] = useState(false)
@@ -138,7 +125,6 @@ function ExamEngineContent() {
   const [showQuestionNav, setShowQuestionNav] = useState(true)
   const [questionNavFilter, setQuestionNavFilter] = useState<'all' | 'incomplete' | 'flagged'>('all')
   const [showSubmitReview, setShowSubmitReview] = useState(false)
-  const [reviewPhotoQuestionIds, setReviewPhotoQuestionIds] = useState<string[]>([])
   const [proctorViolationCount, setProctorViolationCount] = useState(0)
   const [proctorPauseReason, setProctorPauseReason] = useState<string | null>(null)
   const [proctorPauseUntil, setProctorPauseUntil] = useState<string | null>(null)
@@ -620,18 +606,6 @@ function ExamEngineContent() {
       setProctorViolationCount(Number(currentSession?.proctor_violation_count) || 0)
       setProctorPauseReason(currentSession?.proctor_pause_reason || null)
 
-      // Muat status foto sejak sesi dibuka agar navigasi langsung akurat.
-      try {
-        const { data: photoRows, error: photoRowsError } = await supabase
-          .from('answer_images')
-          .select('question_id')
-          .eq('session_id', currentSessId)
-        if (photoRowsError) throw photoRowsError
-        setReviewPhotoQuestionIds(Array.from(new Set((photoRows || []).map((row: any) => row.question_id))))
-      } catch (photoLoadError) {
-        console.warn('Status foto jawaban belum dapat dimuat:', photoLoadError)
-        setReviewPhotoQuestionIds([])
-      }
     }
     if (!startTimeIso) {
       throw new Error('Database tidak mengembalikan waktu mulai sesi ujian.')
@@ -1447,35 +1421,13 @@ function ExamEngineContent() {
     scheduleAutosave()
   }
 
-  const openSubmitReview = async () => {
-    if (photoUploadInProgress) {
-      alert('Tunggu sampai foto jawaban selesai dikirim sebelum memeriksa ujian.')
-      return
-    }
-    if (!sessionIdRef.current) {
-      alert('Sesi ujian tidak ditemukan. Silakan muat ulang halaman.')
-      return
-    }
-    try {
-      const { data, error } = await createClient()
-        .from('answer_images')
-        .select('question_id')
-        .eq('session_id', sessionIdRef.current)
-      if (error) throw error
-      setReviewPhotoQuestionIds(Array.from(new Set((data || []).map((item: any) => item.question_id))))
-      setShowSubmitReview(true)
-    } catch (error) {
-      console.error('Gagal memeriksa foto jawaban:', error)
-      alert('Foto jawaban belum dapat diverifikasi. Periksa koneksi internet lalu coba kembali.')
-    }
+  const openSubmitReview = () => {
+    if (!sessionIdRef.current) { alert('Sesi ujian tidak ditemukan. Silakan muat ulang halaman.'); return }
+    setShowSubmitReview(true)
   }
 
   // 🟢 SELAYAKAN UJIAN, POPULASI NILAI PRESISI, & SIMPAN HASIL KE DATABASE
     const handleFinishExam = async (autoFinish = false, reviewConfirmed = false) => {
-    if (photoUploadInProgress) {
-      alert('Tunggu sampai foto jawaban selesai dikirim sebelum mengumpulkan ujian.')
-      return
-    }
     if (isSubmittingRef.current) return
 
     if (sessionStatus === 'completed') return
@@ -1612,7 +1564,8 @@ function ExamEngineContent() {
       router.push(`/exam/${examId}/summary?session_id=${activeSessId}`)
     } catch (error) {
       console.error('Gagal menyelesaikan ujian:', error)
-      const message = error instanceof Error
+      setSaveStatus('error')
+      const message = error instanceof Error/
         ? error.message
         : 'Terjadi kesalahan yang tidak diketahui.'
       alert(
@@ -1628,7 +1581,7 @@ function ExamEngineContent() {
   // Only one automatic recovery attempt is made per online period; the student
   // can still retry manually if the server remains unavailable.
   useEffect(() => {
-    if (!sessionId || loading || !isOnline || photoUploadInProgress || sessionCompletedRef.current) {
+    if (!sessionId || loading || !isOnline || sessionCompletedRef.current) {
       if (!isOnline) pendingSubmitRecoveryAttemptedRef.current = false
       return
     }
@@ -1652,7 +1605,7 @@ function ExamEngineContent() {
       }
     }, 1200)
     return () => window.clearTimeout(timer)
-  }, [examId, sessionId, loading, isOnline, photoUploadInProgress, sessionStatus])
+  }, [examId, sessionId, loading, isOnline, sessionStatus])
 
   // Jika halaman dibuka kembali setelah batas waktu, kirim sesi yang masih aktif
   // menggunakan jawaban hasil pemulihan Supabase + localStorage.
@@ -1661,13 +1614,12 @@ function ExamEngineContent() {
     if (
       loading ||
       !isOnline ||
-      photoUploadInProgress ||
       timeLeft !== 0 ||
       sessionStatus !== 'ongoing' ||
       !sessionId
     ) return
     handleFinishExam(true)
-  }, [loading, isOnline, photoUploadInProgress, timeLeft, sessionStatus, sessionId])
+  }, [loading, isOnline, timeLeft, sessionStatus, sessionId])
 
   if (loading) {
     return (
@@ -1729,7 +1681,7 @@ function ExamEngineContent() {
             <div className="mb-2 text-3xl">📢</div><h2 className="text-lg font-black">Guru meminta ujian dikumpulkan</h2>
             <p className="mt-2 text-sm text-slate-600">Tekan tombol di bawah untuk mengirim jawaban terakhir. Jika tidak direspons, sistem akan mengumpulkan jawaban yang sudah tersimpan setelah waktu habis.</p>
             <div className="my-4 text-3xl font-black tabular-nums text-rose-600">{String(Math.floor(forceSubmitSeconds / 60)).padStart(2, '0')}:{String(forceSubmitSeconds % 60).padStart(2, '0')}</div>
-            <button type="button" onClick={() => handleFinishExam(true)} disabled={isSubmitting || photoUploadInProgress || !isOnline || forceSubmitSeconds <= 0} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white disabled:opacity-50">{photoUploadInProgress ? 'Tunggu foto selesai dikirim...' : 'Kumpulkan Sekarang'}</button>
+            <button type="button" onClick={() => handleFinishExam(true)} disabled={isSubmitting || !isOnline || forceSubmitSeconds <= 0} className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-black text-white disabled:opacity-50">Kumpulkan Sekarang</button>
             <p className="mt-2 text-[11px] text-slate-500">Perangkat offline tidak dapat menerima perintah; server akan menutup sesi setelah batas waktu.</p>
           </div>
         </div>
@@ -1792,12 +1744,12 @@ function ExamEngineContent() {
 
           <button
             type="button"
-            onClick={openSubmitReview}
-            disabled={isSubmitting || sessionStatus !== 'ongoing'}
+            onClick={() => (timeLeft === 0 || saveStatus === 'error' ? handleFinishExam(true) : openSubmitReview())}
+            disabled={isSubmitting || sessionStatus !== 'ongoing' || !isOnline}
             className="min-h-9 flex-1 sm:flex-none rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
             suppressHydrationWarning
           >
-            {isSubmitting ? 'Menyimpan...' : 'Selesaikan Ujian ✓'}
+            {isSubmitting ? 'Menyimpan...' : timeLeft === 0 || saveStatus === 'error' ? 'Kirim Ulang Jawaban' : 'Selesaikan Ujian ✓'}
           </button>
 
           <div className="w-full text-[10px] font-bold sm:w-auto sm:ml-auto" aria-live="polite">
@@ -2164,25 +2116,6 @@ function ExamEngineContent() {
                     minHeight={240}
                     className="w-full shadow-sm select-text"
                   />
-                  {sessionId && userIdRef.current && (
-                    <div className="pt-1">
-                      <StudentAnswerPhotos
-                        sessionId={sessionId}
-                        questionId={currentQuestion.id}
-                        userId={userIdRef.current}
-                        disabled={isSubmitting || timeLeft === 0 || sessionStatus !== 'ongoing'}
-                        onUploadingChange={setPhotoUploadInProgress}
-                        onPhotosChange={(count) => {
-                          setReviewPhotoQuestionIds((current) => {
-                            const hasPhoto = current.includes(currentQuestion.id)
-                            if (count > 0 && !hasPhoto) return [...current, currentQuestion.id]
-                            if (count === 0 && hasPhoto) return current.filter((id) => id !== currentQuestion.id)
-                            return current
-                          })
-                        }}
-                      />
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -2233,8 +2166,8 @@ function ExamEngineContent() {
           </h3>
 
           <div className={'mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-semibold ' + (isDark ? 'text-slate-400' : 'text-slate-500')}>
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500" />Dijawab {questions.filter((q) => isQuestionAnswered(q, userAnswers[q.id]) || reviewPhotoQuestionIds.includes(q.id)).length}</span>
-            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm border border-slate-400" />Belum lengkap {questions.filter((q) => !isQuestionAnswered(q, userAnswers[q.id]) && !reviewPhotoQuestionIds.includes(q.id)).length}</span>
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500" />Dijawab {questions.filter((q) => isQuestionAnswered(q, userAnswers[q.id])).length}</span>
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm border border-slate-400" />Belum lengkap {questions.filter((q) => !isQuestionAnswered(q, userAnswers[q.id])).length}</span>
             <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-amber-500" />Ragu-ragu {questions.filter((q) => flaggedQuestions[q.id]).length}</span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
@@ -2265,12 +2198,12 @@ function ExamEngineContent() {
             onClick={() => {
               const incomplete = questions
                 .map((q, idx) => ({ q, idx }))
-                .filter(({ q }) => !isQuestionAnswered(q, userAnswers[q.id]) && !reviewPhotoQuestionIds.includes(q.id))
+                .filter(({ q }) => !isQuestionAnswered(q, userAnswers[q.id]))
               const next = incomplete.find(({ idx }) => idx > currentIndex) || incomplete[0]
               if (next) setCurrentIndex(next.idx)
             }}
             disabled={
-              questions.every((q) => isQuestionAnswered(q, userAnswers[q.id]) || reviewPhotoQuestionIds.includes(q.id)) ||
+              questions.every((q) => isQuestionAnswered(q, userAnswers[q.id])) ||
               isSubmitting || timeLeft === 0 || sessionStatus !== 'ongoing'
             }
             className="w-full min-h-11 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[11px] font-bold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-40"
@@ -2279,7 +2212,7 @@ function ExamEngineContent() {
           </button>
           <div className="grid grid-cols-6 sm:grid-cols-5 gap-1.5">
             {questions.map((q, idx) => {
-              const isAnswered = isQuestionAnswered(q, userAnswers[q.id]) || reviewPhotoQuestionIds.includes(q.id)
+              const isAnswered = isQuestionAnswered(q, userAnswers[q.id])
               const isFlagged = !!flaggedQuestions[q.id]
               const isCurrent = idx === currentIndex
               const shouldShow =
@@ -2311,7 +2244,7 @@ function ExamEngineContent() {
             })}
           </div>
           {questions.filter((q) => {
-            const answered = isQuestionAnswered(q, userAnswers[q.id]) || reviewPhotoQuestionIds.includes(q.id)
+            const answered = isQuestionAnswered(q, userAnswers[q.id])
             return questionNavFilter === 'all' ||
               (questionNavFilter === 'incomplete' && !answered) ||
               (questionNavFilter === 'flagged' && !!flaggedQuestions[q.id])
@@ -2326,7 +2259,7 @@ function ExamEngineContent() {
       {/* TINJAUAN SINGKAT SEBELUM MENGUMPULKAN UJIAN */}
       {showSubmitReview && (() => {
         const unansweredQuestions = questions.filter((q) =>
-          !isQuestionAnswered(q, userAnswers[q.id]) && !reviewPhotoQuestionIds.includes(q.id)
+          !isQuestionAnswered(q, userAnswers[q.id])
         )
         const flaggedCount = questions.filter((q) => Boolean(flaggedQuestions[q.id])).length
         const answeredCount = questions.length - unansweredQuestions.length
@@ -2360,7 +2293,7 @@ function ExamEngineContent() {
               <p className={'mt-3 text-[11px] leading-relaxed ' + (isDark ? 'text-slate-400' : 'text-slate-500')}>Setelah dikumpulkan, jawaban tidak dapat diubah lagi.</p>
               <div className="mt-4 flex gap-2">
                 <button type="button" onClick={() => setShowSubmitReview(false)} className={'flex-1 rounded-lg border px-3 py-2.5 text-xs font-bold ' + (isDark ? 'border-slate-700 bg-slate-800 text-slate-200' : 'border-slate-300 bg-white text-slate-700')}>Kembali periksa</button>
-                <button type="button" onClick={() => handleFinishExam(false, true)} disabled={isSubmitting || photoUploadInProgress} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">Kumpulkan ujian</button>
+                <button type="button" onClick={() => handleFinishExam(false, true)} disabled={isSubmitting} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50">Kumpulkan ujian</button>
               </div>
             </div>
           </div>
