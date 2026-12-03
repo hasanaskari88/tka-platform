@@ -115,6 +115,7 @@ function ExamEngineContent() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved')
+  const [localBackupFailed, setLocalBackupFailed] = useState(false)
   const [isOnline, setIsOnline] = useState(true)
   const [screenWakeLockActive, setScreenWakeLockActive] = useState(false)
   const [forceSubmitDeadline, setForceSubmitDeadline] = useState<string | null>(null)
@@ -313,8 +314,15 @@ function ExamEngineContent() {
     catch (error) { console.warn('Cadangan lokal tidak dapat dibaca:', error); return null }
   }
   function safeLocalStorageSet(key: string, value: string): boolean {
-    try { if (typeof window === 'undefined') return false; window.localStorage.setItem(key, value); return true }
-    catch (error) { console.warn('Cadangan lokal tidak dapat disimpan:', error); return false }
+    try {
+      if (typeof window === 'undefined') return false
+      window.localStorage.setItem(key, value)
+      return true
+    } catch (error) {
+      console.warn('Cadangan lokal tidak dapat disimpan:', error)
+      setLocalBackupFailed(true)
+      return false
+    }
   }
   function safeLocalStorageRemove(key: string) {
     try { if (typeof window !== 'undefined') window.localStorage.removeItem(key) }
@@ -362,8 +370,9 @@ function ExamEngineContent() {
     userAnswersRef.current = newAnswersMap
     setSaveStatus('saving')
     if (examId) {
-      safeLocalStorageSet(getSessionLocalKeys().answers, JSON.stringify(newAnswersMap))
-      persistPendingAnswerEditsToStorage()
+      const answersBackupOk = safeLocalStorageSet(getSessionLocalKeys().answers, JSON.stringify(newAnswersMap))
+      const pendingBackupOk = safeLocalStorageSet(getSessionLocalKeys().pending, JSON.stringify(pendingAnswerEditsRef.current))
+      if (answersBackupOk && pendingBackupOk) setLocalBackupFailed(false)
     }
     scheduleAutosave()
   }
@@ -1421,6 +1430,21 @@ function ExamEngineContent() {
     scheduleAutosave()
   }
 
+  const retrySaveAnswers = async () => {
+    if (!sessionIdRef.current || isSubmittingRef.current) return
+    setSaveStatus('saving')
+    try {
+      await queueAutosave(true)
+      if (Object.keys(pendingAnswerEditsRef.current).length > 0) throw new Error('Masih ada jawaban yang belum tersinkron.')
+      setSaveStatus('saved')
+      setLocalBackupFailed(false)
+    } catch (error) {
+      console.error('Coba simpan jawaban kembali gagal:', error)
+      setSaveStatus('error')
+      alert('Jawaban belum berhasil tersimpan ke server. Jangan tutup halaman. Tekan “Coba Simpan Jawaban” lagi saat koneksi membaik.')
+    }
+  }
+
   const openSubmitReview = () => {
     if (!sessionIdRef.current) { alert('Sesi ujian tidak ditemukan. Silakan muat ulang halaman.'); return }
     setShowSubmitReview(true)
@@ -1565,7 +1589,7 @@ function ExamEngineContent() {
     } catch (error) {
       console.error('Gagal menyelesaikan ujian:', error)
       setSaveStatus('error')
-      const message = error instanceof Error/
+      const message = error instanceof Error
         ? error.message
         : 'Terjadi kesalahan yang tidak diketahui.'
       alert(
@@ -1744,16 +1768,16 @@ function ExamEngineContent() {
 
           <button
             type="button"
-            onClick={() => (timeLeft === 0 || saveStatus === 'error' ? handleFinishExam(true) : openSubmitReview())}
+            onClick={() => timeLeft === 0 ? handleFinishExam(true) : saveStatus === 'error' ? retrySaveAnswers() : openSubmitReview()}
             disabled={isSubmitting || sessionStatus !== 'ongoing' || !isOnline}
             className="min-h-9 flex-1 sm:flex-none rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
             suppressHydrationWarning
           >
-            {isSubmitting ? 'Menyimpan...' : timeLeft === 0 || saveStatus === 'error' ? 'Kirim Ulang Jawaban' : 'Selesaikan Ujian ✓'}
+            {isSubmitting ? 'Menyimpan...' : timeLeft === 0 ? 'Kirim Ulang Jawaban' : saveStatus === 'error' ? 'Coba Simpan Jawaban' : 'Selesaikan Ujian ✓'}
           </button>
 
           <div className="w-full text-[10px] font-bold sm:w-auto sm:ml-auto" aria-live="polite">
-            {!isOnline ? <span className="text-rose-300">⚠ Offline — jawaban tersimpan sementara di perangkat</span> : saveStatus === 'saving' ? <span className="text-amber-300">⏳ Menyimpan jawaban…</span> : saveStatus === 'error' ? <span className="text-rose-300">⚠ Gagal menyimpan — akan dicoba lagi</span> : <span className="text-emerald-300">✓ Semua perubahan tersimpan</span>}
+            {localBackupFailed ? <span className="text-rose-300">⚠ Cadangan perangkat gagal! Jangan tutup halaman; sambungkan internet dan coba simpan.</span> : !isOnline ? <span className="text-rose-300">⚠ Offline — perubahan belum tentu tersimpan di server.</span> : saveStatus === 'saving' ? <span className="text-amber-300">⏳ Menyimpan jawaban…</span> : saveStatus === 'error' ? <span className="text-rose-300">⚠ Belum tersimpan di server — tekan Coba Simpan Jawaban.</span> : <span className="text-emerald-300">✓ Semua perubahan tersimpan</span>}
           </div>
         </div>
       </header>
