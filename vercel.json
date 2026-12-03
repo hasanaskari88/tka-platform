@@ -3,7 +3,8 @@
   "git": {
     "deploymentEnabled": {
       "*": false,
-      "main": true
+      "main": true,
+      "diagnostic/test-auth-runtime-identity-20261203": true
     }
   }
 }
