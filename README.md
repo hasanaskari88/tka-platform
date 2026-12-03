@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TKA Platform
 
-## Getting Started
+TKA Platform is a web application for managing learning content, practice activities, and computer-based assessments (CBT). It provides separate experiences for teachers/administrators and students.
 
-First, run the development server:
+## Technology
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+The reviewed source baseline is commit `7e932d1b1673906141fa492274a5a21c124d64bf`. At that baseline the package manifest declares Next.js 16.4.2, React 19.3.0, TypeScript, Supabase JS/SSR, Tiptap 3.32.2, KaTeX 0.18.3, Google APIs, and XLSX.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Treat `package.json` and the lockfile at the checked-out commit as authoritative; versions above describe the recorded baseline only.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Local development
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Requirements: a Node.js version compatible with the repository's Next.js version, npm, Git, and access to the required Supabase project for features that need backend data.
 
-## Learn More
+1. Clone the repository and check out the intended branch.
+2. Install dependencies with `npm install`.
+3. Create a local environment file using variable names required by the source. Never copy production secrets into an untrusted environment.
+4. Start the development server with `npm run dev`.
+5. Open `http://localhost:3000`.
 
-To learn more about Next.js, take a look at the following resources:
+## Available scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `npm run dev` — local development server.
+- `npm run build` — production build.
+- `npm run start` — run the built application.
+- `npm run lint` — ESLint.
+- `npm run test:visual-math` — visual-math contract checks.
+- `npm run test:visual-math:v2` — Fraction V2 checks.
+- `npm run test:ai-question-contract` — AI question contract checks.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The reviewed manifest does not declare a generic `npm test` script. Do not report a test as run unless its command and result are recorded.
 
-## Deploy on Vercel
+## Technical documentation
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- [System overview](docs/architecture/system-overview.md)
+- [Data lifecycle, pagination, and cache policy](docs/architecture/data-lifecycle.md)
+- [Documentation maintenance](docs/operations/documentation-maintenance.md)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The linked feature/history records below retain their own historical context. They are useful references, not substitutes for current source and environment evidence:
+
+- [Editor changes](docs/EDITOR-CHANGELOG.md)
+- [Maze V2 changes](docs/MAZE-V2-CHANGELOG.md)
+- [Security hardening review](docs/SECURITY-HARDENING-REVIEW.md)
+- [AI visual math architecture](docs/ai-visual-math-architecture.md)
+- [AI visual math engine](docs/ai-visual-math-engine.md)
+- [Content pin feature plan](docs/RENCANA-FITUR-PIN-KONTEN.md)
+
+## Important operational boundaries
+
+The `main` branch is associated with Production deployment. A documentation-only commit may still trigger the configured Vercel pipeline; do not assume Markdown changes are deployment-free.
+
+Never commit secrets, service-role keys, OAuth secrets, access tokens, or real student credentials. Use synthetic data in Test. Database migrations, RLS changes, Auth/Storage configuration, and Production operations require their own review and authorization.
