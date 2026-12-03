@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { writeBrowserCache } from '@/lib/browser-cache'
 
 type Surface = 'cbt' | 'material' | 'practice' | 'announcement'
 type Item = {
@@ -136,6 +137,13 @@ export default function HomepageSettingsPage() {
       const confirmedCategories = Array.isArray(payload?.pinnedCategoryKeys) ? payload.pinnedCategoryKeys : categoryKeys
       setDraftCategories((old) => ({ ...old, [activeSurface]: [...confirmedCategories] }))
       setSavedCategories((old) => ({ ...old, [activeSurface]: [...confirmedCategories] }))
+      if (activeSurface === 'cbt' || activeSurface === 'material' || activeSurface === 'announcement') {
+        const pins = [
+          ...confirmedIds.map((id: string, index: number) => ({ scope: 'item', id, sort_order: index + 1 })),
+          ...confirmedCategories.map((category_key: string, index: number) => ({ scope: 'category', category_key, sort_order: confirmedIds.length + index + 1 })),
+        ]
+        await writeBrowserCache('public:home:pins:' + activeSurface + ':v1', pins, 10 * 60 * 1000)
+      }
       setMessage('Urutan prioritas berhasil disimpan.')
     } catch (saveError: any) {
       setError(saveError?.message || 'Urutan prioritas gagal disimpan.')

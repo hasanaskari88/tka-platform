@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 import MathRenderer from '@/components/MathRenderer'
+import { readBrowserCache, updateBrowserCacheList } from '@/lib/browser-cache'
 
 function BankSoalManagementContent() {
   const [exams, setExams] = useState<any[]>([])
@@ -87,6 +88,22 @@ function BankSoalManagementContent() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [duplicatingExamId, setDuplicatingExamId] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+
+  const syncHomepageListItem = async (kind: 'exam' | 'announcement' | 'material', id: string, db: ReturnType<typeof createClient>) => {
+    const config = kind === 'exam'
+      ? { key: 'public:home:published-exams:v1', table: 'exams', select: '*, author:profiles!exams_created_by_fkey(full_name)', ttl: 10 * 60 * 1000, limit: 100 }
+      : kind === 'announcement'
+        ? { key: 'public:home:announcements:v1', table: 'announcements', select: '*', ttl: 5 * 60 * 1000, limit: 20 }
+        : { key: 'public:home:materials:v2', table: 'study_materials', select: '*, author:profiles!study_materials_created_by_fkey(full_name)', ttl: 10 * 60 * 1000, limit: 50 }
+    const cached = await readBrowserCache<any[]>(config.key)
+    if (!cached) return
+    const { data, error } = await db.from(config.table).select(config.select).eq('id', id).maybeSingle()
+    if (error) return
+    const visible = kind === 'exam'
+      ? data?.is_published === true && data?.target_mode !== 'PRACTICE_ONLY'
+      : kind === 'announcement' ? data?.is_active === true : data?.status === 'published'
+    await updateBrowserCacheList(config.key, id, visible ? data : null, config.ttl, config.limit)
+  }
 
   const fetchData = async () => {
     const supabase = createClient()
@@ -421,6 +438,7 @@ function BankSoalManagementContent() {
       setMsg(`Error: ${error.message}`)
     } else {
       setMsg(editingExamId ? 'Paket ujian berhasil diperbarui!' : 'Ujian baru berhasil ditambahkan!')
+      if (savedExamId) await syncHomepageListItem('exam', savedExamId, supabase)
       resetForm()
       fetchData()
     }
@@ -441,6 +459,7 @@ const handleQuickExamAuthorSave = async (examId: string) => {
     return
   }
 
+  await syncHomepageListItem('exam', examId, supabase)
   alert('Nama penulis ujian berhasil diperbarui!')
   setEditingAuthorExamId(null)
   setQuickExamAuthorName('')
@@ -449,14 +468,18 @@ const handleQuickExamAuthorSave = async (examId: string) => {
   const handleDeleteExam = async (id: string, examTitle: string) => {
     if (!confirm(`Apakah Anda yakin ingin menghapus ujian "${examTitle}" beserta seluruh soalnya?`)) return
     const supabase = createClient()
-    await supabase.from('exams').delete().eq('id', id)
+    const { error } = await supabase.from('exams').delete().eq('id', id)
+    if (error) { alert(`Gagal menghapus ujian: ${error.message}`); return }
+    await updateBrowserCacheList('public:home:published-exams:v1', id, null, 10 * 60 * 1000, 100)
     fetchData()
   }
 
   const handleTogglePublish = async (exam: any) => {
     const supabase = createClient()
     const newStatus = !exam.is_published
-    await supabase.from('exams').update({ is_published: newStatus }).eq('id', exam.id)
+    const { error } = await supabase.from('exams').update({ is_published: newStatus }).eq('id', exam.id)
+    if (error) { alert(`Gagal mengubah publikasi ujian: ${error.message}`); return }
+    await syncHomepageListItem('exam', exam.id, supabase)
     fetchData()
   }
 
@@ -609,16 +632,18 @@ const handleQuickExamAuthorSave = async (examId: string) => {
 
       if (error) alert(`Gagal memperbarui pengumuman: ${error.message}`)
       else {
+        await syncHomepageListItem('announcement', editingAnnId, supabase)
         alert('✅ Pengumuman berhasil diperbarui!')
         resetAnnForm()
         fetchData()
       }
     } else {
-      const { error } = await supabase.from('announcements').insert([
+      const { data, error } = await supabase.from('announcements').insert([
         { title: annTitle, content: annContent, category: annCategory, is_active: true },
-      ])
+      ]).select('id').single()
       if (error) alert(`Gagal menambah pengumuman: ${error.message}`)
       else {
+        if (data?.id) await syncHomepageListItem('announcement', data.id, supabase)
         resetAnnForm()
         fetchData()
       }
@@ -635,7 +660,9 @@ const handleQuickExamAuthorSave = async (examId: string) => {
   const handleDeleteAnnouncement = async (id: string) => {
     if (!confirm('Hapus pengumuman ini?')) return
     const supabase = createClient()
-    await supabase.from('announcements').delete().eq('id', id)
+    const { error } = await supabase.from('announcements').delete().eq('id', id)
+    if (error) { alert(`Gagal menghapus pengumuman: ${error.message}`); return }
+    await updateBrowserCacheList('public:home:announcements:v1', id, null, 5 * 60 * 1000, 20)
     if (editingAnnId === id) resetAnnForm()
     fetchData()
   }
@@ -678,20 +705,22 @@ const handleQuickExamAuthorSave = async (examId: string) => {
 
     if (error) alert(`Gagal memperbarui materi: ${error.message}`)
     else {
+      await syncHomepageListItem('material', editingMatId, supabase)
       alert('✅ Modul materi berhasil diperbarui!')
       resetMatForm()
       fetchData()
     }
   } else {
-    const { error } = await supabase.from('study_materials').insert([
+    const { data, error } = await supabase.from('study_materials').insert([
       {
         ...materialData,
         created_by: user.id,
       },
-    ])
+    ]).select('id').single()
 
     if (error) alert(`Gagal menambah materi: ${error.message}`)
     else {
+      if (data?.id) await syncHomepageListItem('material', data.id, supabase)
       resetMatForm()
       fetchData()
     }
@@ -721,6 +750,7 @@ const handleQuickExamAuthorSave = async (examId: string) => {
         return
       }
     
+      await syncHomepageListItem('material', matId, supabase)
       alert('Nama penulis berhasil diperbarui!')
       setEditingAuthorMatId(null)
       setQuickAuthorName('')
@@ -729,7 +759,9 @@ const handleQuickExamAuthorSave = async (examId: string) => {
   const handleDeleteMaterial = async (id: string) => {
     if (!confirm('Hapus materi ini?')) return
     const supabase = createClient()
-    await supabase.from('study_materials').delete().eq('id', id)
+    const { error } = await supabase.from('study_materials').delete().eq('id', id)
+    if (error) { alert(`Gagal menghapus materi: ${error.message}`); return }
+    await updateBrowserCacheList('public:home:materials:v2', id, null, 10 * 60 * 1000, 50)
     if (editingMatId === id) resetMatForm()
     fetchData()
   }

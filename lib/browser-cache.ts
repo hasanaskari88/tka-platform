@@ -141,6 +141,22 @@ export async function writeBrowserCache<T>(
   }
 }
 
+/**
+ * Update one record in an existing public list cache without fetching the list.
+ * Returns false when this device has not cached the list yet.
+ */
+export async function updateBrowserCacheList<T extends { id: string; created_at?: string | null }>(
+  key: string, itemId: string, item: T | null, ttlMs: number, limit: number
+): Promise<boolean> {
+  const cached = await readBrowserCache<T[]>(key)
+  if (!cached || !Array.isArray(cached.value)) return false
+  const next = cached.value.filter((row) => row.id !== itemId)
+  if (item) next.push(item)
+  next.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+  await writeBrowserCache(key, next.slice(0, limit), ttlMs)
+  return true
+}
+
 export async function deleteBrowserCache(key: string): Promise<void> {
   if (!key) return
   memoryCache.delete(key)

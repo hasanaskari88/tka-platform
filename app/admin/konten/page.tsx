@@ -6,6 +6,7 @@ import Navbar from '@/components/Navbar'
 import { createClient } from '@/lib/supabase/client'
 import RichTextEditor from '@/components/editor/RichTextEditor'
 import MathRenderer from '@/components/MathRenderer'
+import { readBrowserCache, updateBrowserCacheList } from '@/lib/browser-cache'
 
 type Announcement = { id: string; title: string; content: string; content_html?: string | null; category: string; is_active: boolean; summary_mode?: 'auto' | 'manual'; summary_height_px?: number; summary_repeat?: boolean; created_at: string }
 type Material = { id: string; title: string; file_url: string | null; content_html?: string | null; summary_mode?: 'auto' | 'manual'; summary_height_px?: number; summary_repeat?: boolean; status?: string; description: string; subject: string; author_display_name?: string | null; created_at: string }
@@ -114,6 +115,18 @@ export default function AdminKontenPage() {
   }
   useEffect(() => { void load() }, [])
 
+  const syncHomepageListItem = async (kind: 'announcement' | 'material', id: string, db: ReturnType<typeof createClient>) => {
+    const config = kind === 'announcement'
+      ? { key: 'public:home:announcements:v1', table: 'announcements', select: '*', ttl: 5 * 60 * 1000, limit: 20 }
+      : { key: 'public:home:materials:v2', table: 'study_materials', select: '*, author:profiles!study_materials_created_by_fkey(full_name)', ttl: 10 * 60 * 1000, limit: 50 }
+    const cached = await readBrowserCache<any[]>(config.key)
+    if (!cached) return
+    const { data, error } = await db.from(config.table).select(config.select).eq('id', id).maybeSingle()
+    if (error) return
+    const visible = kind === 'announcement' ? data?.is_active === true : data?.status === 'published'
+    await updateBrowserCacheList(config.key, id, visible ? data : null, config.ttl, config.limit)
+  }
+
   const resetAnn = () => { setAnnId(''); setAnnTitle(''); setAnnContent(''); setAnnContentHtml(''); setAnnCategory('Penting'); setAnnSummaryMode('auto'); setAnnSummaryHeight(280); setAnnSummaryRepeat(true) }
   const resetMat = () => { setMatId(''); setMatTitle(''); setMatUrl(''); setMatDesc(''); setMatContentHtml(''); setMatSummaryMode('auto'); setMatSummaryHeight(280); setMatSummaryRepeat(true); setMatSubject(subtests[0] || 'Umum'); setMatAuthor(currentAuthor || ''); setPreviewUrl('') }
 
@@ -123,9 +136,9 @@ export default function AdminKontenPage() {
     const plainContent = htmlToPlainText(annContentHtml) || annContent.trim()
     if (!plainContent) { setError('Isi pengumuman belum diisi.'); setSaving(false); return }
     const payload = { title: annTitle.trim(), content: plainContent, content_html: annContentHtml, summary_mode: annSummaryMode, summary_height_px: annSummaryHeight, summary_repeat: annSummaryRepeat, category: annCategory, is_active: true }
-    const result = annId ? await db.from('announcements').update(payload).eq('id', annId) : await db.from('announcements').insert(payload)
+    const result = annId ? await db.from('announcements').update(payload).eq('id', annId) : await db.from('announcements').insert(payload).select('id').single()
     if (result.error) setError(result.error.message)
-    else { resetAnn(); await load() }
+    else { const savedId = annId || result.data?.id; if (savedId) await syncHomepageListItem('announcement', savedId, db); resetAnn(); await load() }
     setSaving(false)
   }
   const saveMat = async (e: React.FormEvent) => {
@@ -136,13 +149,13 @@ export default function AdminKontenPage() {
     const hasDigitalContent = htmlToPlainText(matContentHtml).length > 0
     if (!matUrl.trim() && !hasDigitalContent) { setError('Isi materi digital atau URL file harus diisi.'); setSaving(false); return }
     const payload = { title: matTitle.trim(), file_url: matUrl.trim() || null, description: matDesc.trim(), content_html: matContentHtml || null, summary_mode: matSummaryMode, summary_height_px: matSummaryHeight, summary_repeat: matSummaryRepeat, subject: matSubject, author_display_name: matAuthor.trim() || currentAuthor || null }
-    const result = matId ? await db.from('study_materials').update(payload).eq('id', matId) : await db.from('study_materials').insert({ ...payload, created_by: user.id })
+    const result = matId ? await db.from('study_materials').update(payload).eq('id', matId) : await db.from('study_materials').insert({ ...payload, created_by: user.id }).select('id').single()
     if (result.error) setError(result.error.message)
-    else { resetMat(); await load() }
+    else { const savedId = matId || result.data?.id; if (savedId) await syncHomepageListItem('material', savedId, db); resetMat(); await load() }
     setSaving(false)
   }
-  const deleteAnn = async (id: string) => { if (!confirm('Hapus pengumuman ini?')) return; const r = await createClient().from('announcements').delete().eq('id', id); if (r.error) setError(r.error.message); else await load() }
-  const deleteMat = async (id: string) => { if (!confirm('Hapus materi ini?')) return; const r = await createClient().from('study_materials').delete().eq('id', id); if (r.error) setError(r.error.message); else await load() }
+  const deleteAnn = async (id: string) => { if (!confirm('Hapus pengumuman ini?')) return; const db = createClient(); const r = await db.from('announcements').delete().eq('id', id); if (r.error) setError(r.error.message); else { await updateBrowserCacheList('public:home:announcements:v1', id, null, 5 * 60 * 1000, 20); await load() } }
+  const deleteMat = async (id: string) => { if (!confirm('Hapus materi ini?')) return; const db = createClient(); const r = await db.from('study_materials').delete().eq('id', id); if (r.error) setError(r.error.message); else { await updateBrowserCacheList('public:home:materials:v2', id, null, 10 * 60 * 1000, 50); await load() } }
 
   const field = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800'
   const visibleMaterials = materials.filter(m => subjectFilter === 'ALL' || m.subject === subjectFilter).sort((a,b) => {
