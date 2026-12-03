@@ -578,6 +578,7 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         // Data pengaturan nilai yang tersimpan
         bonus_points: Number(session.bonus_points) || 0,
         score_override: session.score_override ?? null,
+        recovery_review_required: Boolean(session.recovery_review_required),
 
         full_name: student.full_name,
         username: student.username,
@@ -2116,6 +2117,7 @@ const handleSaveAllQuestionScores = async () => {
                           <td className="p-3">
                             <div className="font-bold text-slate-800">{session.full_name}</div>
                             <div className="text-slate-400">@{session.username}</div>
+                            {session.recovery_review_required && <span className="mt-1 inline-flex rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Perlu diperiksa guru · jawaban dipulihkan</span>}
                             <span className={`inline-flex mt-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
                               session.sitting_label
                                 ? 'bg-indigo-50 text-indigo-700 border-indigo-200'

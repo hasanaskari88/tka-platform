@@ -21,6 +21,8 @@ function HomePageContent() {
   const [homePinOrder, setHomePinOrder] = useState({ cbt: {} as Record<string, number>, cbtCategories: {} as Record<string, number>, material: {} as Record<string, number>, announcement: {} as Record<string, number> })
   const [userProfile, setUserProfile] = useState<any>(null)
   const [resumeSessions, setResumeSessions] = useState<any[]>([])
+  const [recoverySessions, setRecoverySessions] = useState<any[]>([])
+  const [recoveringSessionId, setRecoveringSessionId] = useState<string | null>(null)
   const [globalLeaderboard, setGlobalLeaderboard] = useState<any[]>([])
   const [globalStudentScores, setGlobalStudentScores] = useState<any[]>([])
   const [classLeaderboard, setClassLeaderboard] = useState<any[]>([])
@@ -172,15 +174,34 @@ function HomePageContent() {
         let currentProfile: any = null
 
         if (user) {
-          const [{ data: profile, error: profileError }, { data: activeSessions, error: activeSessionsError }] = await Promise.all([
+          const [{ data: profile, error: profileError }, { data: activeSessions, error: activeSessionsError }, { data: completedSessions, error: completedSessionsError }] = await Promise.all([
             supabase.from('profiles').select('id, full_name, username, class_code, avatar_url, xp, level, badges').eq('id', user.id).maybeSingle(),
             supabase.from('exam_sessions').select('id, exam_id, status, created_at').eq('user_id', user.id).in('status', ['ongoing', 'paused']).order('created_at', { ascending: false }).limit(5),
+            supabase.from('exam_sessions').select('id, exam_id, status, completed_at').eq('user_id', user.id).eq('status', 'completed').gte('completed_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).order('completed_at', { ascending: false }).limit(10),
           ])
 
           if (!isMounted) return
           if (activeSessionsError) console.error('Gagal memuat sesi ujian yang belum selesai:', activeSessionsError)
           else {
             setResumeSessions((activeSessions || []).map((session: any) => ({ ...session, exam: examRows.find((item: any) => item.id === session.exam_id) || null })).filter((session: any) => session.exam))
+          }
+          if (completedSessionsError) console.error('Gagal memuat sesi untuk pemulihan jawaban:', completedSessionsError)
+          else {
+            const localRecoveries = (completedSessions || []).flatMap((session: any) => {
+              try {
+                const key = 'cbt_pending_edits_' + session.exam_id + '_' + session.id
+                const journal = JSON.parse(window.localStorage.getItem(key) || '{}')
+                const pendingCount = Object.values(journal || {}).filter((edit: any) =>
+                  edit && (Object.prototype.hasOwnProperty.call(edit, 'answer') || Object.prototype.hasOwnProperty.call(edit, 'is_flagged'))
+                ).length
+                if (!pendingCount) return []
+                return [{ ...session, pendingCount, exam: examRows.find((item: any) => item.id === session.exam_id) || null }]
+              } catch (storageError) {
+                console.warn('Jurnal jawaban lokal tidak dapat dibaca:', storageError)
+                return []
+              }
+            }).filter((session: any) => session.exam)
+            setRecoverySessions(localRecoveries)
           }
           if (profileError) console.error('Gagal memuat profil pengguna:', profileError)
           if (profile) {
@@ -363,6 +384,72 @@ function HomePageContent() {
       if (loadingTimeout !== null) window.clearTimeout(loadingTimeout)
     }
   }, [])
+
+  const handleRecoverPendingAnswers = async (session: any) => {
+    if (recoveringSessionId) return
+    setRecoveringSessionId(session.id)
+    try {
+      const storageKey = 'cbt_pending_edits_' + session.exam_id + '_' + session.id
+      const journal = JSON.parse(window.localStorage.getItem(storageKey) || '{}')
+      const entries = Object.entries(journal || {}).filter(([, edit]: any) =>
+        edit && (Object.prototype.hasOwnProperty.call(edit, 'answer') || Object.prototype.hasOwnProperty.call(edit, 'is_flagged'))
+      )
+      if (entries.length === 0) {
+        setRecoverySessions((previous) => previous.filter((item) => item.id !== session.id))
+        return
+      }
+
+      const supabase = createClient()
+      const questionIds = entries.map(([questionId]) => questionId)
+      const { data: questions, error: questionsError } = await supabase
+        .from('questions')
+        .select('id, question_type')
+        .eq('exam_id', session.exam_id)
+        .in('id', questionIds)
+      if (questionsError) throw questionsError
+      const questionTypes = new Map((questions || []).map((question: any) => [question.id, question.question_type || 'multiple_choice']))
+      const patches = entries.map(([questionId, edit]: any) => {
+        const questionType = questionTypes.get(questionId)
+        if (!questionType) throw new Error('Sebagian soal tidak ditemukan. Jurnal lokal tetap disimpan.')
+        const patch: any = { question_id: questionId }
+        if (Object.prototype.hasOwnProperty.call(edit, 'answer')) {
+          const raw = edit.answer?.value
+          const multi = questionType === 'complex_multiple_choice' || questionType === 'true_false_matrix'
+          patch.answer = {
+            user_answer: raw === undefined || raw === null ? null : (typeof raw === 'string' ? raw : JSON.stringify(raw)),
+            selected_option: questionType === 'multiple_choice' && typeof raw === 'string' ? raw : null,
+            selected_answers: multi && raw !== undefined && raw !== null ? raw : null,
+          }
+          patch.expected_answer = edit.answer?.expected || {
+            user_answer: null, selected_option: null, selected_answers: null,
+          }
+        }
+        if (edit.is_flagged) {
+          patch.is_flagged = Boolean(edit.is_flagged.value)
+          patch.expected_is_flagged = Boolean(edit.is_flagged.expected)
+        }
+        return patch
+      })
+
+      for (let offset = 0; offset < patches.length; offset += 50) {
+        const { error } = await supabase.rpc('save_exam_answer_patches', {
+          p_session_id: session.id,
+          p_patches: patches.slice(offset, offset + 50),
+          p_ensure_all: false,
+        })
+        if (error) throw error
+      }
+
+      window.localStorage.removeItem(storageKey)
+      setRecoverySessions((previous) => previous.filter((item) => item.id !== session.id))
+      alert('Jawaban lokal berhasil dikirim. Guru akan diminta memeriksa jika ada jawaban tersimpan yang tertimpa.')
+    } catch (error: any) {
+      console.error('Pemulihan jawaban lokal gagal:', error)
+      alert(error?.message || 'Jawaban belum berhasil dikirim. Cadangan lokal tetap disimpan; silakan coba lagi.')
+    } finally {
+      setRecoveringSessionId(null)
+    }
+  }
 
   const handleOpenTokenModal = (exam: any) => {
     setSelectedExam(exam)
@@ -1192,6 +1279,19 @@ const filteredExams = useMemo(() => {
                 <Link href={`/exam/${session.exam_id}`} className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-[10px] font-black text-white hover:bg-amber-600">Lanjutkan</Link>
               </div>
             ))}</div>
+          </section>
+        )}
+
+        {recoverySessions.length > 0 && (
+          <section className="mb-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-3 text-slate-800 shadow-sm">
+            <div className="mb-1 text-xs font-extrabold">⚠ Ada jawaban yang belum terkirim</div>
+            <p className="mb-2 text-[11px] text-slate-600">Kirim ulang jawaban yang masih tersimpan di perangkat ini. Waktu pemulihan maksimal 24 jam setelah ujian selesai.</p>
+            {recoverySessions.map((session: any) => (
+              <div key={session.id} className="flex items-center justify-between gap-2 border-t border-rose-200 py-2">
+                <div className="min-w-0"><p className="truncate text-xs font-bold">{session.exam?.title || 'Ujian sebelumnya'}</p><p className="text-[10px] text-slate-500">{session.pendingCount} perubahan jawaban menunggu dikirim</p></div>
+                <button type="button" onClick={() => handleRecoverPendingAnswers(session)} disabled={recoveringSessionId !== null} className="shrink-0 rounded-lg bg-rose-600 px-3 py-2 text-[10px] font-black text-white hover:bg-rose-700 disabled:opacity-60">{recoveringSessionId === session.id ? 'Mengirim…' : 'Kirim Ulang Jawaban'}</button>
+              </div>
+            ))}
           </section>
         )}
 
