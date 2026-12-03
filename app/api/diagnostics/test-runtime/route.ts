@@ -1,9 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 const EXPECTED_TEST_HOST = 'wpwlnfnpxybspkobconj.supabase.co'
 
 function response(
