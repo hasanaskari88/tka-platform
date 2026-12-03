@@ -4,7 +4,26 @@ import { useEffect, useState, useRef, Suspense } from 'react'
 import dynamic from 'next/dynamic'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+
 import MathRenderer from '@/components/MathRenderer'
+
+type ExamAnswerJson = string | number | boolean | null | { [key: string]: ExamAnswerJson | undefined } | ExamAnswerJson[]
+type ExamAnswerDbFields = {
+  user_answer: string | null
+  selected_option: string | null
+  selected_answers: ExamAnswerJson | null
+}
+type ExamPendingAnswerEdit = {
+  answer?: { value: ExamAnswerJson; expected: ExamAnswerDbFields }
+  is_flagged?: { value: boolean; expected: boolean }
+}
+type ExamAnswerPatch = {
+  question_id: string
+  answer?: ExamAnswerDbFields
+  expected_answer?: ExamAnswerDbFields
+  is_flagged?: boolean
+  expected_is_flagged?: boolean
+}
 
 const RichTextEditor = dynamic(
   () => import('@/components/editor/RichTextEditor'),
@@ -146,6 +165,9 @@ function ExamEngineContent() {
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const dirtyQuestionIdsRef = useRef<Set<string>>(new Set())
+  const pendingAnswerEditsRef = useRef<Record<string, ExamPendingAnswerEdit>>({})
+  const answerBaselineRef = useRef<Record<string, ExamAnswerDbFields>>({})
+  const flagBaselineRef = useRef<Record<string, boolean>>({})
   const serverClockOffsetRef = useRef(0)
   const loadStartedRef = useRef(false)
   const pendingSubmitRecoveryAttemptedRef = useRef(false)
@@ -191,75 +213,68 @@ function ExamEngineContent() {
   }
 
   // Autosave hanya mengirim jawaban yang berubah. Submit akhir meminta snapshot lengkap.
-  const persistAnswersToSupabase = async (forceAll = false) => {
+  const persistAnswersToSupabase = async (ensureAllRows = false) => {
     const activeSessId = sessionIdRef.current
     const currentQuestions = questionsRef.current
     if (!activeSessId || currentQuestions.length === 0 || sessionCompletedRef.current) return
-
-    const answers = userAnswersRef.current
-    const flags = flaggedQuestionsRef.current
-    const questionIds = forceAll
-      ? currentQuestions.map((question) => question.id)
-      : Array.from(dirtyQuestionIdsRef.current)
-    if (questionIds.length === 0) return
-
     const questionsById = new Map(currentQuestions.map((question) => [question.id, question]))
-    const updatedAt = new Date().toISOString()
-    const records = questionIds.flatMap((questionId) => {
-      const q = questionsById.get(questionId)
-      if (!q) return []
-      const raw = answers[q.id]
-      const isObjectiveMultiple = q.question_type === 'complex_multiple_choice' || q.question_type === 'true_false_matrix'
-      return [{
-        session_id: activeSessId,
-        question_id: q.id,
-        user_answer: raw === undefined || raw === null ? null : (typeof raw === 'string' ? raw : JSON.stringify(raw)),
-        selected_option: q.question_type === 'multiple_choice' && typeof raw === 'string' ? raw : null,
-        selected_answers: isObjectiveMultiple && raw !== undefined && raw !== null ? raw : null,
-        is_flagged: Boolean(flags[q.id]),
-        updated_at: updatedAt,
-      }]
+    const pendingSnapshot = JSON.parse(JSON.stringify(pendingAnswerEditsRef.current)) as Record<string, ExamPendingAnswerEdit>
+    const patches: ExamAnswerPatch[] = Object.entries(pendingSnapshot).map(([questionId, edit]) => {
+      const question = questionsById.get(questionId)
+      if (!question) throw new Error('Soal ' + questionId + ' tidak ditemukan saat menyimpan jawaban.')
+      const patch: ExamAnswerPatch = { question_id: questionId }
+      if (Object.prototype.hasOwnProperty.call(edit, 'answer')) {
+        patch.answer = serializeAnswerFields(question, edit.answer?.value)
+        patch.expected_answer = edit.answer?.expected ?? { user_answer: null, selected_option: null, selected_answers: null }
+      }
+      if (edit.is_flagged) {
+        patch.is_flagged = edit.is_flagged.value
+        patch.expected_is_flagged = edit.is_flagged.expected
+      }
+      return patch
     })
-
-    // Jangan menulis ke sesi yang sudah berganti/dihapus.
+    if (patches.length === 0 && !ensureAllRows) return
     if (sessionIdRef.current !== activeSessId) return
     const supabase = createClient()
-    for (let offset = 0; offset < records.length; offset += 50) {
+    const batches = patches.length > 0
+      ? Array.from({ length: Math.ceil(patches.length / 50) }, (_, index) => patches.slice(index * 50, (index + 1) * 50))
+      : [[]]
+    for (let index = 0; index < batches.length; index++) {
       if (sessionIdRef.current !== activeSessId || sessionCompletedRef.current) return
-      const batch = records.slice(offset, offset + 50)
-      const { error } = await upsertWithTimeout(
-        supabase.from('answers').upsert(batch, {
-          onConflict: 'session_id,question_id',
-        })
-      )
+      const batch = batches[index]
+      const { error } = await upsertWithTimeout(supabase.rpc('save_exam_answer_patches', {
+        p_session_id: activeSessId,
+        p_patches: batch,
+        p_ensure_all: ensureAllRows && index === 0,
+      }))
       if (error) throw error
-
-      // Hapus dirty marker hanya jika tidak ada perubahan baru selama batch berjalan.
-      batch.forEach((record) => {
-        const questionId = record.question_id
-        const currentAnswer = userAnswersRef.current[questionId]
-        const savedAnswer = record.user_answer === null
-          ? undefined
-          : (typeof record.user_answer === 'string'
-              ? record.user_answer
-              : record.user_answer)
-        const currentSerialized = currentAnswer === undefined ? null : JSON.stringify(currentAnswer)
-        const savedSerialized = record.user_answer === null ? null : JSON.stringify(
-          typeof record.user_answer === 'string' &&
-          ['complex_multiple_choice', 'true_false_matrix'].includes(
-            questionsById.get(questionId)?.question_type
-          )
-            ? record.selected_answers
-            : record.user_answer
-        )
-        const sameAnswer = currentSerialized === savedSerialized
-        const sameFlag = Boolean(flaggedQuestionsRef.current[questionId]) === Boolean(record.is_flagged)
-        if (sameAnswer && sameFlag) dirtyQuestionIdsRef.current.delete(questionId)
+      batch.forEach((patch) => {
+        const id = patch.question_id
+        const sent = pendingSnapshot[id]
+        const current = pendingAnswerEditsRef.current[id]
+        if (!sent || !current) return
+        if (Object.prototype.hasOwnProperty.call(sent, 'answer')) {
+          if (patch.answer) answerBaselineRef.current[id] = patch.answer
+          if (current && Object.prototype.hasOwnProperty.call(current, 'answer')) {
+            if (JSON.stringify(current.answer) === JSON.stringify(sent.answer)) delete current.answer
+            else current.answer = { ...current.answer!, expected: patch.answer! }
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(sent, 'is_flagged')) {
+          flagBaselineRef.current[id] = Boolean(patch.is_flagged)
+          if (current && Object.prototype.hasOwnProperty.call(current, 'is_flagged')) {
+            if (JSON.stringify(current.is_flagged) === JSON.stringify(sent.is_flagged)) delete current.is_flagged
+            else current.is_flagged = { ...current.is_flagged!, expected: Boolean(patch.is_flagged) }
+          }
+        }
+        if (Object.keys(current).length === 0) {
+          delete pendingAnswerEditsRef.current[id]
+          dirtyQuestionIdsRef.current.delete(id)
+        }
       })
+      persistPendingAnswerEditsToStorage(activeSessId)
     }
-    if (sessionIdRef.current === activeSessId && dirtyQuestionIdsRef.current.size === 0) {
-      setSaveStatus('saved')
-    }
+    if (sessionIdRef.current === activeSessId && Object.keys(pendingAnswerEditsRef.current).length === 0) setSaveStatus('saved')
   }
 
   const queueAutosave = (forceAll = false) => {
@@ -294,6 +309,9 @@ function ExamEngineContent() {
         return
       } catch (error) {
         lastError = error
+        if ((error as { code?: string } | null)?.code === '40001') {
+          throw new Error('Jawaban berubah di tab atau perangkat lain. Untuk mencegah jawaban lama menimpa data terbaru, ujian belum dikirim. Muat ulang halaman untuk mengambil jawaban terbaru, lalu periksa sebelum mencoba mengirim kembali.')
+        }
         // Beri jeda bertahap agar gangguan database tidak memicu retry beruntun.
         // Cadangan lokal tetap dipertahankan sampai submit benar-benar berhasil.
         if (attempt < 2) {
@@ -304,37 +322,74 @@ function ExamEngineContent() {
     throw lastError
   }
 
-  // Update state, ref, cadangan lokal, lalu jadwalkan autosave 800 ms.
+  function safeLocalStorageGet(key: string): string | null {
+    try { return typeof window === 'undefined' ? null : window.localStorage.getItem(key) }
+    catch (error) { console.warn('Cadangan lokal tidak dapat dibaca:', error); return null }
+  }
+  function safeLocalStorageSet(key: string, value: string): boolean {
+    try { if (typeof window === 'undefined') return false; window.localStorage.setItem(key, value); return true }
+    catch (error) { console.warn('Cadangan lokal tidak dapat disimpan:', error); return false }
+  }
+  function safeLocalStorageRemove(key: string) {
+    try { if (typeof window !== 'undefined') window.localStorage.removeItem(key) }
+    catch (error) { console.warn('Cadangan lokal tidak dapat dibersihkan:', error) }
+  }
+  function getSessionLocalKeys(activeSessionId: string | null = sessionIdRef.current) {
+    return {
+      answers: activeSessionId ? 'cbt_answers_' + examId + '_' + activeSessionId : 'cbt_answers_' + examId,
+      flags: activeSessionId ? 'cbt_flags_' + examId + '_' + activeSessionId : 'cbt_flags_' + examId,
+      pending: activeSessionId ? 'cbt_pending_edits_' + examId + '_' + activeSessionId : 'cbt_pending_edits_' + examId,
+    }
+  }
+  function serializeAnswerFields(question: { question_type?: string }, raw: unknown): ExamAnswerDbFields {
+    const multi = question.question_type === 'complex_multiple_choice' || question.question_type === 'true_false_matrix'
+    return {
+      user_answer: raw === undefined || raw === null ? null : (typeof raw === 'string' ? raw : (JSON.stringify(raw) ?? null)),
+      selected_option: question.question_type === 'multiple_choice' && typeof raw === 'string' ? raw : null,
+      selected_answers: multi && raw !== undefined && raw !== null ? raw as ExamAnswerJson : null,
+    }
+  }
+
+  function persistPendingAnswerEditsToStorage(activeSessionId: string | null = sessionIdRef.current) {
+    safeLocalStorageSet(getSessionLocalKeys(activeSessionId).pending, JSON.stringify(pendingAnswerEditsRef.current))
+  }
   const updateAnswersState = (newAnswersMap: { [key: string]: any }) => {
-    const previousAnswers = userAnswersRef.current
-    const changedIds = new Set([...Object.keys(previousAnswers), ...Object.keys(newAnswersMap)])
-    changedIds.forEach((questionId) => {
-      if (JSON.stringify(previousAnswers[questionId] ?? null) !== JSON.stringify(newAnswersMap[questionId] ?? null)) {
-        dirtyQuestionIdsRef.current.add(questionId)
+    const previous = userAnswersRef.current
+    const ids = new Set([...Object.keys(previous), ...Object.keys(newAnswersMap)])
+    ids.forEach((id) => {
+      if (JSON.stringify(previous[id] ?? null) !== JSON.stringify(newAnswersMap[id] ?? null)) {
+        const pending = { ...(pendingAnswerEditsRef.current[id] || {}) }
+        const question = questionsRef.current.find((item) => item.id === id)
+        pending.answer = {
+          value: (newAnswersMap[id] === undefined ? null : newAnswersMap[id]) as ExamAnswerJson,
+          expected: Object.prototype.hasOwnProperty.call(pending.answer || {}, 'expected')
+            ? pending.answer!.expected
+            : (answerBaselineRef.current[id] ?? (question ? serializeAnswerFields(question, previous[id]) : {
+                user_answer: null, selected_option: null, selected_answers: null,
+              })),
+        }
+        pendingAnswerEditsRef.current[id] = pending
+        dirtyQuestionIdsRef.current.add(id)
       }
     })
     setUserAnswers(newAnswersMap)
     userAnswersRef.current = newAnswersMap
     setSaveStatus('saving')
-    if (examId) localStorage.setItem(getSessionLocalKeys().answers, JSON.stringify(newAnswersMap))
+    if (examId) {
+      safeLocalStorageSet(getSessionLocalKeys().answers, JSON.stringify(newAnswersMap))
+      persistPendingAnswerEditsToStorage()
+    }
     scheduleAutosave()
   }
-
-  function getSessionLocalKeys(activeSessionId: string | null = sessionIdRef.current) {
-    return {
-      answers: activeSessionId ? `cbt_answers_${examId}_${activeSessionId}` : `cbt_answers_${examId}`,
-      flags: activeSessionId ? `cbt_flags_${examId}_${activeSessionId}` : `cbt_flags_${examId}`,
-    }
-  }
-
   function clearLocalSubmissionBackup(activeSessionId: string | null) {
     const keys = getSessionLocalKeys(activeSessionId)
-    localStorage.removeItem(keys.answers)
-    localStorage.removeItem(keys.flags)
-    localStorage.removeItem(`cbt_answers_${examId}`)
-    localStorage.removeItem(`cbt_flags_${examId}`)
-    localStorage.removeItem(`cbt_start_time_${examId}`)
-    localStorage.removeItem(`cbt_pending_submit_${examId}_${activeSessionId || ''}`)
+    safeLocalStorageRemove(keys.answers)
+    safeLocalStorageRemove(keys.flags)
+    safeLocalStorageRemove(keys.pending)
+    safeLocalStorageRemove('cbt_answers_' + examId)
+    safeLocalStorageRemove('cbt_flags_' + examId)
+    safeLocalStorageRemove('cbt_start_time_' + examId)
+    safeLocalStorageRemove('cbt_pending_submit_' + examId + '_' + (activeSessionId || ''))
   }
 
   // 1. MEMUAT DATA UJIAN, BUKA/HUBUNGKAN SESI ONGOING SUPABASE, & HITUNG TIMER AKURAT
@@ -627,7 +682,17 @@ function ExamEngineContent() {
 
       const remoteAnswers: { [key: string]: any } = {}
       const remoteFlags: { [key: string]: boolean } = {}
+      const remoteAnswerRowIds = new Set<string>()
+      answerBaselineRef.current = {}
+      flagBaselineRef.current = {}
       ;(savedRows || []).forEach((row: any) => {
+        remoteAnswerRowIds.add(row.question_id)
+        answerBaselineRef.current[row.question_id] = {
+          user_answer: row.user_answer,
+          selected_option: row.selected_option,
+          selected_answers: row.selected_answers,
+        }
+        flagBaselineRef.current[row.question_id] = Boolean(row.is_flagged)
         const q = questionsRef.current.find((item) => item.id === row.question_id)
         if (!q) return
         const type = q.question_type || 'multiple_choice'
@@ -642,55 +707,93 @@ function ExamEngineContent() {
 
       let localAnswers: { [key: string]: any } = {}
       let localFlags: { [key: string]: boolean } = {}
+      const pendingRaw = safeLocalStorageGet(sessionLocalKeys.pending)
+      let hasPendingJournal = pendingRaw !== null && pendingRaw.trim().length > 0
       try {
-        const savedAns = localStorage.getItem(sessionLocalKeys.answers) ?? localStorage.getItem(legacyAnswersKey)
-        if (savedAns) localAnswers = JSON.parse(savedAns) || {}
-      } catch (e) {
-        console.error('Gagal memulihkan jawaban lokal:', e)
-        localStorage.removeItem(sessionLocalKeys.answers)
-        localStorage.removeItem(legacyAnswersKey)
+        const saved = safeLocalStorageGet(sessionLocalKeys.answers) ?? safeLocalStorageGet(legacyAnswersKey)
+        if (saved) localAnswers = JSON.parse(saved) || {}
+      } catch (error) {
+        console.error('Gagal memulihkan jawaban lokal:', error)
+        safeLocalStorageRemove(sessionLocalKeys.answers)
+        safeLocalStorageRemove(legacyAnswersKey)
       }
       try {
-        const savedFlags = localStorage.getItem(sessionLocalKeys.flags) ?? localStorage.getItem(legacyFlagsKey)
-        if (savedFlags) localFlags = JSON.parse(savedFlags) || {}
-      } catch (e) {
-        console.error('Gagal memulihkan status ragu lokal:', e)
-        localStorage.removeItem(sessionLocalKeys.flags)
+        const saved = safeLocalStorageGet(sessionLocalKeys.flags) ?? safeLocalStorageGet(legacyFlagsKey)
+        if (saved) localFlags = JSON.parse(saved) || {}
+      } catch (error) {
+        console.error('Gagal memulihkan status ragu lokal:', error)
+        safeLocalStorageRemove(sessionLocalKeys.flags)
       }
-
-      // Data lokal baru yang sudah memakai kunci sesi boleh memulihkan jawaban yang belum tersinkron.
-      // Data legacy hanya dipakai untuk mengisi jawaban yang masih kosong di server agar cache
-      // ujian/percobaan sebelumnya tidak menimpa jawaban sesi aktif.
-      const hasSessionLocalAnswers = localStorage.getItem(sessionLocalKeys.answers) !== null
+      let restoredPending = {} as Record<string, ExamPendingAnswerEdit>
+      if (pendingRaw) {
+        try {
+          const parsed = JSON.parse(pendingRaw)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) restoredPending = parsed
+        } catch (error) {
+          console.error('Jurnal perubahan jawaban lokal rusak:', error)
+          safeLocalStorageRemove(sessionLocalKeys.pending)
+          hasPendingJournal = false
+        }
+      }
       const mergedAnswers = { ...remoteAnswers }
-      Object.entries(localAnswers).forEach(([questionId, value]) => {
-        if (hasSessionLocalAnswers || remoteAnswers[questionId] === undefined || remoteAnswers[questionId] === null) {
-          mergedAnswers[questionId] = value
+      const mergedFlags = { ...remoteFlags }
+      if (!hasPendingJournal) {
+        Object.entries(localAnswers).forEach(([id, value]) => {
+          if (!remoteAnswerRowIds.has(id)) {
+            mergedAnswers[id] = value
+            restoredPending[id] = { ...(restoredPending[id] || {}), answer: { value: value as ExamAnswerJson, expected: { user_answer: null, selected_option: null, selected_answers: null } } }
+          }
+        })
+        Object.entries(localFlags).forEach(([id, value]) => {
+          if (remoteFlags[id] === undefined) {
+            mergedFlags[id] = Boolean(value)
+            restoredPending[id] = { ...(restoredPending[id] || {}), is_flagged: { value: Boolean(value), expected: Boolean(remoteFlags[id]) } }
+          }
+        })
+      }
+      Object.entries(restoredPending).forEach(([id, edit]) => {
+        if (!edit || typeof edit !== 'object') return
+        if (Object.prototype.hasOwnProperty.call(edit, 'answer')) {
+          if (!Object.prototype.hasOwnProperty.call(edit.answer || {}, 'expected')) {
+            edit.answer = {
+              value: edit.answer?.value ?? null,
+              expected: answerBaselineRef.current[id] ?? {
+                user_answer: null, selected_option: null, selected_answers: null,
+              },
+            }
+          }
+          mergedAnswers[id] = edit.answer?.value ?? null
+          dirtyQuestionIdsRef.current.add(id)
+        }
+        if (Object.prototype.hasOwnProperty.call(edit, 'is_flagged')) {
+          const flagEdit = edit.is_flagged as unknown
+          if (typeof flagEdit === 'boolean') {
+            edit.is_flagged = { value: flagEdit, expected: Boolean(remoteFlags[id]) }
+          }
+          if (edit.is_flagged) mergedFlags[id] = edit.is_flagged.value
+          dirtyQuestionIdsRef.current.add(id)
         }
       })
-      const hasLocalFlagBackup =
-        localStorage.getItem(sessionLocalKeys.flags) !== null ||
-        localStorage.getItem(legacyFlagsKey) !== null
-      const mergedFlags = hasLocalFlagBackup
-        ? { ...remoteFlags, ...localFlags }
-        : { ...remoteFlags }
-      Object.keys(mergedAnswers).forEach((questionId) => {
-        if (JSON.stringify(mergedAnswers[questionId] ?? null) !== JSON.stringify(remoteAnswers[questionId] ?? null) || Boolean(mergedFlags[questionId]) !== Boolean(remoteFlags[questionId])) {
-          dirtyQuestionIdsRef.current.add(questionId)
-        }
-      })
-      localStorage.setItem(sessionLocalKeys.answers, JSON.stringify(mergedAnswers))
-      localStorage.setItem(sessionLocalKeys.flags, JSON.stringify(mergedFlags))
+      pendingAnswerEditsRef.current = restoredPending
+      safeLocalStorageSet(sessionLocalKeys.answers, JSON.stringify(mergedAnswers))
+      safeLocalStorageSet(sessionLocalKeys.flags, JSON.stringify(mergedFlags))
+      persistPendingAnswerEditsToStorage(currentSessId)
       setUserAnswers(mergedAnswers)
       userAnswersRef.current = mergedAnswers
       setFlaggedQuestions(mergedFlags)
       flaggedQuestionsRef.current = mergedFlags
+      if (Object.keys(restoredPending).length > 0) scheduleAutosave()
     } else {
-      localStorage.removeItem(sessionLocalKeys.answers)
-      localStorage.removeItem(sessionLocalKeys.flags)
-      localStorage.removeItem(legacyAnswersKey)
-      localStorage.removeItem(legacyFlagsKey)
-      localStorage.removeItem(`cbt_start_time_${examId}`)
+      safeLocalStorageRemove(sessionLocalKeys.answers)
+      safeLocalStorageRemove(sessionLocalKeys.flags)
+      safeLocalStorageRemove(sessionLocalKeys.pending)
+      safeLocalStorageRemove(legacyAnswersKey)
+      safeLocalStorageRemove(legacyFlagsKey)
+      safeLocalStorageRemove('cbt_start_time_' + examId)
+      pendingAnswerEditsRef.current = {}
+      answerBaselineRef.current = {}
+      flagBaselineRef.current = {}
+      dirtyQuestionIdsRef.current.clear()
       setUserAnswers({})
       userAnswersRef.current = {}
       setFlaggedQuestions({})
@@ -1320,15 +1423,27 @@ function ExamEngineContent() {
 
   // Handler Ragu-Ragu
   const handleToggleFlag = (questionId: string) => {
+    const previousFlag = Boolean(flaggedQuestionsRef.current[questionId])
     const updated = {
       ...flaggedQuestionsRef.current,
-      [questionId]: !flaggedQuestionsRef.current[questionId],
+      [questionId]: !previousFlag,
     }
     flaggedQuestionsRef.current = updated
     dirtyQuestionIdsRef.current.add(questionId)
     setFlaggedQuestions(updated)
     setSaveStatus('saving')
-    if (examId) localStorage.setItem(getSessionLocalKeys().flags, JSON.stringify(updated))
+    const pending = { ...(pendingAnswerEditsRef.current[questionId] || {}) }
+    pending.is_flagged = {
+      value: Boolean(updated[questionId]),
+      expected: Object.prototype.hasOwnProperty.call(pending.is_flagged || {}, 'expected')
+        ? (pending.is_flagged?.expected ?? (flagBaselineRef.current[questionId] ?? previousFlag))
+        : (flagBaselineRef.current[questionId] ?? previousFlag),
+    }
+    pendingAnswerEditsRef.current[questionId] = pending
+    if (examId) {
+      safeLocalStorageSet(getSessionLocalKeys().flags, JSON.stringify(updated))
+      persistPendingAnswerEditsToStorage()
+    }
     scheduleAutosave()
   }
 
@@ -1378,7 +1493,7 @@ function ExamEngineContent() {
     const submitIntentKey = `cbt_pending_submit_${examId}_${sessionIdRef.current}`
     // Persist the student's explicit submit intent before the first network request.
     try {
-      localStorage.setItem(submitIntentKey, JSON.stringify({
+      safeLocalStorageSet(submitIntentKey, JSON.stringify({
         sessionId: sessionIdRef.current,
         requestedAt: new Date().toISOString(),
       }))
@@ -1519,7 +1634,7 @@ function ExamEngineContent() {
     }
 
     const pendingKey = `cbt_pending_submit_${examId}_${sessionId}`
-    const pendingRaw = localStorage.getItem(pendingKey)
+    const pendingRaw = safeLocalStorageGet(pendingKey)
     if (!pendingRaw || pendingSubmitRecoveryAttemptedRef.current) return
 
     try {
