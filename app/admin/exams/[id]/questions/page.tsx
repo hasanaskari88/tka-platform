@@ -781,15 +781,59 @@ function BankSoalContent() {
     }
 
     if (editingQuestion) {
+      // Samakan perlindungan edit manual dengan Quick Edit:
+      // beri tahu guru jika soal sudah memiliki jawaban historis.
+      const targetMode = exam?.target_mode || 'BOTH'
+      let examAnswerCount = 0
+      let practiceAnswerCount = 0
+
+      if (targetMode !== 'PRACTICE_ONLY') {
+        const { count, error } = await supabase
+          .from('answers')
+          .select('id', { count: 'exact', head: true })
+          .eq('question_id', editingQuestion.id)
+        if (error) {
+          alert(`Tidak dapat memeriksa riwayat ujian: ${error.message}`)
+          return
+        }
+        examAnswerCount = count || 0
+      }
+
+      if (targetMode !== 'EXAM_ONLY') {
+        const { count, error } = await supabase
+          .from('practice_attempt_answers')
+          .select('id', { count: 'exact', head: true })
+          .eq('question_id', editingQuestion.id)
+        if (error) {
+          alert(`Tidak dapat memeriksa riwayat latihan: ${error.message}`)
+          return
+        }
+        practiceAnswerCount = count || 0
+      }
+
+      const totalHistoricalAnswers = examAnswerCount + practiceAnswerCount
+      if (totalHistoricalAnswers > 0) {
+        const historySummary = [
+          examAnswerCount > 0 ? `${examAnswerCount} jawaban ujian` : '',
+          practiceAnswerCount > 0 ? `${practiceAnswerCount} jawaban latihan` : '',
+        ].filter(Boolean).join(' dan ')
+        const proceed = confirm(
+          `Soal ini sudah memiliki ${historySummary}.\\n\\n` +
+          'Perubahan isi atau kunci tidak menghapus jawaban dan nilai tersimpan, tetapi dapat memengaruhi penilaian jika jawaban dihitung ulang di kemudian hari. Lanjutkan?'
+        )
+        if (!proceed) return
+      }
+
       const { error } = await supabase
         .from('questions')
         .update(payload)
         .eq('id', editingQuestion.id)
+        .eq('exam_id', examId)
 
       if (error) {
         alert(`Gagal memperbarui: ${error.message}`)
       } else {
-        alert('✅ Data berhasil diperbarui!')
+        alert('✅ Data berhasil diperbarui! Jawaban dan nilai historis tidak dihapus.')
         setIsModalOpen(false)
         fetchExamAndQuestions(false)
       }
