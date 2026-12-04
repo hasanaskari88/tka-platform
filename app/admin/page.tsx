@@ -54,6 +54,7 @@ export default function AdminDashboardPage() {
   const [studentsOpen,setStudentsOpen]=useState(false)
   const detailsRequestedRef=useRef(false)
   const loadQueuedRef=useRef(false)
+  const detailsLoadedRef=useRef(false)
   const [classFilter,setClassFilter]=useState('ALL')
   const [search,setSearch]=useState('')
   const [sort,setSort]=useState('name')
@@ -205,11 +206,11 @@ export default function AdminDashboardPage() {
           return [{id:session.id,examId:session.exam_id,userId:session.user_id,studentName:profile?.full_name||profile?.username||'Peserta',classCode:profile?.class_code||'—',examTitle:examInfo?.title||'Paket ujian',status:session.status,unfinished,isExpired,ungradedEssayCount:ungraded.length,startTime:session.start_time||''}]
         }).sort((a:any,b:any)=>Number(b.ungradedEssayCount>0)-Number(a.ungradedEssayCount>0))
         setPendingWork(pending)
+        detailsLoadedRef.current=true
         setStudents((p.data||[]).map((r:any)=>{
           const a=byPractice.get(r.id)||{xp:0,count:0,best:0},b=byExam.get(r.id)||{sum:0,count:0}
           return {id:r.id,full_name:r.full_name,username:r.username,class_code:r.class_code,xp:Number(r.xp||0),level:Number(r.level||1),practiceXp:a.xp,practiceAttempts:a.count,practiceBest:a.best,examCount:b.count,examAverage:b.count?Math.round(b.sum/b.count):0}
         }))
-        setStats({exams:ec.count||0,questions:qc.count||0,materials:mc.count||0,announcements:ac.count||0})
       }catch(e:any){if(active)setWarning(e?.message||'Gagal memuat dashboard.')}
       finally{
         if(active){setLoading(false);setRefreshing(false)}
@@ -218,7 +219,7 @@ export default function AdminDashboardPage() {
       }
     }
     refreshDashboardRef.current=()=>{void load(true)}
-    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;if(loadInProgressRef.current)loadQueuedRef.current=true;else void load(false)}
+    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;if(detailsLoadedRef.current)return;if(loadInProgressRef.current)loadQueuedRef.current=true;else void load(false)}
     void load()
     // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
     // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
@@ -229,16 +230,16 @@ export default function AdminDashboardPage() {
   },[])
 
   const classes=useMemo(()=>[...new Set(students.map(s=>s.class_code).filter(Boolean) as string[])].sort(),[students])
-  const scoped=useMemo(()=>students.filter(s=>classFilter==='ALL'||s.class_code===classFilter),[students,classFilter])
+  const scoped=useMemo(()=>studentsOpen?students.filter(s=>classFilter==='ALL'||s.class_code===classFilter):[],[students,studentsOpen,classFilter])
   const visible=useMemo(()=>scoped.filter(s=>{const q=search.toLowerCase().trim();return !q||String(s.full_name||'').toLowerCase().includes(q)||String(s.username||'').toLowerCase().includes(q)}).sort((a,b)=>sort==='xp'?b.xp-a.xp:sort==='practice'?b.practiceXp-a.practiceXp:sort==='exam'?b.examAverage-a.examAverage:String(a.full_name||'').localeCompare(String(b.full_name||''),'id')),[scoped,search,sort])
   const pageCount=Math.max(1,Math.ceil(visible.length/pageSize)),currentPage=Math.min(page,pageCount),pageRows=visible.slice((currentPage-1)*pageSize,currentPage*pageSize)
   const studentMap=new Map(students.map(s=>[s.id,s]))
   const activityDate=(row:any)=>{const raw=row.start_time??row.created_at??row.started_at??row.createdAt;const time=raw?new Date(raw).getTime():NaN;return Number.isFinite(time)?time:null}
   const inSelectedPeriod=(row:any)=>{if(dashboardPeriod==='all')return true;const time=activityDate(row);if(time===null)return false;if(dashboardPeriod==='7')return time>=Date.now()-7*86400000;if(dashboardPeriod==='30')return time>=Date.now()-30*86400000;const from=periodFrom?new Date(periodFrom+'T00:00:00').getTime():null;const to=periodTo?new Date(periodTo+'T23:59:59.999').getTime():null;return (from===null||time>=from)&&(to===null||time<=to)}
-  const analyticsExamRows=examRows.filter(row=>inSelectedPeriod(row)&&(analyticsClass==='ALL'||studentMap.get(row.user_id)?.class_code===analyticsClass))
-  const analyticsPracticeRows=practiceRows.filter(row=>inSelectedPeriod(row)&&(analyticsClass==='ALL'||studentMap.get(row.user_id)?.class_code===analyticsClass))
-  const rankingExamRows=examRows.filter(row=>inSelectedPeriod(row))
-  const rankingPracticeRows=practiceRows.filter(row=>inSelectedPeriod(row))
+  const analyticsExamRows=activityOpen?examRows.filter(row=>inSelectedPeriod(row)&&(analyticsClass==='ALL'||studentMap.get(row.user_id)?.class_code===analyticsClass)):[]
+  const analyticsPracticeRows=activityOpen?practiceRows.filter(row=>inSelectedPeriod(row)&&(analyticsClass==='ALL'||studentMap.get(row.user_id)?.class_code===analyticsClass)):[]
+  const rankingExamRows=rankingOpen?examRows.filter(row=>inSelectedPeriod(row)):[]
+  const rankingPracticeRows=rankingOpen?practiceRows.filter(row=>inSelectedPeriod(row)):[]
   const metaMap=new Map(examMeta.map(e=>[e.id,e]))
   const rankExam=rankScope==='exam'&&rankExamId!=='ALL'?rankExamId:null
   const eligiblePractice=rankingPracticeRows.filter(r=>{
