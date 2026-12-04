@@ -45,6 +45,7 @@ export default function AdminDashboardPage() {
   const [pendingFilter,setPendingFilter]=useState<'ALL'|'UNFINISHED'|'UNGRADED'>('ALL')
   const [pendingView,setPendingView]=useState<'PACKAGE'|'STUDENT'>('PACKAGE')
   const [pendingOpen,setPendingOpen]=useState(false)
+  const pendingOpenRef=useRef(false)
   const [pendingPage,setPendingPage]=useState(1)
   const pendingPageSize=6
   const [pendingSort,setPendingSort]=useState<'priority'|'student'|'class'|'title'>('priority')
@@ -78,6 +79,7 @@ export default function AdminDashboardPage() {
   const [studentPracticeGraphSort,setStudentPracticeGraphSort]=useState('xp')
   const [studentExamGraphSort,setStudentExamGraphSort]=useState('average')
   monitorOpenRef.current=pendingOpen||liveOpen
+  pendingOpenRef.current=pendingOpen
 
   useEffect(()=>{
     let active=true
@@ -129,7 +131,9 @@ export default function AdminDashboardPage() {
         const [p,pr,qmeta]=await Promise.all([
           fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
           fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('id,user_id,exam_id,status,total_xp,score,created_at,started_at').order('id').range(from,to)),
-          fetchAllRows<any>((from,to)=>db.from('questions').select('id,exam_id,question_type').order('id').range(from,to)),
+          pendingOpenRef.current
+            ? fetchAllRows<any>((from,to)=>db.from('questions').select('id,exam_id,question_type').order('id').range(from,to))
+            : Promise.resolve({data:[],error:null}),
         ])
         const ex=await fetchAllRows<any>((from,to)=>db.from('exam_sessions').select('id,user_id,exam_id,status,start_time,score,score_override,paused_duration_seconds,paused_at,extra_time_seconds').order('id').range(from,to))
         if(!active)return
@@ -146,7 +150,7 @@ export default function AdminDashboardPage() {
         // Ambil semua jawaban essay secara bertahap; filter question_id saja tidak
         // menghilangkan batas 1.000 baris dari PostgREST.
         const sessionIds=ex.data.map((session:any)=>session.id).filter(Boolean)
-        const answerResult=essayQuestionIds.length&&sessionIds.length
+        const answerResult=pendingOpenRef.current&&essayQuestionIds.length&&sessionIds.length
           ? await fetchAllRows<any>((from,to)=>db.from('answers')
               .select('session_id,question_id,user_answer,selected_answers,selected_option,teacher_score')
               .in('session_id',sessionIds)
@@ -184,7 +188,7 @@ export default function AdminDashboardPage() {
         })
         const answerMap=new Map<string,any>()
         ;(answerResult.data||[]).forEach((answer:any)=>answerMap.set(answer.session_id+'|'+answer.question_id,answer))
-        const pending=exams.flatMap((session:any)=>{
+        const pending=pendingOpenRef.current?exams.flatMap((session:any)=>{
           const examInfo=meta.find((item:any)=>item.id===session.exam_id)
           const durationSeconds=(Number(examInfo?.duration_minutes)||15)*60
           const startMs=session.start_time?new Date(session.start_time).getTime():0
@@ -207,8 +211,8 @@ export default function AdminDashboardPage() {
           if(!unfinished&&!ungraded.length)return []
           const profile:any=profileMap.get(session.user_id)
           return [{id:session.id,examId:session.exam_id,userId:session.user_id,studentName:profile?.full_name||profile?.username||'Peserta',classCode:profile?.class_code||'—',examTitle:examInfo?.title||'Paket ujian',status:session.status,unfinished,isExpired,ungradedEssayCount:ungraded.length,startTime:session.start_time||''}]
-        }).sort((a:any,b:any)=>Number(b.ungradedEssayCount>0)-Number(a.ungradedEssayCount>0))
-        setPendingWork(pending)
+        }).sort((a:any,b:any)=>Number(b.ungradedEssayCount>0)-Number(a.ungradedEssayCount>0)):[]
+        if(pendingOpenRef.current)setPendingWork(pending)
         detailsLoadedRef.current=true
         setDetailsLoaded(true)
         setStudents((p.data||[]).map((r:any)=>{
@@ -389,7 +393,7 @@ export default function AdminDashboardPage() {
     </header>
     {warning&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</div>}
     <section className={`rounded-2xl border p-3 shadow-sm transition-colors md:p-4 ${hasPendingActions?'border-rose-300 bg-rose-50/90 shadow-rose-100':'border-emerald-200 bg-emerald-50/80 shadow-emerald-100'}`}>
-      <button type="button" onClick={()=>{setPendingOpen(!pendingOpen);if(!pendingOpen)refreshCurrentDataRef.current()}} aria-expanded={pendingOpen} className="flex w-full items-center justify-between gap-3 text-left">
+      <button type="button" onClick={()=>{const next=!pendingOpen;pendingOpenRef.current=next;setPendingOpen(next);if(next){if(detailsLoadedRef.current){detailsLoadedRef.current=false;setDetailsLoaded(false);detailsRequestedRef.current=true;refreshDashboardRef.current()}else refreshCurrentDataRef.current()}}} aria-expanded={pendingOpen} className="flex w-full items-center justify-between gap-3 text-left">
         <span><span className={`flex items-center gap-2 text-base font-black ${hasPendingActions?'text-rose-900':'text-emerald-900'}`}>{hasPendingActions?<AlertCircle size={18}/>:<CheckCircle2 size={18}/>}Perlu Ditindaklanjuti</span><span className={`mt-1 block text-[11px] ${hasPendingActions?'text-rose-700':'text-emerald-700'}`}>{hasPendingActions?'Ada pekerjaan yang memerlukan perhatian. Periksa sesi dan penilaian berikut.':'Semua tertangani. Tidak ada sesi tertunda atau essay yang menunggu penilaian.'}</span></span>
         <span className="flex shrink-0 items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-black ${hasPendingActions?'bg-rose-600 text-white':'bg-emerald-100 text-emerald-800'}`}>{pendingWork.length} item</span><span className={`text-lg ${hasPendingActions?'text-rose-600':'text-emerald-600'}`}>{pendingOpen?'▲':'▼'}</span></span>
       </button>
