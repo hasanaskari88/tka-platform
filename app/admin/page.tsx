@@ -94,7 +94,7 @@ export default function AdminDashboardPage() {
           baseData=await dedupeBrowserRequest(cacheKey,async()=>{
             const [p,pr,em,ec,qc,qmeta,mc,ac]=await Promise.all([
               fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
-              // select * mempertahankan kompatibilitas credited_xp tanpa menambah kolom asumsi.
+              // Ambil hanya kolom yang benar-benar dipakai dashboard.
               fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('id,user_id,exam_id,status,total_xp,score,created_at,started_at').order('id').range(from,to)),
               fetchAllRows<ExamMeta>((from,to)=>db.from('exams').select('id,title,subtest,target_mode,activity_type,duration_minutes').order('id').range(from,to)),
               db.from('exams').select('id',{count:'exact',head:true}),
