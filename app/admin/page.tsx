@@ -40,6 +40,7 @@ export default function AdminDashboardPage() {
   const refreshDashboardRef=useRef<()=>void>(()=>{})
   const refreshCurrentDataRef=useRef<()=>void>(()=>{})
   const monitorOpenRef=useRef(false)
+  const detailsPanelOpenRef=useRef(false)
   const [warning,setWarning]=useState('')
   const [pendingWork,setPendingWork]=useState<any[]>([])
   const [pendingFilter,setPendingFilter]=useState<'ALL'|'UNFINISHED'|'UNGRADED'>('ALL')
@@ -79,6 +80,7 @@ export default function AdminDashboardPage() {
   const [studentPracticeGraphSort,setStudentPracticeGraphSort]=useState('xp')
   const [studentExamGraphSort,setStudentExamGraphSort]=useState('average')
   monitorOpenRef.current=pendingOpen||liveOpen
+  detailsPanelOpenRef.current=pendingOpen||liveOpen||activityOpen||rankingOpen||studentsOpen
   pendingOpenRef.current=pendingOpen
 
   useEffect(()=>{
@@ -226,7 +228,6 @@ export default function AdminDashboardPage() {
     }
     refreshDashboardRef.current=()=>{void load(true)}
     refreshCurrentDataRef.current=()=>{
-      const wasDetailsLoaded=detailsLoadedRef.current
       detailsRequestedRef.current=true
       detailsLoadedRef.current=false
       setDetailsLoaded(false)
@@ -235,11 +236,26 @@ export default function AdminDashboardPage() {
       }else void load(false)
     }
     void load()
-    // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
-    // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
-    // saat dashboard dibiarkan terbuka.
+    // Ringkasan diperbarui tiap 5 menit. Saat panel detail terbuka, data detail
+    // ikut diperbarui; untuk Perlu Ditindaklanjuti/Live Monitor dipakai interval
+    // 2 menit. Hanya berjalan ketika tab dashboard terlihat.
+    const summaryRefresh=window.setInterval(()=>{
+      if(document.visibilityState!=='visible'||monitorOpenRef.current||loadInProgressRef.current)return
+      if(detailsPanelOpenRef.current)refreshCurrentDataRef.current()
+      else{
+        detailsRequestedRef.current=false
+        void load(false)
+      }
+    },5*60*1000)
+    const monitoringRefresh=window.setInterval(()=>{
+      if(document.visibilityState==='visible'&&monitorOpenRef.current&&!loadInProgressRef.current){
+        refreshCurrentDataRef.current()
+      }
+    },2*60*1000)
     return()=>{
       active=false
+      window.clearInterval(summaryRefresh)
+      window.clearInterval(monitoringRefresh)
     }
   },[])
 
