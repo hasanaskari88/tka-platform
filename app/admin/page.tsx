@@ -231,7 +231,7 @@ export default function AdminDashboardPage() {
       detailsLoadedRef.current=false
       setDetailsLoaded(false)
       if(loadInProgressRef.current){
-        if(wasDetailsLoaded)loadQueuedRef.current=true
+        if(baseReadyRef.current)loadQueuedRef.current=true
       }else void load(false)
     }
     void load()
