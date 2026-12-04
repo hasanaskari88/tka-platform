@@ -49,6 +49,10 @@ export default function AdminDashboardPage() {
   const pendingPageSize=6
   const [pendingSort,setPendingSort]=useState<'priority'|'student'|'class'|'title'>('priority')
   const [liveOpen,setLiveOpen]=useState(false)
+  const [activityOpen,setActivityOpen]=useState(false)
+  const [rankingOpen,setRankingOpen]=useState(false)
+  const [studentsOpen,setStudentsOpen]=useState(false)
+  const detailsRequestedRef=useRef(false)
   const [classFilter,setClassFilter]=useState('ALL')
   const [search,setSearch]=useState('')
   const [sort,setSort]=useState('name')
@@ -85,32 +89,38 @@ export default function AdminDashboardPage() {
           const {data:currentProfile}=await db.from('profiles').select('full_name,role,avatar_url').eq('id',currentUser.id).maybeSingle()
           if(active)setTeacherProfile({full_name:currentProfile?.full_name||null,role:currentProfile?.role||null,avatar_url:currentProfile?.avatar_url||null,email:currentUser.email||null})
         }
-        const cacheKey='private:admin-dashboard:'+String(currentUser?.id||'unknown')+':base:v1'
+        const cacheKey='private:admin-dashboard:'+String(currentUser?.id||'unknown')+':base:v2'
         const cachedBase=readMemoryCache<any>(cacheKey)
         let baseData:any
         if(cachedBase?.isFresh&&!forceRefresh){
           baseData=cachedBase.value
         }else{
           baseData=await dedupeBrowserRequest(cacheKey,async()=>{
-            const [p,pr,em,ec,qc,qmeta,mc,ac]=await Promise.all([
-              fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
-              // Ambil hanya kolom yang benar-benar dipakai dashboard.
-              fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('id,user_id,exam_id,status,total_xp,score,created_at,started_at').order('id').range(from,to)),
+            const [em,ec,qc,mc,ac]=await Promise.all([
               fetchAllRows<ExamMeta>((from,to)=>db.from('exams').select('id,title,subtest,target_mode,activity_type,duration_minutes').order('id').range(from,to)),
               db.from('exams').select('id',{count:'exact',head:true}),
               db.from('questions').select('id',{count:'exact',head:true}),
-              fetchAllRows<any>((from,to)=>db.from('questions').select('id,exam_id,question_type').order('id').range(from,to)),
               db.from('study_materials').select('id',{count:'exact',head:true}),
               db.from('announcements').select('id',{count:'exact',head:true}),
             ])
-            return {p,pr,em,ec,qc,qmeta,mc,ac}
+            return {em,ec,qc,mc,ac}
           })
           const hasBaseErrors=[baseData.p?.error,baseData.pr?.error,baseData.em?.error,baseData.ec?.error,baseData.qc?.error,baseData.qmeta?.error,baseData.mc?.error,baseData.ac?.error].some(Boolean)
           if(!hasBaseErrors)writeMemoryCache(cacheKey,baseData,5*60*1000)
         }
-        const {p,pr,em,ec,qc,qmeta,mc,ac}=baseData
-        // Sesi ujian selalu dibaca terbaru agar daftar tindak lanjut dan monitor
-        // tidak tertahan oleh cache ringkasan lima menit.
+        const {em,ec,qc,mc,ac}=baseData
+        if(em.error)throw em.error
+        setExamMeta(em.data||[])
+        if(!detailsRequestedRef.current){
+          if(active){setLoading(false);setRefreshing(false)}
+          return
+        }
+        // Data besar baru diminta ketika guru membuka salah satu panel detail.
+        const [p,pr,qmeta]=await Promise.all([
+          fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
+          fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('id,user_id,exam_id,status,total_xp,score,created_at,started_at').order('id').range(from,to)),
+          fetchAllRows<any>((from,to)=>db.from('questions').select('id,exam_id,question_type').order('id').range(from,to)),
+        ])
         const ex=await fetchAllRows<any>((from,to)=>db.from('exam_sessions').select('id,user_id,exam_id,status,start_time,score,score_override,paused_duration_seconds,paused_at,extra_time_seconds').order('id').range(from,to))
         if(!active)return
         if(p.error)throw p.error
@@ -201,7 +211,7 @@ export default function AdminDashboardPage() {
       }
     }
     refreshDashboardRef.current=()=>{void load(true)}
-    refreshCurrentDataRef.current=()=>{void load(false)}
+    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;void load(false)}
     void load()
     // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
     // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
