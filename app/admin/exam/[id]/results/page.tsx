@@ -235,6 +235,10 @@ function ExamResultsContent() {
   const [showItemAnalysis, setShowItemAnalysis] = useState(false)
   const [showParticipantList, setShowParticipantList] = useState(true)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshInFlightRef = useRef(false)
+  const lastAnswerSyncAtRef = useRef<string | null>(null)
+  const profileCacheRef = useRef<Map<string, any>>(new Map())
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'completed' | 'ongoing' | 'paused'>('ALL')
 
@@ -341,72 +345,83 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
   // =========================================================================
   // 📌 FUNGSI UTAMA: LOAD DATA (MENGAMBIL & MENGOLAH DATA DARI SUPABASE)
   // =========================================================================
-  const loadData = async () => {
+  const loadData = async (refreshOnly = false) => {
     // -----------------------------------------------------------------------
     // 🔹 SEKSI 1: VALIDASI KONEKSI & INISIALISASI SUPABASE
     // -----------------------------------------------------------------------
     if (!examId) return // Pembatalan jika ID Ujian tidak ditemukan di URL
+    const syncStartedAt = new Date().toISOString()
     const supabase = createClient() // Inisialisasi client Supabase
 
-    // Penugasan wali kelas hanya menentukan filter prioritas awal.
-    // Ini TIDAK membatasi akses: semua kelas tetap tersedia di pilihan filter.
-    const { data: authData } = await supabase.auth.getUser()
-    let currentTeacherClasses: string[] = []
-
-    if (authData.user) {
-      const { data: assignmentRows, error: assignmentError } = await supabase
-        .from('teacher_signatories')
-        .select('class_code')
-        .eq('user_id', authData.user.id)
-        .eq('position', 'class_teacher')
-        .eq('is_active', true)
-
-      if (!assignmentError) {
-        currentTeacherClasses = Array.from(
-          new Set(
-            (assignmentRows || [])
-              .map((row: any) => String(row.class_code || '').trim())
-              .filter(Boolean)
+    if (!refreshOnly) {
+      // Penugasan wali kelas hanya menentukan filter prioritas awal.
+      // Ini TIDAK membatasi akses: semua kelas tetap tersedia di pilihan filter.
+      const { data: authData } = await supabase.auth.getUser()
+      let currentTeacherClasses: string[] = []
+  
+      if (authData.user) {
+        const { data: assignmentRows, error: assignmentError } = await supabase
+          .from('teacher_signatories')
+          .select('class_code')
+          .eq('user_id', authData.user.id)
+          .eq('position', 'class_teacher')
+          .eq('is_active', true)
+  
+        if (!assignmentError) {
+          currentTeacherClasses = Array.from(
+            new Set(
+              (assignmentRows || [])
+                .map((row: any) => String(row.class_code || '').trim())
+                .filter(Boolean)
+            )
           )
-        )
+        }
       }
-    }
-
-    setAssignedClassCodes(currentTeacherClasses)
-
-    // Satu kelas: pilih otomatis. Beberapa kelas: prioritaskan seluruh kelas tugas.
-    // Akun tanpa penugasan tetap memulai dari semua kelas.
-    if (!classFilterInitializedRef.current) {
-      if (currentTeacherClasses.length === 1) {
-        setFilterClass(currentTeacherClasses[0])
-      } else if (currentTeacherClasses.length > 1) {
-        setFilterClass('ASSIGNED')
+  
+      setAssignedClassCodes(currentTeacherClasses)
+  
+      // Satu kelas: pilih otomatis. Beberapa kelas: prioritaskan seluruh kelas tugas.
+      // Akun tanpa penugasan tetap memulai dari semua kelas.
+      if (!classFilterInitializedRef.current) {
+        if (currentTeacherClasses.length === 1) {
+          setFilterClass(currentTeacherClasses[0])
+        } else if (currentTeacherClasses.length > 1) {
+          setFilterClass('ASSIGNED')
+        }
+        classFilterInitializedRef.current = true
       }
-      classFilterInitializedRef.current = true
+  
     }
 
     // -----------------------------------------------------------------------
     // 🔹 SEKSI 2: QUERY DATA UTAMA DARI DATABASE (PARALEL/BERURUTAN)
     // -----------------------------------------------------------------------
     // 1. Ambil Informasi/Metadata Ujian (Judul, Subtes, dll)
-    const { data: examData } = await supabase
-      .from('exams')
-      .select('*')
-      .eq('id', examId)
-      .single()
+    let examData: any = exam
+    let questionData: any[] = questions
 
-    // 2. Ambil Daftar Soal Ujian (Diurutkan berdasarkan waktu pembuatan)
-    const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(examId)}`, {
-      method: 'GET',
-      cache: 'no-store',
-    })
-    const questionPayload = await questionResponse.json().catch(() => null)
-    if (!questionResponse.ok) {
-      throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+    if (!refreshOnly) {
+      const { data: initialExamData, error: examError } = await supabase
+        .from('exams')
+        .select('*')
+        .eq('id', examId)
+        .single()
+      if (examError) throw new Error(`Gagal memuat metadata ujian: ${examError.message}`)
+      examData = initialExamData
+
+      // Soal dan metadata relatif tetap; hanya dimuat pada pembukaan halaman.
+      const questionResponse = await fetch(`/api/admin/exam/questions?examId=${encodeURIComponent(examId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+      })
+      const questionPayload = await questionResponse.json().catch(() => null)
+      if (!questionResponse.ok) {
+        throw new Error(questionPayload?.error || 'Gagal memuat soal dan kunci jawaban.')
+      }
+      questionData = Array.isArray(questionPayload?.questions)
+        ? questionPayload.questions
+        : []
     }
-    const questionData: any[] = Array.isArray(questionPayload?.questions)
-      ? questionPayload.questions
-      : []
 
     // 3. Ambil Sesi Pengerjaan Siswa (Diurutkan dari siswa yang terbaru selesai)
     const { data: sessionData } = await supabase
@@ -415,27 +430,60 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
       .eq('exam_id', examId)
       .order('created_at', { ascending: false })
 
-    // 4. Ambil Profil Seluruh Siswa (Untuk pencocokan Nama & Kelas)
-    const { data: profileData } = await supabase.from('profiles').select('id, full_name, username, class_code')
-
-    // 5. Ambil seluruh jawaban per sesi dengan pagination.
-    // Tidak menggunakan created_at karena kolom tersebut tidak tersedia di tabel answers.
+    // Profil dibatasi hanya untuk peserta pada paket ujian ini, bukan seluruh tabel profiles.
     const sessionIds = (sessionData || []).map((s) => s.id)
+    const participantIds = Array.from(new Set(
+      (sessionData || []).map((s) => s.user_id).filter(Boolean)
+    ))
+    let profileData: any[] = []
+    if (participantIds.length > 0) {
+      const { data, error: profileError } = await supabase
+        .from('profiles')
+        .select('id, full_name, username, class_code')
+        .in('id', participantIds)
+      if (profileError) throw new Error(`Gagal memuat profil peserta: ${profileError.message}`)
+      profileData = data || []
+    }
+
+    // 5. Muat jawaban dengan batas halaman. Saat reload, ambil hanya baris baru/berubah
+    // berdasarkan updated_at; jawaban sesi baru tetap dimuat lengkap.
     const answerData: any[] = []
     const answerPageSize = 500
+    const previousSessionIds = new Set(sessions.map((s) => s.id))
+    const mergedAnswers = new Map<string, any>()
+
+    if (refreshOnly) {
+      sessions.forEach((session) => {
+        (session.rawAnswers || []).forEach((answer: any) => {
+          if (sessionIds.includes(session.id)) {
+            mergedAnswers.set(`${answer.session_id}:${answer.question_id}`, answer)
+          }
+        })
+      })
+    }
+
+    const overlapFrom = lastAnswerSyncAtRef.current
+      ? new Date(new Date(lastAnswerSyncAtRef.current).getTime() - 2000).toISOString()
+      : null
 
     for (const sessionId of sessionIds) {
+      const isNewSession = !refreshOnly || !previousSessionIds.has(sessionId)
       let answerOffset = 0
       let hasMoreAnswers = true
 
       while (hasMoreAnswers) {
-        const { data: answerPage, error: answerPageError } = await supabase
+        let answerQuery = supabase
           .from('answers')
-          .select('*')
+          .select('id, session_id, question_id, user_answer, selected_answers, selected_option, teacher_score, teacher_bonus, updated_at')
           .eq('session_id', sessionId)
           .order('question_id', { ascending: true })
           .range(answerOffset, answerOffset + answerPageSize - 1)
 
+        if (refreshOnly && !isNewSession && overlapFrom) {
+          answerQuery = answerQuery.gte('updated_at', overlapFrom)
+        }
+
+        const { data: answerPage, error: answerPageError } = await answerQuery
         if (answerPageError) {
           throw new Error(
             `Gagal memuat jawaban peserta (sesi ${sessionId}, baris mulai ${answerOffset}): ${answerPageError.message}`
@@ -443,24 +491,28 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         }
 
         const currentPage = answerPage || []
-        answerData.push(...currentPage)
+        currentPage.forEach((answer: any) => {
+          mergedAnswers.set(`${answer.session_id}:${answer.question_id}`, answer)
+        })
         hasMoreAnswers = currentPage.length === answerPageSize
         answerOffset += answerPageSize
       }
     }
 
+    answerData.push(...mergedAnswers.values())
+
     console.info(
-      `[Hasil Ujian] Berhasil memuat ${answerData.length} jawaban dari ${sessionIds.length} sesi.`
+      refreshOnly
+        ? `[Hasil Ujian] Reload selektif: ${answerData.length} jawaban tersinkron untuk ${sessionIds.length} sesi.`
+        : `[Hasil Ujian] Berhasil memuat ${answerData.length} jawaban dari ${sessionIds.length} sesi.`
     )
 
     // -----------------------------------------------------------------------
     // 🔹 SEKSI 3: PEMBUATAN STRUKTUR PETA MEMORI (MAP LOOKUP O(1))
     // -----------------------------------------------------------------------
     // Memetakan Data Profil berdasarkan `user_id` agar pencarian data siswa cepat
-    const profileMap = new Map()
-    if (profileData) {
-      profileData.forEach((p) => profileMap.set(p.id, p))
-    }
+    const profileMap = profileCacheRef.current
+    profileData.forEach((p) => profileMap.set(p.id, p))
 
     // Memetakan Rincian Jawaban berdasarkan `session_id` pengerjaan
     const answerMap = new Map<string, any[]>()
@@ -745,7 +797,26 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     if (questionData) setQuestions(questionData)
     setSessions(processedSessions)
     setItemAnalysisList(analysisList)
+    lastAnswerSyncAtRef.current = syncStartedAt
     setLoading(false) // Mematikan status loading pada antarmuka
+    setRefreshing(false)
+  }
+
+  // Reload manual: sesi diperiksa ulang, jawaban hanya mengambil perubahan sejak sinkronisasi terakhir.
+  // Soal/metadata tidak diunduh ulang. Satu proses reload aktif pada satu waktu.
+  const refreshData = async () => {
+    if (refreshInFlightRef.current) return
+    refreshInFlightRef.current = true
+    setRefreshing(true)
+    try {
+      await loadData(true)
+    } catch (error) {
+      console.error('[Hasil Ujian] Reload selektif gagal:', error)
+      window.alert(error instanceof Error ? error.message : 'Gagal memperbarui data hasil ujian.')
+    } finally {
+      refreshInFlightRef.current = false
+      setRefreshing(false)
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1496,7 +1567,7 @@ const handleSaveAllQuestionScores = async () => {
     await supabase.from('exam_sessions').delete().eq('id', sessionId)
     setSelectedSessionIds((prev) => prev.filter((id) => id !== sessionId))
     setIsDeleting(false)
-    loadData()
+    refreshData()
   }
 
   // 🗑️ METODE HAPUS TERPILIH (BULK DELETE)
@@ -1509,7 +1580,7 @@ const handleSaveAllQuestionScores = async () => {
     await supabase.from('exam_sessions').delete().in('id', selectedSessionIds)
     setSelectedSessionIds([])
     setIsDeleting(false)
-    loadData()
+    refreshData()
   }
 
   // 🗑️ METODE HAPUS SEMUA (RESET TOTAL)
@@ -1525,7 +1596,7 @@ const handleSaveAllQuestionScores = async () => {
     }
     setSelectedSessionIds([])
     setIsDeleting(false)
-    loadData()
+    refreshData()
   }
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1801,7 +1872,16 @@ const handleSaveAllQuestionScores = async () => {
             </p>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={refreshData}
+              disabled={refreshing || loading}
+              title="Perbarui sesi peserta dan jawaban yang berubah tanpa memuat ulang soal"
+              className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {refreshing ? 'Memperbarui...' : '↻ Muat Ulang'}
+            </button>
             <button
               onClick={handleExportToExcel}
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm flex items-center space-x-1.5"
