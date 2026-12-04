@@ -435,12 +435,17 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     const participantIds = Array.from(new Set(
       (sessionData || []).map((s) => s.user_id).filter(Boolean)
     ))
+    // Pada reload, profil yang sudah tersimpan di cache tidak diminta ulang.
+    // Hanya peserta baru yang profilnya belum tersedia yang perlu diambil.
+    const profileIdsToFetch = refreshOnly
+      ? participantIds.filter((userId) => !profileCacheRef.current.has(userId))
+      : participantIds
     let profileData: any[] = []
-    if (participantIds.length > 0) {
+    if (profileIdsToFetch.length > 0) {
       const { data, error: profileError } = await supabase
         .from('profiles')
         .select('id, full_name, username, class_code')
-        .in('id', participantIds)
+        .in('id', profileIdsToFetch)
       if (profileError) throw new Error(`Gagal memuat profil peserta: ${profileError.message}`)
       profileData = data || []
     }
