@@ -226,11 +226,13 @@ export default function AdminDashboardPage() {
     }
     refreshDashboardRef.current=()=>{void load(true)}
     refreshCurrentDataRef.current=()=>{
+      const wasDetailsLoaded=detailsLoadedRef.current
       detailsRequestedRef.current=true
       detailsLoadedRef.current=false
       setDetailsLoaded(false)
-      if(loadInProgressRef.current)loadQueuedRef.current=true
-      else void load(false)
+      if(loadInProgressRef.current){
+        if(wasDetailsLoaded)loadQueuedRef.current=true
+      }else void load(false)
     }
     void load()
     // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
