@@ -108,6 +108,7 @@ export default function AdminDashboardPage() {
           const answers=await fetchAllRows<any>((from,to)=>db.from('answers')
             .select('session_id,user_answer,selected_answers,selected_option,teacher_score')
             .in('question_id',essayIds)
+            .is('teacher_score',null)
             .order('session_id')
             .range(from,to))
           if(answers.error)throw answers.error
