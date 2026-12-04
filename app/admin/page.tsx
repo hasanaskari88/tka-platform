@@ -95,7 +95,7 @@ export default function AdminDashboardPage() {
             const [p,pr,em,ec,qc,qmeta,mc,ac]=await Promise.all([
               fetchAllRows<any>((from,to)=>db.from('profiles').select('id,full_name,username,class_code,role,xp,level').eq('role','student').order('id').range(from,to)),
               // select * mempertahankan kompatibilitas credited_xp tanpa menambah kolom asumsi.
-              fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('*').order('id').range(from,to)),
+              fetchAllRows<any>((from,to)=>db.from('practice_attempts').select('id,user_id,exam_id,status,total_xp,score,created_at,started_at').order('id').range(from,to)),
               fetchAllRows<ExamMeta>((from,to)=>db.from('exams').select('id,title,subtest,target_mode,activity_type,duration_minutes').order('id').range(from,to)),
               db.from('exams').select('id',{count:'exact',head:true}),
               db.from('questions').select('id',{count:'exact',head:true}),
@@ -111,7 +111,7 @@ export default function AdminDashboardPage() {
         const {p,pr,em,ec,qc,qmeta,mc,ac}=baseData
         // Sesi ujian selalu dibaca terbaru agar daftar tindak lanjut dan monitor
         // tidak tertahan oleh cache ringkasan lima menit.
-        const ex=await fetchAllRows<any>((from,to)=>db.from('exam_sessions').select('*').order('id').range(from,to))
+        const ex=await fetchAllRows<any>((from,to)=>db.from('exam_sessions').select('id,user_id,exam_id,status,start_time,score,score_override,paused_duration_seconds,paused_at,extra_time_seconds').order('id').range(from,to))
         if(!active)return
         if(p.error)throw p.error
         const problems:string[]=[]
@@ -125,9 +125,11 @@ export default function AdminDashboardPage() {
           .map((question:any)=>question.id)
         // Ambil semua jawaban essay secara bertahap; filter question_id saja tidak
         // menghilangkan batas 1.000 baris dari PostgREST.
-        const answerResult=essayQuestionIds.length
+        const sessionIds=ex.data.map((session:any)=>session.id).filter(Boolean)
+        const answerResult=essayQuestionIds.length&&sessionIds.length
           ? await fetchAllRows<any>((from,to)=>db.from('answers')
               .select('session_id,question_id,user_answer,selected_answers,selected_option,teacher_score')
+              .in('session_id',sessionIds)
               .in('question_id',essayQuestionIds)
               .order('session_id')
               .order('question_id')
@@ -201,16 +203,11 @@ export default function AdminDashboardPage() {
     refreshDashboardRef.current=()=>{void load(true)}
     refreshCurrentDataRef.current=()=>{void load(false)}
     void load()
-    const summaryRefresh=window.setInterval(()=>{
-      if(document.visibilityState==='visible')void load()
-    },5*60*1000)
-    const monitoringRefresh=window.setInterval(()=>{
-      if(document.visibilityState==='visible'&&monitorOpenRef.current)void load()
-    },2*60*1000)
+    // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
+    // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
+    // saat dashboard dibiarkan terbuka.
     return()=>{
       active=false
-      window.clearInterval(summaryRefresh)
-      window.clearInterval(monitoringRefresh)
     }
   },[])
 
