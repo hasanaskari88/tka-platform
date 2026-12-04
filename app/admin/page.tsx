@@ -149,11 +149,9 @@ export default function AdminDashboardPage() {
           .map((question:any)=>question.id)
         // Ambil semua jawaban essay secara bertahap; filter question_id saja tidak
         // menghilangkan batas 1.000 baris dari PostgREST.
-        const sessionIds=ex.data.map((session:any)=>session.id).filter(Boolean)
-        const answerResult=pendingOpenRef.current&&essayQuestionIds.length&&sessionIds.length
+        const answerResult=pendingOpenRef.current&&essayQuestionIds.length
           ? await fetchAllRows<any>((from,to)=>db.from('answers')
               .select('session_id,question_id,user_answer,selected_answers,selected_option,teacher_score')
-              .in('session_id',sessionIds)
               .in('question_id',essayQuestionIds)
               .order('session_id')
               .order('question_id')
@@ -227,7 +225,13 @@ export default function AdminDashboardPage() {
       }
     }
     refreshDashboardRef.current=()=>{void load(true)}
-    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;if(detailsLoadedRef.current)return;if(loadInProgressRef.current){if(baseReadyRef.current)loadQueuedRef.current=true}else void load(false)}
+    refreshCurrentDataRef.current=()=>{
+      detailsRequestedRef.current=true
+      detailsLoadedRef.current=false
+      setDetailsLoaded(false)
+      if(loadInProgressRef.current)loadQueuedRef.current=true
+      else void load(false)
+    }
     void load()
     // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
     // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
@@ -393,7 +397,7 @@ export default function AdminDashboardPage() {
     </header>
     {warning&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</div>}
     <section className={`rounded-2xl border p-3 shadow-sm transition-colors md:p-4 ${hasPendingActions?'border-rose-300 bg-rose-50/90 shadow-rose-100':'border-emerald-200 bg-emerald-50/80 shadow-emerald-100'}`}>
-      <button type="button" onClick={()=>{const next=!pendingOpen;pendingOpenRef.current=next;setPendingOpen(next);if(next){if(detailsLoadedRef.current){detailsLoadedRef.current=false;setDetailsLoaded(false);detailsRequestedRef.current=true;refreshDashboardRef.current()}else refreshCurrentDataRef.current()}}} aria-expanded={pendingOpen} className="flex w-full items-center justify-between gap-3 text-left">
+      <button type="button" onClick={()=>{const next=!pendingOpen;pendingOpenRef.current=next;setPendingOpen(next);if(next)refreshCurrentDataRef.current()}} aria-expanded={pendingOpen} className="flex w-full items-center justify-between gap-3 text-left">
         <span><span className={`flex items-center gap-2 text-base font-black ${hasPendingActions?'text-rose-900':'text-emerald-900'}`}>{hasPendingActions?<AlertCircle size={18}/>:<CheckCircle2 size={18}/>}Perlu Ditindaklanjuti</span><span className={`mt-1 block text-[11px] ${hasPendingActions?'text-rose-700':'text-emerald-700'}`}>{hasPendingActions?'Ada pekerjaan yang memerlukan perhatian. Periksa sesi dan penilaian berikut.':'Semua tertangani. Tidak ada sesi tertunda atau essay yang menunggu penilaian.'}</span></span>
         <span className="flex shrink-0 items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-black ${hasPendingActions?'bg-rose-600 text-white':'bg-emerald-100 text-emerald-800'}`}>{pendingWork.length} item</span><span className={`text-lg ${hasPendingActions?'text-rose-600':'text-emerald-600'}`}>{pendingOpen?'▲':'▼'}</span></span>
       </button>
@@ -402,7 +406,7 @@ export default function AdminDashboardPage() {
         <button type="button" onClick={()=>{setPendingView('PACKAGE');setPendingPage(1);setPendingSort('priority')}} className={"rounded-lg border px-3 py-2 text-xs font-bold transition "+(pendingView==='PACKAGE'?'border-indigo-600 bg-indigo-600 text-white':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300')}>Per Paket</button>
         <button type="button" onClick={()=>{setPendingView('STUDENT');setPendingPage(1);setPendingSort('priority')}} className={"rounded-lg border px-3 py-2 text-xs font-bold transition "+(pendingView==='STUDENT'?'border-indigo-600 bg-indigo-600 text-white':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300')}>Per Siswa</button>
         {([{value:'ALL',label:'Semua',count:pendingWork.length},{value:'UNFINISHED',label:'Sesi belum selesai',count:pendingWork.filter(item=>item.unfinished).length},{value:'UNGRADED',label:'Essay belum dinilai',count:pendingWork.filter(item=>item.ungradedEssayCount>0).length}] as const).map(option=><button key={option.value} type="button" onClick={()=>{setPendingFilter(option.value);setPendingPage(1)}} className={`rounded-lg border px-3 py-2 text-xs font-bold transition ${pendingFilter===option.value?'border-indigo-600 bg-indigo-600 text-white':'border-slate-200 bg-white text-slate-700 hover:border-indigo-300'}`}>{option.label} <span className={pendingFilter===option.value?'text-indigo-100':'text-slate-400'}>({option.count})</span></button>)}
-      </div><label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">Urutkan <select value={pendingSort} onChange={e=>setPendingSort(e.target.value as any)} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs">{pendingView==='PACKAGE'?<><option value="priority">Prioritas koreksi</option><option value="title">Nama paket</option></>:<><option value="priority">Prioritas tindakan</option><option value="student">Nama siswa A–Z</option><option value="class">Kelas</option><option value="title">Nama paket</option></>}</select></label></div>
+      </div><label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">Urutkan <select value={pendingSort} onChange={e=>setPendingSort(e.target.value as any)} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs">{pendingView==='PACKAGE'?<><option value="priority">Prioritas koreksi</option><option value="title">Nama paket</option></>:<><option value="priority">Prioritas tindakan</option><option value="student">Nama siswa A–Z</option><option value="class">Kelas</option><option value="title">Nama paket</option></>}</select></label><button type="button" onClick={()=>refreshCurrentDataRef.current()} disabled={refreshing} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw size={13} className={refreshing?"animate-spin":""}/>{refreshing?"Memuat...":"Muat Ulang"}</button></div>
 
       {pendingView==='PACKAGE'?<div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {visiblePendingPackages.map(item=>{
@@ -434,8 +438,9 @@ export default function AdminDashboardPage() {
       </div>}
     </section>
     <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm md:p-5">
-      <button type="button" onClick={()=>{setLiveOpen(!liveOpen);if(!liveOpen)refreshCurrentDataRef.current()}} aria-expanded={liveOpen} className="flex w-full items-center justify-between gap-3 text-left"><span><span className="block text-lg font-black text-slate-900">Live Monitor</span><span className="block text-xs text-slate-500">Paket dengan peserta yang sedang mengerjakan atau dijeda.</span></span><span className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{liveMonitorSummaries.length} paket aktif</span><span className="text-lg text-slate-500">{liveOpen?'▲':'▼'}</span></span></button>
+      <button type="button" onClick={()=>{const next=!liveOpen;setLiveOpen(next);if(next)refreshCurrentDataRef.current()}} aria-expanded={liveOpen} className="flex w-full items-center justify-between gap-3 text-left"><span><span className="block text-lg font-black text-slate-900">Live Monitor</span><span className="block text-xs text-slate-500">Paket dengan peserta yang sedang mengerjakan atau dijeda.</span></span><span className="flex shrink-0 items-center gap-2"><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">{liveMonitorSummaries.length} paket aktif</span><span className="text-lg text-slate-500">{liveOpen?'▲':'▼'}</span></span></button>
       {liveOpen&&<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        <button type="button" onClick={()=>refreshCurrentDataRef.current()} disabled={refreshing} className="inline-flex items-center justify-self-start gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 md:col-span-2 xl:col-span-3"><RefreshCw size={13} className={refreshing?"animate-spin":""}/>{refreshing?"Memuat...":"Muat Ulang"}</button>
         {liveMonitorSummaries.map((item:any)=><article key={item.examId} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-black text-slate-800">{item.title}</h3><div className="mt-2 flex flex-wrap gap-2 text-[11px]"><span className="rounded-md bg-emerald-50 px-2 py-1 font-bold text-emerald-700">{item.ongoing} mengerjakan</span><span className="rounded-md bg-amber-50 px-2 py-1 font-bold text-amber-700">{item.paused} dipause</span></div><Link href={'/admin/exam/'+item.examId+'/monitor'} className="mt-3 inline-flex rounded-lg bg-slate-900 px-3 py-2 text-[11px] font-bold text-white hover:bg-slate-700">Buka Live Monitor →</Link></article>)}
         {!loading&&!liveMonitorSummaries.length&&<p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500 md:col-span-2 xl:col-span-3">Belum ada paket dengan sesi yang sedang berjalan atau dipause.</p>}
       </div>}
