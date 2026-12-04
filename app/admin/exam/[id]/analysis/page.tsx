@@ -317,6 +317,7 @@ function AnalysisContent() {
   const [answers, setAnswers] = useState<any[]>([])
   const [profiles, setProfiles] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const [filterClass, setFilterClass] = useState('ALL')
   const [filterQuestionType, setFilterQuestionType] = useState('ALL')
@@ -337,6 +338,8 @@ function AnalysisContent() {
 
   const loadData = async () => {
     if (!examId) return
+    setLoading(true)
+    setLoadError(null)
     const supabase = createClient()
 
     const { data: examData } = await supabase.from('exams').select('*').eq('id', examId).single()
@@ -346,7 +349,9 @@ function AnalysisContent() {
     })
     const questionPayload = await questionResponse.json().catch(() => null)
     if (!questionResponse.ok) {
-      console.error('[Analisis ujian] Gagal memuat soal:', questionPayload?.error)
+      const message = questionPayload?.error || 'Gagal memuat data soal.'
+      console.error('[Analisis ujian] Gagal memuat soal:', message)
+      setLoadError(message)
       setLoading(false)
       return
     }
@@ -355,16 +360,57 @@ function AnalysisContent() {
     const { data: profileData } = await supabase.from('profiles').select('id, full_name, username, class_code')
 
     const sessionIds = (sessionData || []).map((s) => s.id)
-    const { data: answerData } =
-      sessionIds.length > 0
-        ? await supabase.from('answers').select('*').in('session_id', sessionIds)
-        : { data: [] }
+    const answerData: any[] = []
+
+    try {
+      if (sessionIds.length > 0) {
+        const pageSize = 500
+        let cursor: { sessionId: string; questionId: string } | null = null
+
+        // Keyset pagination keeps reading until an empty page, including when
+        // the API applies a row cap lower than the requested page size.
+        while (true) {
+          let answerQuery = supabase
+            .from('answers')
+            .select('session_id, question_id, user_answer, selected_answers, selected_option, teacher_score')
+            .in('session_id', sessionIds)
+            .order('session_id', { ascending: true })
+            .order('question_id', { ascending: true })
+            .limit(pageSize)
+
+          if (cursor) {
+            answerQuery = answerQuery.or(
+              `session_id.gt.${cursor.sessionId},and(session_id.eq.${cursor.sessionId},question_id.gt.${cursor.questionId})`
+            )
+          }
+
+          const { data: pageData, error: answerError } = await answerQuery
+          if (answerError) throw answerError
+
+          const page = pageData || []
+          if (page.length === 0) break
+
+          answerData.push(...page)
+          const lastAnswer = page[page.length - 1]
+          cursor = {
+            sessionId: lastAnswer.session_id,
+            questionId: lastAnswer.question_id,
+          }
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Gagal memuat seluruh jawaban siswa.'
+      console.error('[Analisis ujian] Gagal memuat jawaban:', error)
+      setLoadError(`Gagal memuat seluruh data jawaban. ${message}`)
+      setLoading(false)
+      return
+    }
 
     setExam(examData)
     setQuestions(questionData || [])
     setSessions(sessionData || [])
     setProfiles(profileData || [])
-    setAnswers(answerData || [])
+    setAnswers(answerData)
     setLoading(false)
   }
 
@@ -440,6 +486,27 @@ function AnalysisContent() {
       <div className="min-h-screen bg-slate-50 font-sans">
         <Navbar />
         <main className="p-8 text-center text-slate-600 font-medium">Memuat Analisis Butir Soal Detail...</main>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-slate-50 font-sans">
+        <Navbar />
+        <main className="mx-auto max-w-2xl p-8 text-center">
+          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
+            <p className="font-bold">Analisis belum dapat dimuat secara lengkap.</p>
+            <p className="mt-2 break-words">{loadError}</p>
+            <button
+              type="button"
+              onClick={loadData}
+              className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700"
+            >
+              Coba Muat Kembali
+            </button>
+          </div>
+        </main>
       </div>
     )
   }
