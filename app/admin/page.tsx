@@ -52,9 +52,11 @@ export default function AdminDashboardPage() {
   const [activityOpen,setActivityOpen]=useState(false)
   const [rankingOpen,setRankingOpen]=useState(false)
   const [studentsOpen,setStudentsOpen]=useState(false)
+  const [detailsLoaded,setDetailsLoaded]=useState(false)
   const detailsRequestedRef=useRef(false)
   const loadQueuedRef=useRef(false)
   const detailsLoadedRef=useRef(false)
+  const baseReadyRef=useRef(false)
   const [classFilter,setClassFilter]=useState('ALL')
   const [search,setSearch]=useState('')
   const [sort,setSort]=useState('name')
@@ -118,6 +120,7 @@ export default function AdminDashboardPage() {
         if(ac.error)throw ac.error
         setExamMeta(em.data||[])
         setStats({exams:ec.count||0,questions:qc.count||0,materials:mc.count||0,announcements:ac.count||0})
+        baseReadyRef.current=true
         if(!detailsRequestedRef.current){
           if(active){setLoading(false);setRefreshing(false)}
           return
@@ -207,6 +210,7 @@ export default function AdminDashboardPage() {
         }).sort((a:any,b:any)=>Number(b.ungradedEssayCount>0)-Number(a.ungradedEssayCount>0))
         setPendingWork(pending)
         detailsLoadedRef.current=true
+        setDetailsLoaded(true)
         setStudents((p.data||[]).map((r:any)=>{
           const a=byPractice.get(r.id)||{xp:0,count:0,best:0},b=byExam.get(r.id)||{sum:0,count:0}
           return {id:r.id,full_name:r.full_name,username:r.username,class_code:r.class_code,xp:Number(r.xp||0),level:Number(r.level||1),practiceXp:a.xp,practiceAttempts:a.count,practiceBest:a.best,examCount:b.count,examAverage:b.count?Math.round(b.sum/b.count):0}
@@ -219,7 +223,7 @@ export default function AdminDashboardPage() {
       }
     }
     refreshDashboardRef.current=()=>{void load(true)}
-    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;if(detailsLoadedRef.current)return;if(loadInProgressRef.current)loadQueuedRef.current=true;else void load(false)}
+    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;if(detailsLoadedRef.current)return;if(loadInProgressRef.current){if(baseReadyRef.current)loadQueuedRef.current=true}else void load(false)}
     void load()
     // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
     // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
@@ -432,8 +436,8 @@ export default function AdminDashboardPage() {
         {!loading&&!liveMonitorSummaries.length&&<p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500 md:col-span-2 xl:col-span-3">Belum ada paket dengan sesi yang sedang berjalan atau dipause.</p>}
       </div>}
     </section>
-    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map((c,i)=><div key={c.label} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"><div className={`bg-gradient-to-r ${c.color} px-4 py-3 text-white`}><div className="flex items-center justify-between text-xs font-bold uppercase"><span>{c.label}</span><c.icon size={19} strokeWidth={2.2}/></div><div className="mt-2 text-3xl font-black">{loading?'—':c.value.toLocaleString('id-ID')}</div><Link href={i===0?'/admin/users':i===1?'/admin/bank-soal':i===2?'/admin/bank-soal':'/admin/konten'} className="mt-2 inline-flex text-[10px] font-bold text-white/90 hover:text-white hover:underline">Buka pengelolaan →</Link></div></div>)}</section>
-    <section className="grid grid-cols-2 gap-3 md:grid-cols-4">{[{label:'Latihan selesai',value:completedPractice},{label:'Ujian selesai',value:completedExams},{label:'Pengumuman',value:stats.announcements},{label:'Kelas terdata',value:classes.length}].map((x,i)=><div key={x.label} className={`rounded-xl border p-4 shadow-sm ${['border-emerald-200 bg-emerald-50','border-blue-200 bg-blue-50','border-pink-200 bg-pink-50','border-violet-200 bg-violet-50'][i]}`}><p className="text-xs font-semibold text-slate-600">{x.label}</p><p className="mt-1 text-2xl font-black text-slate-900">{loading?'—':x.value}</p></div>)}</section>
+    <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">{cards.map((c,i)=><div key={c.label} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"><div className={`bg-gradient-to-r ${c.color} px-4 py-3 text-white`}><div className="flex items-center justify-between text-xs font-bold uppercase"><span>{c.label}</span><c.icon size={19} strokeWidth={2.2}/></div><div className="mt-2 text-3xl font-black">{loading||(!detailsLoaded&&i===0)?'—':c.value.toLocaleString('id-ID')}</div><Link href={i===0?'/admin/users':i===1?'/admin/bank-soal':i===2?'/admin/bank-soal':'/admin/konten'} className="mt-2 inline-flex text-[10px] font-bold text-white/90 hover:text-white hover:underline">Buka pengelolaan →</Link></div></div>)}</section>
+    <section className="grid grid-cols-2 gap-3 md:grid-cols-4">{[{label:'Latihan selesai',value:completedPractice},{label:'Ujian selesai',value:completedExams},{label:'Pengumuman',value:stats.announcements},{label:'Kelas terdata',value:classes.length}].map((x,i)=><div key={x.label} className={`rounded-xl border p-4 shadow-sm ${['border-emerald-200 bg-emerald-50','border-blue-200 bg-blue-50','border-pink-200 bg-pink-50','border-violet-200 bg-violet-50'][i]}`}><p className="text-xs font-semibold text-slate-600">{x.label}</p><p className="mt-1 text-2xl font-black text-slate-900">{loading||(!detailsLoaded&&(i===0||i===1||i===3))?'—':x.value}</p></div>)}</section>
     <section className="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm md:p-5">
       <button type="button" onClick={()=>{const next=!activityOpen;setActivityOpen(next);if(next)refreshCurrentDataRef.current()}} aria-expanded={activityOpen} className="flex w-full items-center justify-between gap-3 text-left"><span><span className="block text-lg font-black text-slate-900">Statistik Aktivitas Pembelajaran</span><span className="block text-xs text-slate-500">Buka untuk memuat ringkasan aktivitas</span></span><span className="text-xs font-bold text-sky-700">{activityOpen?'Tutup −':'Buka +'}</span></button>
       {activityOpen&&<div className="mt-4">
