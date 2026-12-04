@@ -53,6 +53,7 @@ export default function AdminDashboardPage() {
   const [rankingOpen,setRankingOpen]=useState(false)
   const [studentsOpen,setStudentsOpen]=useState(false)
   const detailsRequestedRef=useRef(false)
+  const loadQueuedRef=useRef(false)
   const [classFilter,setClassFilter]=useState('ALL')
   const [search,setSearch]=useState('')
   const [sort,setSort]=useState('name')
@@ -105,12 +106,17 @@ export default function AdminDashboardPage() {
             ])
             return {em,ec,qc,mc,ac}
           })
-          const hasBaseErrors=[baseData.p?.error,baseData.pr?.error,baseData.em?.error,baseData.ec?.error,baseData.qc?.error,baseData.qmeta?.error,baseData.mc?.error,baseData.ac?.error].some(Boolean)
+          const hasBaseErrors=[baseData.em?.error,baseData.ec?.error,baseData.qc?.error,baseData.mc?.error,baseData.ac?.error].some(Boolean)
           if(!hasBaseErrors)writeMemoryCache(cacheKey,baseData,5*60*1000)
         }
         const {em,ec,qc,mc,ac}=baseData
         if(em.error)throw em.error
+        if(ec.error)throw ec.error
+        if(qc.error)throw qc.error
+        if(mc.error)throw mc.error
+        if(ac.error)throw ac.error
         setExamMeta(em.data||[])
+        setStats({exams:ec.count||0,questions:qc.count||0,materials:mc.count||0,announcements:ac.count||0})
         if(!detailsRequestedRef.current){
           if(active){setLoading(false);setRefreshing(false)}
           return
@@ -208,10 +214,11 @@ export default function AdminDashboardPage() {
       finally{
         if(active){setLoading(false);setRefreshing(false)}
         loadInProgressRef.current=false
+        if(active&&loadQueuedRef.current){loadQueuedRef.current=false;void load(false)}
       }
     }
     refreshDashboardRef.current=()=>{void load(true)}
-    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;void load(false)}
+    refreshCurrentDataRef.current=()=>{detailsRequestedRef.current=true;if(loadInProgressRef.current)loadQueuedRef.current=true;else void load(false)}
     void load()
     // Tidak ada polling otomatis: refresh hanya dilakukan saat diminta guru
     // atau ketika panel terkait dibuka. Ini mencegah pembacaan massal berulang
