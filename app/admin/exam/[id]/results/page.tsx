@@ -424,11 +424,12 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     }
 
     // 3. Ambil Sesi Pengerjaan Siswa (Diurutkan dari siswa yang terbaru selesai)
-    const { data: sessionData } = await supabase
+    const { data: sessionData, error: sessionError } = await supabase
       .from('exam_sessions')
-      .select('*')
+      .select('id, user_id, status, score, start_time, end_time, submitted_at, completed_at, paused_at, paused_duration_seconds, bonus_points, score_override, sitting_label, recovery_review_required, created_at')
       .eq('exam_id', examId)
       .order('created_at', { ascending: false })
+    if (sessionError) throw new Error(`Gagal memuat sesi peserta: ${sessionError.message}`)
 
     // Profil dibatasi hanya untuk peserta pada paket ujian ini, bukan seluruh tabel profiles.
     const sessionIds = (sessionData || []).map((s) => s.id)
