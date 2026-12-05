@@ -94,7 +94,7 @@ export default function DocumentSettingsPage() {
       const uploaded = await db.storage.from('school-document-assets').upload(path, file, { upsert: false, contentType: file.type })
       if (uploaded.error) throw uploaded.error
       const assets: DocumentAssets = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
-      if (slot === 'stamp') assets.stamp = { path, sourcePath: path }; else assets.signatures[slot] = { path, sourcePath: path }
+      if (slot === 'stamp') assets.stamp = { path, sourcePath: path }; else assets.signatures![slot] = { path, sourcePath: path }
       const next = { ...settings, document_assets: assets }
       const saved = await db.rpc('save_school_document_settings', { p_settings: next })
       if (saved.error) throw saved.error
@@ -111,7 +111,7 @@ export default function DocumentSettingsPage() {
       const assets: DocumentAssets = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
       const asset = { path, sourcePath }
       if (slot === 'stamp') assets.stamp = asset
-      else assets.signatures[slot] = asset
+      else assets.signatures![slot] = asset
       const next = { ...settings, document_assets: assets }
       const saved = await db.rpc('save_school_document_settings', { p_settings: next })
       if (saved.error) throw saved.error
