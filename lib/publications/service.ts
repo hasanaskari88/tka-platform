@@ -26,7 +26,8 @@ export function buildPublicationRows<TContent extends Record<string, Publication
       throw new Error('Daftar penerima memuat siswa yang sama lebih dari satu kali.')
     }
     seenRecipients.add(studentId)
-    return toPublicationInsert(prepareStudentPublication(document))
+    const row = toPublicationInsert(prepareStudentPublication(document))
+    return { ...row, student_id: document.delivery_recipient_id || studentId }
   })
 }
 
