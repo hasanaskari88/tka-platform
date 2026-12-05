@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
+import StudentPublications from '@/components/history/StudentPublications'
 
 // 🖼️ KOMPONEN SMART LOGO DENGAN MULTI-EXTENSION FALLBACK & REACT STATE
 function SmartLogo({
@@ -478,7 +479,7 @@ function HistoryContent() {
         <Navbar />
       </div>
 
-      <main className="p-8 max-w-7xl mx-auto space-y-8 no-print">
+      <main className="p-8 max-w-7xl mx-auto space-y-8 no-print">\n        <StudentPublications />
         <div className="flex flex-col sm:flex-row justify-between sm:items-center border-b pb-4 border-slate-200 gap-3">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">
