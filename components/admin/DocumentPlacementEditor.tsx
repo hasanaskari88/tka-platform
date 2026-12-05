@@ -8,7 +8,7 @@ type Asset = { path: string; sourcePath?: string }
 type Layout = { stampX?: number; stampY?: number; stampWidth?: number; stampXPercent?: number; stampYPercent?: number; signatureXPercent?: number; signatureYPercent?: number; signatureWidthPercent?: number }
 type Signatory = { full_name: string; position: 'class_teacher' | 'principal'; class_code: string | null }
 type Props = { documentType: string; layout: Layout; assets: { stamp?: Asset | null; signatures?: Record<string, Asset> }; signatories: Signatory[]; onChange: (next: Layout) => void }
-const slotFor = (person: Signatory) => person.position === 'principal' ? 'principal' : 'class_teacher_' + String(person.class_code || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')
+const slotFor = (person: Signatory) => person.position === 'principal' ? 'principal' : 'class_teacher_' + person.id
 
 export default function DocumentPlacementEditor({ documentType, layout, assets, signatories, onChange }: Props) {
   const db = useMemo(() => createClient(), [])

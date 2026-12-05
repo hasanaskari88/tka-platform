@@ -271,7 +271,7 @@ export default function AdminReportPage(){
   const teacher=mode==='single'&&student.id===studentId?chosenTeacher:classTeacherFor(student.class_code)
   const showTeacher=includeSignature&&(signatoryType==='both'||signatoryType==='teacher_only')
   const showPrincipal=includeSignature&&(signatoryType==='both'||signatoryType==='principal_only')
-  const teacherSlot='class_teacher_'+String(student.class_code||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_')
+  const teacherSlot=teacher?'class_teacher_'+teacher.id:''
   const stampTarget=showPrincipal&&principal?'principal':showTeacher&&teacher?teacherSlot:null
   const layout=documentAssets?.layouts?.[docType==='raport'?'report':'certificate']||{}
   const assetMark=(id:string)=> <div className="relative mx-auto h-12 w-[45mm]">{documentAssetUrls.signatures[id]&&<img src={documentAssetUrls.signatures[id]} alt="Tanda tangan" style={getPublicationAssetPlacement(layout,'signature')}/>}{includeStamp&&stampTarget===id&&documentAssetUrls.stamp&&<img src={documentAssetUrls.stamp} alt="Stempel sekolah" style={getPublicationAssetPlacement(layout,'stamp')}/>}</div>
@@ -298,7 +298,7 @@ export default function AdminReportPage(){
     const teacher=mode==='single'&&student.id===studentId?chosenTeacher:classTeacherFor(student.class_code)
     const officials:any[]=[]
     if(includeSignature&&(signatoryType==='both'||signatoryType==='principal_only')&&principal)officials.push({id:'principal',role:'Kepala Sekolah',full_name:principal.full_name,nip:principal.nip||null})
-    if(includeSignature&&(signatoryType==='both'||signatoryType==='teacher_only')&&teacher)officials.push({id:'class_teacher_'+String(student.class_code||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_'),role:'Guru / Wali Kelas '+(student.class_code||''),full_name:teacher.full_name,nip:teacher.nip||null})
+    if(includeSignature&&(signatoryType==='both'||signatoryType==='teacher_only')&&teacher)officials.push({id:'class_teacher_'+teacher.id,role:'Guru / Wali Kelas '+(student.class_code||''),full_name:teacher.full_name,nip:teacher.nip||null})
     const feedback=reportFeedbackByStudent.get(student.id)
     return {
      student:{student_id:student.id,full_name:student.full_name||student.username||'Siswa',username:student.username||null,class_code:student.class_code||null},
