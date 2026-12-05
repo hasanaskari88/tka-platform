@@ -259,7 +259,7 @@ export default function AwardPage() {
     try {
       const documents: PreparedStudentDocument[] = selectedStudents.map(student => {
         const teacher = teacherOptions.find(t => t.id === teacherId) || teacherOptions.find(t => t.class_code === student.class_code)
-        const officials: { role: string; full_name: string; nip: string | null }[] = []
+        const officials: { id?: string; role: string; full_name: string; nip: string | null }[] = []
         if ((signatoryType === 'both' || signatoryType === 'principal_only') && principal) officials.push({ id: 'principal', role: 'Kepala Sekolah', full_name: principal.full_name, nip: principal.nip || null })
         if ((signatoryType === 'both' || signatoryType === 'teacher_only') && teacher) officials.push({ id: 'class_teacher_' + String(student.class_code || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_'), role: 'Guru / Wali Kelas ' + (student.class_code || ''), full_name: teacher.full_name, nip: teacher.nip || null })
         const studentScores = selectedPackages.map(exam => {
