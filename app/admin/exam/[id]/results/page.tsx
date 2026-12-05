@@ -8,6 +8,7 @@ import MathRenderer from '@/components/MathRenderer'
 import RichTextEditor from '@/components/editor/RichTextEditor'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
+import { sendStudentPublications } from '@/lib/publications/service'
 
 // 🖼️ KOMPONEN SMART LOGO BERBASIS REACT STATE
 function SmartLogo({
@@ -309,6 +310,8 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
 
   // State Cetak Sertifikat Single
   const [showPrintCertModal, setShowPrintCertModal] = useState<boolean>(false)
+  const [publicationBusy, setPublicationBusy] = useState(false)
+  const [publicationMessage, setPublicationMessage] = useState('')
 
   // 🟢 STATE PENGATURAN DOKUMEN & TANDA TANGAN
   const [docSettings, setDocSettings] = useState<DocumentSettings>({
@@ -1560,6 +1563,33 @@ const handleSaveAllQuestionScores = async () => {
 }
 
   
+  const sendCurrentExamCertificate = async () => {
+    const student = selectedSessionForDetail
+    if (!student?.user_id) { setPublicationMessage('Siswa ini tidak memiliki akun untuk menerima dokumen.'); return }
+    setPublicationBusy(true); setPublicationMessage('')
+    try {
+      const officials = []
+      if (docSettings.signatoryType === 'both' || docSettings.signatoryType === 'teacher_only') {
+        officials.push({ role: 'Guru / Wali Kelas ' + (student.class_code || ''), full_name: docSettings.teacherName, nip: docSettings.teacherNip || null })
+      }
+      if (docSettings.signatoryType === 'both' || docSettings.signatoryType === 'principal_only') {
+        officials.push({ role: 'Kepala Sekolah', full_name: docSettings.principalName, nip: docSettings.principalNip || null })
+      }
+      await sendStudentPublications([{
+        student: { student_id: student.user_id, full_name: student.full_name || 'Siswa', username: student.username || null, class_code: student.class_code || null },
+        type: 'certificate',
+        title: docSettings.certificateTitle + ' - ' + (student.full_name || 'Siswa'),
+        school: { name: docSettings.schoolName, address: docSettings.schoolAddress, issue_place: docSettings.issuePlace, issue_date: docSettings.issueDate, academic_year: '', learning_period: '' },
+        visual: { preset_source: 'certificate', preset: { leftLogo: '/logo-sd-getasan.png', rightLogo: 'none', theme: 'candy', themeEnabled: false, pattern: 'cartoon3d-dot', patternEnabled: false, patternOpacity: 12, watermark: { enabled: true, opacity: 0.04, size: 60 } } },
+        signatories: officials,
+        content: { exam_title: exam?.title || 'Ujian', subtest: exam?.subtest || 'Umum', score: student.earned_score, kkm: docSettings.kkmTarget, status: student.earned_score >= docSettings.kkmTarget ? 'TUNTAS' : 'BELUM TUNTAS', completed_at: student.completed_at || null, certificate_title: docSettings.certificateTitle },
+      }])
+      setPublicationMessage('Sertifikat berhasil dikirim ke ' + (student.full_name || 'siswa') + '.')
+    } catch (error: any) {
+      setPublicationMessage(error?.message || 'Pengiriman sertifikat gagal.')
+    } finally { setPublicationBusy(false) }
+  }
+
   const handlePrint = () => {
     window.print()
   }
@@ -3546,8 +3576,11 @@ const handleSaveAllQuestionScores = async () => {
         <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
             <div className="p-4 bg-slate-900 text-white flex justify-between items-center no-print">
-              <span className="font-bold text-sm">📜 Pratinjau Sertifikat Kelulusan Siswa</span>
+              <div><span className="font-bold text-sm">📜 Pratinjau Sertifikat Kelulusan Siswa</span>{publicationMessage && <p className="mt-1 text-[11px] text-amber-200">{publicationMessage}</p>}</div>
               <div className="flex items-center space-x-2">
+                <button onClick={() => void sendCurrentExamCertificate()} disabled={publicationBusy} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg disabled:opacity-50">
+                  {publicationBusy ? 'Mengirim…' : 'Kirim ke Siswa'}
+                </button>
                 <button onClick={handlePrint} className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg">
                   🖨️ Cetak / Simpan PDF
                 </button>

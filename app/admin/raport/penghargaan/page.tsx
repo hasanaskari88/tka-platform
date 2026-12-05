@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import DocumentVisualSettingsPanel, { useDocumentVisualSettings } from '@/components/admin/DocumentVisualSettings'
 import { getDocumentVisualStyle } from '@/components/admin/document-visual-system'
+import { sendStudentPublications } from '@/lib/publications/service'
+import type { PreparedStudentDocument } from '@/lib/publications/types'
 
 type Student = { id: string; full_name: string | null; username: string | null; class_code: string | null }
 type Exam = { id: string; title: string; subtest: string | null; target_mode: string | null; activity_type: string | null }
@@ -54,6 +56,8 @@ export default function AwardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [publicationMessage, setPublicationMessage] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [activityFilter, setActivityFilter] = useState('ALL')
   const [subtestFilter, setSubtestFilter] = useState('ALL')
@@ -241,6 +245,46 @@ export default function AwardPage() {
     setSelectedExamIds(old => old.includes(id) ? old.filter(x => x !== id) : [...old, id])
     setSelectedStudentIds([])
   }
+  const sendAwards = async () => {
+    if (!selectedStudents.length) { setPublicationMessage('Pilih minimal satu penerima sertifikat.'); return }
+    setPublishing(true); setPublicationMessage('')
+    try {
+      const documents: PreparedStudentDocument[] = selectedStudents.map(student => {
+        const teacher = teacherOptions.find(t => t.id === teacherId) || teacherOptions.find(t => t.class_code === student.class_code)
+        const officials: { role: string; full_name: string; nip: string | null }[] = []
+        if ((signatoryType === 'both' || signatoryType === 'principal_only') && principal) officials.push({ role: 'Kepala Sekolah', full_name: principal.full_name, nip: principal.nip || null })
+        if ((signatoryType === 'both' || signatoryType === 'teacher_only') && teacher) officials.push({ role: 'Guru / Wali Kelas ' + (student.class_code || ''), full_name: teacher.full_name, nip: teacher.nip || null })
+        const studentScores = selectedPackages.map(exam => {
+          const row = scores.find(item => item.user_id === student.id && item.exam_id === exam.id)
+          return { exam_id: exam.id, title: exam.title, subtest: exam.subtest || 'Umum', score: row ? row.score : null }
+        })
+        return {
+          student: { student_id: student.id, full_name: student.full_name || student.username || 'Siswa', username: student.username || null, class_code: student.class_code || null },
+          type: 'award',
+          title: 'Sertifikat Penghargaan Prestasi Akademik - ' + (student.full_name || student.username || 'Siswa'),
+          school: { name: 'UPTD SPF SEKOLAH DASAR NEGERI GETASAN', address: 'JALAN P. DIPONEGORO KM 6 DESA GETASAN KEC. GETASAN 50774', issue_place: issuePlace, issue_date: issueDate, academic_year: schoolYear, learning_period: period },
+          visual: { preset_source: 'award', preset: visual.preset },
+          signatories: officials,
+          content: {
+            average: student.average,
+            display_average: student.displayAverage,
+            global_rank: student.globalRank,
+            class_rank: student.classRank,
+            leaderboard_scope: leaderboardScope,
+            leaderboard_limit: Number(leaderboardLimit),
+            packages: studentScores,
+            appreciation: appreciationFor(student),
+            note: noteFor(student),
+          },
+        }
+      })
+      await sendStudentPublications(documents)
+      setPublicationMessage('Sertifikat penghargaan berhasil dikirim ke ' + documents.length + ' siswa.')
+    } catch (error: any) {
+      setPublicationMessage(error?.message || 'Pengiriman sertifikat penghargaan gagal.')
+    } finally { setPublishing(false) }
+  }
+
   const printAwards = () => {
     document.body.classList.remove('print-leaderboard')
     setPreviewOpen(true)
@@ -394,7 +438,7 @@ export default function AwardPage() {
           </section>
         </div>
       </section>
-      <section className="rounded-2xl border bg-white p-4 shadow-sm space-y-4"><div><h2 className="font-black text-slate-900">4. Pengaturan sertifikat penghargaan</h2><p className="mt-1 text-xs text-slate-500">Pengaturan ini akan tampil pada pratinjau dan hasil cetak.</p></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={issuePlace} onChange={e => setIssuePlace(e.target.value)} className={field}/></label><label className="text-xs font-semibold text-slate-600">Tanda tangan<select value={signatoryType} onChange={e => setSignatoryType(e.target.value as any)} className={field}><option value="both">Guru / Wali Kelas dan Kepala Sekolah</option><option value="principal_only">Hanya Kepala Sekolah</option><option value="teacher_only">Hanya Guru / Wali Kelas</option></select></label>{(signatoryType === 'both' || signatoryType === 'principal_only') && <label className="text-xs font-semibold text-slate-600">Kepala sekolah<select value={principalId} onChange={e => setPrincipalId(e.target.value)} className={field}><option value="">Pilih kepala sekolah</option>{principalOptions.map(p => <option key={p.id} value={p.id}>{p.full_name} · {p.nip || 'Tanpa NIP'}</option>)}</select></label>}{(signatoryType === 'both' || signatoryType === 'teacher_only') && <label className="text-xs font-semibold text-slate-600">Guru / Wali Kelas<select value={teacherId} onChange={e => setTeacherId(e.target.value)} className={field}><option value="">Otomatis sesuai kelas siswa</option>{teacherOptions.map(t => <option key={t.id} value={t.id}>{t.full_name} · {t.class_code || 'Semua kelas'}</option>)}</select></label>}</div><div className="rounded-xl border p-3"><label className="flex items-center gap-2 text-sm font-bold text-slate-800"><input type="checkbox" checked={customFeedback} onChange={e => setCustomFeedback(e.target.checked)}/> Gunakan apresiasi dan catatan khusus untuk semua penerima</label>{customFeedback && <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Kalimat apresiasi<textarea value={customAppreciation} onChange={e => setCustomAppreciation(e.target.value)} placeholder="Contoh: Selamat atas prestasi dan kerja kerasmu!" className={field} rows={3}/></label><label className="text-xs font-semibold text-slate-600">Catatan khusus<textarea value={customNote} onChange={e => setCustomNote(e.target.value)} placeholder="Contoh: Terus kembangkan kemampuan dan semangat belajarmu." className={field} rows={3}/></label></div>}<p className="mt-2 text-[11px] text-slate-500">Jika tidak diaktifkan, kalimat apresiasi dan catatan dibuat otomatis berdasarkan rata-rata nilai.</p></div><div className="flex flex-wrap justify-end gap-2"><button disabled={!selectedStudents.length || !selectedExamIds.length} onClick={() => setPreviewOpen(true)} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">👁️ Pratinjau Sertifikat ({selectedStudents.length})</button><button disabled={!selectedStudents.length || !selectedExamIds.length} onClick={printAwards} className="rounded-xl bg-amber-600 px-5 py-3 text-sm font-black text-white disabled:opacity-40">🖨️ Cetak / Simpan PDF</button></div></section>
+      <section className="rounded-2xl border bg-white p-4 shadow-sm space-y-4"><div><h2 className="font-black text-slate-900">4. Pengaturan sertifikat penghargaan</h2><p className="mt-1 text-xs text-slate-500">Pengaturan ini akan tampil pada pratinjau dan hasil cetak.</p></div><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={issuePlace} onChange={e => setIssuePlace(e.target.value)} className={field}/></label><label className="text-xs font-semibold text-slate-600">Tanda tangan<select value={signatoryType} onChange={e => setSignatoryType(e.target.value as any)} className={field}><option value="both">Guru / Wali Kelas dan Kepala Sekolah</option><option value="principal_only">Hanya Kepala Sekolah</option><option value="teacher_only">Hanya Guru / Wali Kelas</option></select></label>{(signatoryType === 'both' || signatoryType === 'principal_only') && <label className="text-xs font-semibold text-slate-600">Kepala sekolah<select value={principalId} onChange={e => setPrincipalId(e.target.value)} className={field}><option value="">Pilih kepala sekolah</option>{principalOptions.map(p => <option key={p.id} value={p.id}>{p.full_name} · {p.nip || 'Tanpa NIP'}</option>)}</select></label>}{(signatoryType === 'both' || signatoryType === 'teacher_only') && <label className="text-xs font-semibold text-slate-600">Guru / Wali Kelas<select value={teacherId} onChange={e => setTeacherId(e.target.value)} className={field}><option value="">Otomatis sesuai kelas siswa</option>{teacherOptions.map(t => <option key={t.id} value={t.id}>{t.full_name} · {t.class_code || 'Semua kelas'}</option>)}</select></label>}</div><div className="rounded-xl border p-3"><label className="flex items-center gap-2 text-sm font-bold text-slate-800"><input type="checkbox" checked={customFeedback} onChange={e => setCustomFeedback(e.target.checked)}/> Gunakan apresiasi dan catatan khusus untuk semua penerima</label>{customFeedback && <div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Kalimat apresiasi<textarea value={customAppreciation} onChange={e => setCustomAppreciation(e.target.value)} placeholder="Contoh: Selamat atas prestasi dan kerja kerasmu!" className={field} rows={3}/></label><label className="text-xs font-semibold text-slate-600">Catatan khusus<textarea value={customNote} onChange={e => setCustomNote(e.target.value)} placeholder="Contoh: Terus kembangkan kemampuan dan semangat belajarmu." className={field} rows={3}/></label></div>}<p className="mt-2 text-[11px] text-slate-500">Jika tidak diaktifkan, kalimat apresiasi dan catatan dibuat otomatis berdasarkan rata-rata nilai.</p></div><div className="flex flex-wrap justify-end gap-2"><button disabled={!selectedStudents.length || !selectedExamIds.length || publishing} onClick={() => void sendAwards()} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">{publishing ? 'Mengirim…' : 'Kirim ke Siswa'}</button><button disabled={!selectedStudents.length || !selectedExamIds.length} onClick={() => setPreviewOpen(true)} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">👁️ Pratinjau Sertifikat ({selectedStudents.length})</button><button disabled={!selectedStudents.length || !selectedExamIds.length} onClick={printAwards} className="rounded-xl bg-amber-600 px-5 py-3 text-sm font-black text-white disabled:opacity-40">🖨️ Cetak / Simpan PDF</button></div></section>
       <section className="rounded-2xl border bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">Aturan perhitungan</h2><div className="mt-3 grid gap-3 text-xs text-slate-600 md:grid-cols-3"><div className="rounded-xl bg-slate-50 p-3"><b className="text-slate-800">Sumber nilai</b><p className="mt-1">Ujian selesai, memakai nilai_override jika tersedia; jika tidak, nilai ujian.</p></div><div className="rounded-xl bg-slate-50 p-3"><b className="text-slate-800">Kelengkapan</b><p className="mt-1">Peserta harus mempunyai nilai untuk setiap paket yang dipilih.</p></div><div className="rounded-xl bg-slate-50 p-3"><b className="text-slate-800">Nilai seri</b><p className="mt-1">Nilai asli dipakai menentukan seri; tampilan rata-rata dibulatkan ke bilangan bulat.</p></div></div></section>
     </div>
     <section id="leaderboard-print-area" className="pointer-events-none fixed left-[-10000px] top-0 w-[277mm] bg-white text-slate-900">

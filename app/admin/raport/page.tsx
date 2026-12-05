@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import DocumentVisualSettingsPanel, { useDocumentVisualSettings } from '@/components/admin/DocumentVisualSettings'
 import { getDocumentVisualStyle } from '@/components/admin/document-visual-system'
+import { sendStudentPublications } from '@/lib/publications/service'
+import type { PreparedStudentDocument } from '@/lib/publications/types'
 
 type Student={id:string;full_name:string|null;username:string|null;class_code:string|null}
 type ResultRow={key:string;user_id:string;exam_id:string;title:string;subtest:string;kind:'Latihan'|'Ujian';score:number;date:string;xp:number;attempt:number}
@@ -39,6 +41,8 @@ export default function AdminReportPage(){
  const [principalId,setPrincipalId]=useState('')
  const [settings,setSettings]=useState<Settings>(defaults)
  const [previewOpen,setPreviewOpen]=useState(false)
+ const [publishing,setPublishing]=useState(false)
+ const [publicationMessage,setPublicationMessage]=useState('')
 
  useEffect(()=>{
   let active=true
@@ -258,6 +262,34 @@ export default function AdminReportPage(){
   return <div className="mt-10 grid grid-cols-2 gap-5 text-center text-xs">{principalSign}{teacherSign}</div>
  }
  const field='mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800'
+ const sendCurrentDocuments=async()=>{
+  const recipients=selectedStudents.filter(student=>selectedRecords.some(row=>row.user_id===student.id))
+  if(!recipients.length){setPublicationMessage('Pilih minimal satu siswa dan nilai dokumen.');return}
+  setPublishing(true);setPublicationMessage('')
+  try{
+   const documents:PreparedStudentDocument[] = recipients.map(student=>{
+    const rows=selectedRecords.filter(row=>row.user_id===student.id)
+    const average=averageOf(rows)
+    const teacher=mode==='single'&&student.id===studentId?chosenTeacher:classTeacherFor(student.class_code)
+    const officials:any[]=[]
+    if((signatoryType==='both'||signatoryType==='principal_only')&&principal)officials.push({role:'Kepala Sekolah',full_name:principal.full_name,nip:principal.nip||null})
+    if((signatoryType==='both'||signatoryType==='teacher_only')&&teacher)officials.push({role:'Guru / Wali Kelas '+(student.class_code||''),full_name:teacher.full_name,nip:teacher.nip||null})
+    const feedback=reportFeedbackByStudent.get(student.id)
+    return {
+     student:{student_id:student.id,full_name:student.full_name||student.username||'Siswa',username:student.username||null,class_code:student.class_code||null},
+     type:docType==='raport'?'report':'certificate',
+     title:(docType==='raport'?'Rapor Capaian Belajar':'Sertifikat Capaian Akademik')+' - '+(student.full_name||student.username||'Siswa'),
+     school:{name:settings.schoolName,address:settings.schoolAddress,issue_place:settings.issuePlace,issue_date:settings.issueDate,academic_year:settings.academicYear,learning_period:settings.learningPeriod},
+     visual:{preset_source:docType==='raport'?'report':'certificate',preset:visual.preset},
+     signatories:officials,
+     content:{kind:docType,rows:rows.map(row=>({title:formatReportTitle(row.title),subtest:formatReportTitle(row.subtest||'Umum'),activity_type:row.kind,score:formatScore(row.score),raw_score:row.score,status:row.score>=settings.kkm?'Tuntas':'Perlu bimbingan',date:row.date||''})),average:formatScore(average),kkm:settings.kkm,appreciation:customFeedback&&customAppreciation.trim()?customAppreciation:feedback?.appreciation||defaultAppreciation(average),note:customFeedback&&customNote.trim()?customNote:feedback?.note||defaultNote(average)}
+    }
+   })
+   await sendStudentPublications(documents)
+   setPublicationMessage('Dokumen berhasil dikirim ke '+documents.length+' siswa.')
+  }catch(error:any){setPublicationMessage(error?.message||'Pengiriman dokumen gagal.')}
+  finally{setPublishing(false)}
+ }
  return <main className="min-h-screen bg-slate-50 px-4 py-6 md:px-8">
   <style>{`@page{size:A4 ${activeOrientation};margin:10mm}
 @media print{
@@ -323,7 +355,7 @@ export default function AdminReportPage(){
     </div>
    </section>
    <section className="rounded-2xl border bg-white p-4 shadow-sm"><h2 className="font-black text-slate-900">4. Pengaturan penandatangan</h2><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><label className="text-xs font-semibold text-slate-600">Tanda tangan<select value={signatoryType} onChange={e=>setSignatoryType(e.target.value as any)} className={field}><option value="both">Guru / Wali Kelas dan Kepala Sekolah</option><option value="principal_only">Hanya Kepala Sekolah</option><option value="teacher_only">Hanya Guru / Wali Kelas</option></select></label><label className="text-xs font-semibold text-slate-600">Kepala sekolah<select value={principalId} onChange={e=>setPrincipalId(e.target.value)} className={field}><option value="">Pilih kepala sekolah</option>{principalOptions.map(p=><option key={p.id} value={p.id}>{p.full_name} · {p.nip||'Tanpa NIP'}</option>)}</select></label>{mode==='single'&&<label className="text-xs font-semibold text-slate-600">Guru / Wali Kelas<select value={teacherId} onChange={e=>setTeacherId(e.target.value)} className={field}><option value="">Otomatis sesuai kelas</option>{teacherOptions.filter(t=>!singleStudent||t.class_code===singleStudent.class_code).map(t=><option key={t.id} value={t.id}>{t.full_name} · {t.class_code}</option>)}</select></label>}<label className="flex items-center gap-2 self-end rounded-lg border p-3 text-xs font-semibold text-slate-700"><input type="checkbox" checked={includeParentSign} onChange={e=>setIncludeParentSign(e.target.checked)}/> Sertakan kolom tanda tangan orang tua / wali</label></div><div className="mt-3 grid gap-3 sm:grid-cols-3"><div className="rounded-lg border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-800 sm:col-span-2"><b>Kop surat tetap:</b> Pemerintah Kabupaten Semarang · Dinas Pendidikan Kebudayaan Kepemudaan dan Olah Raga · Korwil Biddik Kecamatan Getasan · UPTD SPF Sekolah Dasar Negeri Getasan.</div><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={settings.issuePlace} onChange={e=>setSettings(s=>({...s,issuePlace:e.target.value}))} className={field}/></label></div></section>
-   <div className="flex flex-wrap justify-end gap-2"><button disabled={!selectedStudents.length||!selectedRecords.length} onClick={()=>setPreviewOpen(true)} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">👁️ Pratinjau Dokumen</button><button disabled={!selectedStudents.length||!selectedRecords.length} onClick={printNow} className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">🖨️ Cetak / Simpan PDF</button></div>
+   <div className="flex flex-wrap justify-end gap-2"><button disabled={!selectedStudents.length||!selectedRecords.length||publishing} onClick={()=>void sendCurrentDocuments()} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">{publishing?'Mengirim…':'Kirim ke Siswa'}</button><button disabled={!selectedStudents.length||!selectedRecords.length} onClick={()=>setPreviewOpen(true)} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">👁️ Pratinjau Dokumen</button><button disabled={!selectedStudents.length||!selectedRecords.length} onClick={printNow} className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-40">🖨️ Cetak / Simpan PDF</button></div>
   </div>
   {previewOpen&&<section className="mx-auto mt-6 max-w-5xl rounded-xl border bg-white p-5 shadow-sm"><div className="no-print mb-4 flex justify-end"><button onClick={()=>setPreviewOpen(false)} className="rounded-lg bg-slate-200 px-4 py-2 text-xs font-bold">Tutup Pratinjau</button></div><div id="print-area" className="space-y-10 text-slate-900"><style>{`.document-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:auto;max-height:78%;object-fit:contain;z-index:1;pointer-events:none;filter:grayscale(.08);mix-blend-mode:multiply}
 .print-student{isolation:isolate}
