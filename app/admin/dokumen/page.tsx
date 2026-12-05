@@ -56,7 +56,7 @@ export default function KelolaDokumenPage(){
   if(sendToTeacher&&!teacherRecipientId){setMessage('Pilih akun guru penerima.');return}
   if(!previewOpen){setMessage('Periksa pratinjau terlebih dahulu sebelum mengirim.');return}
   setSaving(true);setMessage('')
-  try{await sendStudentPublications(preparedDocuments);setMessage('Pengumuman berhasil dikirim ke '+preparedDocuments.length+' siswa.');setTitle('');setBody('');setBodyOverrides({});setBodyTarget('all');setNumber('');setRecipientIds([]);setSendToTeacher(false);setTeacherRecipientId('');setPreviewOpen(false);setPreviewStudentId('');await load()}
+  try{await sendStudentPublications(preparedDocuments);setMessage(sendToTeacher?'Pengumuman berhasil dikirim ke akun guru.':'Pengumuman berhasil dikirim ke '+preparedDocuments.length+' siswa.');setTitle('');setBody('');setBodyOverrides({});setBodyTarget('all');setNumber('');setRecipientIds([]);setSendToTeacher(false);setTeacherRecipientId('');setPreviewOpen(false);setPreviewStudentId('');await load()}
   catch(e:any){setMessage(e?.message||'Pengiriman pengumuman gagal.')}finally{setSaving(false)}
  }
  const saveEdit=async()=>{
