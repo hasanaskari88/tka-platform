@@ -1203,3 +1203,23 @@ Status: **sudah diterapkan di Production dan lulus simulasi database pasca-migra
 - Smoke HTTP pascadeploy: `/`, `/admin/raport/penghargaan`, dan `/admin/users` merespons **200 OK**. Halaman admin berhenti pada pemeriksaan hak akses karena tidak tersedia sesi browser login untuk uji interaksi.
 - Pemantauan runtime 1 jam: tidak ditemukan runtime error pada agregasi Vercel.
 - QA interaktif setelah login tetap belum dilakukan; status READY dan HTTP 200 tidak dianggap sebagai pengganti pengujian alur kelas/pengguna.
+
+---
+
+## Penanda arsip dan rujukan silang — 5 Desember 2026
+
+**STATUS DOKUMEN: ARSIP HISTORIS / BASELINE LAMA — BUKAN SUMBER STATUS TERBARU.**
+
+Isi historis di atas tetap dipertahankan sebagai rekam keputusan dan kondisi pada tanggal masing-masing. Jika ada perbedaan antara catatan lama ini dengan bukti perkembangan yang lebih baru, jangan menimpa atau menganggap catatan lama sebagai kondisi saat ini. Cocokkan tanggal, commit, environment, dan bukti verifikasinya.
+
+**Rujukan terbaru memakai catatan di [tka-platform-migration](https://github.com/hasanaskari88/tka-platform-migration).** Perkembangan dan hasil pemeriksaan di lingkungan Test wajib disinkronkan silang ke catatan terkait di repository ini agar dokumentasi tetap koheren dan mutakhir. Sebaliknya, perubahan source/Production yang memengaruhi analisis Test wajib dicatat kembali di `tka-platform-migration`.
+
+Aturan lintas-arsip:
+1. `tka-platform-migration` adalah rujukan kerja terbaru untuk rekonsiliasi Test, migrasi, dan catatan perkembangan lintas-environment.
+2. `tka-platform` mempertahankan riwayat aplikasi/Production dan keputusan historis; setiap bagian terdahulu harus dibaca sesuai tanggal serta bukti yang menyertainya.
+3. Setiap milestone atau koreksi material harus memiliki catatan bertanggal dan rujukan silang di kedua repository; jangan membuat register/roadmap paralel baru.
+4. Bedakan dengan tegas `VERIFIED-SOURCE`, `VERIFIED-DB`, `VERIFIED-RUNTIME`, `RECORDED-HISTORICAL`, `UNVERIFIED`, dan `DISCREPANCY`. Build/deployment READY bukan bukti uji runtime.
+5. Bila ada ketidaksesuaian, catat sebagai discrepancy, telusuri bukti terbaru di Test dan Production sesuai ruang lingkup, lalu perbarui kedua catatan tanpa menghapus jejak historis.
+6. Sebelum melanjutkan pekerjaan, baca penanda ini dan catatan terbaru di `tka-platform-migration`; setelah ada perubahan di Test, lakukan sinkronisasi silang ke dokumen `tka-platform` yang terdampak.
+
+**Pengingat wajib untuk sesi kerja berikutnya:** jangan menjadikan isi lama dokumen ini sebagai status terbaru tanpa memeriksa catatan di `tka-platform-migration`.
