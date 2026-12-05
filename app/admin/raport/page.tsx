@@ -272,9 +272,9 @@ export default function AdminReportPage(){
   const showTeacher=includeSignature&&(signatoryType==='both'||signatoryType==='teacher_only')
   const showPrincipal=includeSignature&&(signatoryType==='both'||signatoryType==='principal_only')
   const teacherSlot='class_teacher_'+String(student.class_code||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_')
-  const stampTarget=principal?'principal':teacher?teacherSlot:null
+  const stampTarget=showPrincipal&&principal?'principal':showTeacher&&teacher?teacherSlot:null
   const layout=documentAssets?.layouts?.[docType==='raport'?'report':'certificate']||{}
-  const assetMark=(id:string)=> <div className="relative mx-auto h-12 w-[45mm]">{documentAssetUrls.signatures[id]&&<img src={documentAssetUrls.signatures[id]} alt="Tanda tangan" style={getPublicationAssetPlacement(layout,'signature')}/>}{stampTarget===id&&documentAssetUrls.stamp&&<img src={documentAssetUrls.stamp} alt="Stempel sekolah" style={getPublicationAssetPlacement(layout,'stamp')}/>}</div>
+  const assetMark=(id:string)=> <div className="relative mx-auto h-12 w-[45mm]">{documentAssetUrls.signatures[id]&&<img src={documentAssetUrls.signatures[id]} alt="Tanda tangan" style={getPublicationAssetPlacement(layout,'signature')}/>}{includeStamp&&stampTarget===id&&documentAssetUrls.stamp&&<img src={documentAssetUrls.stamp} alt="Stempel sekolah" style={getPublicationAssetPlacement(layout,'stamp')}/>}</div>
   const parent=<div key="parent" className="text-center"><p>Orang Tua / Wali Murid,</p><div className="h-20"/><p className="font-semibold">( .................................... )</p></div>
   const principalSign=<div key="principal" className="text-center"><p className="font-semibold">Mengetahui,</p><p>Kepala Sekolah,</p>{assetMark('principal')}<p className="font-bold underline">{principal?.full_name||'....................................'}</p><p>NIP. {principal?.nip||'-'}</p></div>
   const teacherSign=<div key="teacher" className="text-center"><p>{settings.issuePlace}, {dateLabel}</p><p>Guru / Wali Kelas {student.class_code||''},</p>{assetMark(teacherSlot)}<p className="font-bold underline">{teacher?.full_name||'....................................'}</p><p>NIP. {teacher?.nip||'-'}</p></div>
