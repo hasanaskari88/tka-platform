@@ -20,7 +20,8 @@ export default function KelolaDokumenPage(){
  const [editing,setEditing]=useState<StudentPublicationRecord|null>(null),[search,setSearch]=useState(''),[previewOpen,setPreviewOpen]=useState(false)
  const load=useCallback(async()=>{
   setLoading(true)
-  const [pub,student,schoolResult,signatoryResult,visual]=await Promise.all([db.from('student_publications').select('*').order('published_at',{ascending:false}).limit(300),db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name'),db.from('school_document_settings').select('*').limit(1).maybeSingle(),db.from('teacher_signatories').select('*'),db.rpc('get_school_document_visual_settings')])
+  const loadAllPublications=async()=>{const all:any[]=[];for(let from=0;;from+=300){const result=await db.from('student_publications').select('*').order('published_at',{ascending:false}).range(from,from+299);if(result.error)return {data:null,error:result.error};all.push(...(result.data||[]));if((result.data||[]).length<300)break;}return {data:all,error:null}}
+  const [pub,student,schoolResult,signatoryResult,visual]=await Promise.all([loadAllPublications(),db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name'),db.from('school_document_settings').select('*').limit(1).maybeSingle(),db.from('teacher_signatories').select('*'),db.rpc('get_school_document_visual_settings')])
   if(pub.error)setMessage(pub.error.message);else setItems((pub.data||[]) as StudentPublicationRecord[])
   if(!student.error)setStudents(student.data||[])
   if(schoolResult.data){setSchool(schoolResult.data);setIssuePlace(schoolResult.data.issue_place||'Getasan')}
@@ -37,7 +38,7 @@ export default function KelolaDokumenPage(){
   const signer=signatories.find(x=>x.id===signatoryId)
   return students.filter(s=>recipientIds.includes(s.id)).map(s=>({student:{student_id:s.id,full_name:s.full_name||'Siswa',username:s.username||null,class_code:s.class_code||null},type:'announcement',title,school:schoolInfo,visual:{preset_source:design,preset:presets[design]},signatories:signer?[{role:signer.role||signer.position||'Penandatangan',full_name:signer.full_name||signer.name,nip:signer.nip||null}]:[],content:{number:number.trim()||null,date:issueDate,place:issuePlace,body:body.trim()}}))
  },[editing,students,recipientIds,title,schoolInfo,design,presets,signatories,signatoryId,number,issueDate,issuePlace,body])
- const previewSnapshot=useMemo<StudentPublicationSnapshot|null>(()=>preparedDocuments.length?prepareStudentPublication(preparedDocuments[0]):null,[preparedDocuments])
+ const previewSnapshot=useMemo<StudentPublicationSnapshot|null>(()=>preparedDocuments.length&&title.trim()&&schoolInfo.name.trim()?prepareStudentPublication(preparedDocuments[0]):null,[preparedDocuments,title,schoolInfo.name])
  const sendAnnouncement=async()=>{
   if(!title.trim()||!body.trim()||!recipientIds.length){setMessage('Judul, isi pengumuman, dan minimal satu penerima wajib diisi.');return}
   if(!previewOpen){setMessage('Periksa pratinjau terlebih dahulu sebelum mengirim.');return}
