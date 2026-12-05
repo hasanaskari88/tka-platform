@@ -7,6 +7,8 @@ import DocumentVisualSettingsPanel, { useDocumentVisualSettings } from '@/compon
 import { getDocumentVisualStyle } from '@/components/admin/document-visual-system'
 import { sendStudentPublications } from '@/lib/publications/service'
 import type { PreparedStudentDocument } from '@/lib/publications/types'
+import { resolvePublicationAssets, type ResolvedPublicationAssets } from '@/lib/publications/assets'
+import { getPublicationAssetPlacement } from '@/lib/publications/layout'
 
 type Student = { id: string; full_name: string | null; username: string | null; class_code: string | null }
 type Exam = { id: string; title: string; subtest: string | null; target_mode: string | null; activity_type: string | null }
@@ -70,6 +72,7 @@ export default function AwardPage() {
   const [packageSearch, setPackageSearch] = useState('')
   const [signatories, setSignatories] = useState<Signatory[]>([])
   const [documentAssets, setDocumentAssets] = useState<any>({})
+  const [documentAssetUrls, setDocumentAssetUrls] = useState<ResolvedPublicationAssets>({ stamp: null, signatures: {} })
   const [signatoryType, setSignatoryType] = useState<'both' | 'principal_only' | 'teacher_only'>('both')
   const [principalId, setPrincipalId] = useState('')
   const [teacherId, setTeacherId] = useState('')
@@ -159,6 +162,12 @@ export default function AwardPage() {
     return () => { alive = false }
   }, [])
 
+  useEffect(() => {
+    let active = true
+    void resolvePublicationAssets({ assets: documentAssets } as any).then(value => { if (active) setDocumentAssetUrls(value) }).catch(() => {})
+    return () => { active = false }
+  }, [documentAssets])
+
   const classes = useMemo(() => [...new Set(students.map(s => s.class_code).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'id')), [students])
   const examMap = useMemo(() => new Map(exams.map(e => [e.id, e])), [exams])
   const availableExams = useMemo(() => {
@@ -246,9 +255,13 @@ export default function AwardPage() {
     const teacher = teacherOptions.find(t => t.id === teacherId) || teacherOptions.find(t => t.class_code === student.class_code)
     const showTeacher = includeSignature && (signatoryType === 'both' || signatoryType === 'teacher_only')
     const showPrincipal = includeSignature && (signatoryType === 'both' || signatoryType === 'principal_only')
+    const teacherSlot = 'class_teacher_' + String(student.class_code || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    const stampTarget = principal ? 'principal' : teacher ? teacherSlot : null
+    const layout = documentAssets?.layouts?.award || {}
+    const assetMark = (id: string) => <div className="relative mx-auto h-12 w-[45mm]">{documentAssetUrls.signatures[id] && <img src={documentAssetUrls.signatures[id]} alt="Tanda tangan" style={getPublicationAssetPlacement(layout, 'signature')}/>}{stampTarget === id && documentAssetUrls.stamp && <img src={documentAssetUrls.stamp} alt="Stempel sekolah" style={getPublicationAssetPlacement(layout, 'stamp')}/>}</div>
     return <div className={`certificate-signatures relative mt-3 grid gap-4 text-center text-[10px] leading-snug ${showPrincipal && showTeacher ? 'grid-cols-2' : 'grid-cols-1'}`} >
-      {showPrincipal && <div><p>Mengetahui,</p><p>Kepala Sekolah</p><div className="signature-space h-14"/><p className="font-bold underline">{principal?.full_name || '....................................'}</p><p>NIP. {principal?.nip || '-'}</p></div>}
-      {showTeacher && <div><p>{issuePlace}, {dateText}</p><p>Guru / Wali Kelas {student.class_code || ''}</p><div className="h-14"/><p className="font-bold underline">{teacher?.full_name || '....................................'}</p><p>NIP. {teacher?.nip || '-'}</p></div>}
+      {showPrincipal && <div><p>Mengetahui,</p><p>Kepala Sekolah</p>{assetMark('principal')}<p className="font-bold underline">{principal?.full_name || '....................................'}</p><p>NIP. {principal?.nip || '-'}</p></div>}
+      {showTeacher && <div><p>{issuePlace}, {dateText}</p><p>Guru / Wali Kelas {student.class_code || ''}</p>{assetMark(teacherSlot)}<p className="font-bold underline">{teacher?.full_name || '....................................'}</p><p>NIP. {teacher?.nip || '-'}</p></div>}
     </div>
   }
   const toggleExam = (id: string) => {
