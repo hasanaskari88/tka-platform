@@ -260,15 +260,16 @@ export default function AdminReportPage(){
  const printNow=()=>{setPreviewOpen(true);window.setTimeout(()=>window.print(),300)}
  const signatureBlock=(student:Student)=>{
   const teacher=mode==='single'&&student.id===studentId?chosenTeacher:classTeacherFor(student.class_code)
-  const showTeacher=signatoryType==='both'||signatoryType==='teacher_only'
-  const showPrincipal=signatoryType==='both'||signatoryType==='principal_only'
+  const showTeacher=includeSignature&&(signatoryType==='both'||signatoryType==='teacher_only')
+  const showPrincipal=includeSignature&&(signatoryType==='both'||signatoryType==='principal_only')
   const parent=<div key="parent" className="text-center"><p>Orang Tua / Wali Murid,</p><div className="h-20"/><p className="font-semibold">( .................................... )</p></div>
   const principalSign=<div key="principal" className="text-center"><p className="font-semibold">Mengetahui,</p><p>Kepala Sekolah,</p><div className="h-20"/><p className="font-bold underline">{principal?.full_name||'....................................'}</p><p>NIP. {principal?.nip||'-'}</p></div>
   const teacherSign=<div key="teacher" className="text-center"><p>{settings.issuePlace}, {dateLabel}</p><p>Guru / Wali Kelas {student.class_code||''},</p><div className="h-20"/><p className="font-bold underline">{teacher?.full_name||'....................................'}</p><p>NIP. {teacher?.nip||'-'}</p></div>
   const officials=[...(showPrincipal?[principalSign]:[]),...(showTeacher?[teacherSign]:[])]
-  if(officials.length===1)return <div className="mt-10 grid grid-cols-3 gap-4 text-[11px]">{includeParentSign?parent:<div/>}<div className="col-start-2">{officials[0]}</div></div>
-  if(includeParentSign)return <div className="mt-10 grid grid-cols-3 gap-4 text-center text-[11px]">{parent}{principalSign}{teacherSign}</div>
-  return <div className="mt-10 grid grid-cols-2 gap-5 text-center text-xs">{principalSign}{teacherSign}</div>
+  if(officials.length===0&&!includeParentSign)return null
+  if(includeParentSign)return <div className="mt-10 grid grid-cols-3 gap-4 text-center text-[11px]">{parent}{showPrincipal?principalSign:<div/>}{showTeacher?teacherSign:<div/>}</div>
+  if(officials.length===1)return <div className="mt-10 grid grid-cols-3 gap-4 text-[11px]"><div className="col-start-2">{officials[0]}</div></div>
+  return <div className="mt-10 grid grid-cols-2 gap-5 text-center text-xs">{officials}</div>
  }
  const field='mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800'
  const sendCurrentDocuments=async()=>{

@@ -244,8 +244,8 @@ export default function AwardPage() {
   const noteFor = (student: RankedStudent) => customFeedback && customNote.trim() ? customNote : feedbackByStudent.get(student.id)?.note || ''
   const signatureBlock = (student: RankedStudent) => {
     const teacher = teacherOptions.find(t => t.id === teacherId) || teacherOptions.find(t => t.class_code === student.class_code)
-    const showTeacher = signatoryType === 'both' || signatoryType === 'teacher_only'
-    const showPrincipal = signatoryType === 'both' || signatoryType === 'principal_only'
+    const showTeacher = includeSignature && (signatoryType === 'both' || signatoryType === 'teacher_only')
+    const showPrincipal = includeSignature && (signatoryType === 'both' || signatoryType === 'principal_only')
     return <div className={`certificate-signatures relative mt-3 grid gap-4 text-center text-[10px] leading-snug ${showPrincipal && showTeacher ? 'grid-cols-2' : 'grid-cols-1'}`} >
       {showPrincipal && <div><p>Mengetahui,</p><p>Kepala Sekolah</p><div className="signature-space h-14"/><p className="font-bold underline">{principal?.full_name || '....................................'}</p><p>NIP. {principal?.nip || '-'}</p></div>}
       {showTeacher && <div><p>{issuePlace}, {dateText}</p><p>Guru / Wali Kelas {student.class_code || ''}</p><div className="h-14"/><p className="font-bold underline">{teacher?.full_name || '....................................'}</p><p>NIP. {teacher?.nip || '-'}</p></div>}
