@@ -35,7 +35,7 @@ export type PublicationSignatory = {
 }
 
 export type PublicationAsset = { path: string }
-export type PublicationAssets = { stamp?: PublicationAsset | null; signatures?: Record<string, PublicationAsset>; layouts?: Record<string, { stampX?: number; stampY?: number; stampWidth?: number }> }
+export type PublicationAssets = { stamp?: PublicationAsset | null; signatures?: Record<string, PublicationAsset>; layouts?: Record<string, { stampX?: number; stampY?: number; stampWidth?: number; stampXPercent?: number; stampYPercent?: number; signatureXPercent?: number; signatureYPercent?: number; signatureWidthPercent?: number }> }
 
 export type StudentPublicationSnapshot<TContent extends Record<string, PublicationJson> = Record<string, PublicationJson>> = {
   schema_version: 1

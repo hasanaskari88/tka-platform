@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import DocumentAssetManager from '@/components/admin/DocumentAssetManager'
+import DocumentPlacementEditor from '@/components/admin/DocumentPlacementEditor'
 
 type Settings = {
   school_name: string; school_address: string; teacher_name: string; teacher_nip: string
@@ -138,13 +139,8 @@ export default function DocumentSettingsPage() {
       <h2 className="text-lg font-black text-slate-900">Cap dan Tanda Tangan Digital</h2>
       <p className="mt-1 text-xs text-slate-500">Unggah satu stempel sekolah dan gambar tanda tangan untuk setiap penandatangan. File disimpan privat.</p>
       <DocumentAssetManager assets={settings.document_assets || {}} signatories={signatories.filter(item => item.is_active)} saving={saving} onUpload={saveAsset} onSaveCrop={saveCroppedAsset} />
-      <div className="mt-5 border-t pt-4"><h3 className="text-sm font-bold text-slate-800">Posisi stempel per dokumen</h3>
-        {(['report','certificate','award','announcement'] as const).map(type=>{const current=settings.document_assets?.layouts?.[type]||{stampX:0,stampY:0,stampWidth:34};return <div key={type} className="mt-3 grid gap-3 rounded-xl border p-3 sm:grid-cols-3">
-          <b className="text-xs capitalize sm:col-span-3">{type==='report'?'Rapor':type==='certificate'?'Sertifikat':type==='award'?'Penghargaan':'Pengumuman'}</b>
-          <label className="text-xs">Horizontal<input type="range" min="-40" max="40" value={current.stampX||0} onChange={e=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:{...current,stampX:Number(e.target.value)}}}}))} className="w-full"/></label>
-          <label className="text-xs">Vertikal<input type="range" min="-30" max="30" value={current.stampY||0} onChange={e=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:{...current,stampY:Number(e.target.value)}}}}))} className="w-full"/></label>
-          <label className="text-xs">Ukuran<input type="range" min="18" max="55" value={current.stampWidth||34} onChange={e=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:{...current,stampWidth:Number(e.target.value)}}}}))} className="w-full"/></label>
-        </div>})}
+      <div className="mt-5 border-t pt-4"><h3 className="text-sm font-bold text-slate-800">Pengaturan posisi tanda tangan dan stempel</h3><p className="mt-1 text-xs text-slate-500">Atur posisi pada contoh kertas dengan menyeret gambar, lalu gunakan penggeser untuk penyesuaian halus. Pengaturan disimpan per jenis dokumen.</p>
+        {(['report','certificate','award','announcement'] as const).map(type=><DocumentPlacementEditor key={type} documentType={type} layout={settings.document_assets?.layouts?.[type]||{}} assets={settings.document_assets||{}} signatories={signatories.filter(item=>item.is_active)} onChange={layout=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:layout}}}))}/>)}
       </div>
     </section>
     <form onSubmit={saveSettings} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><section><h2 className="font-black text-slate-900">Identitas Sekolah</h2><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Nama sekolah<input required value={settings.school_name} onChange={e=>setSettings(v=>({...v,school_name:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Alamat sekolah<input value={settings.school_address} onChange={e=>setSettings(v=>({...v,school_address:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={settings.issue_place} onChange={e=>setSettings(v=>({...v,issue_place:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">KKM<input type="number" min="0" max="100" value={settings.kkm} onChange={e=>setSettings(v=>({...v,kkm:Number(e.target.value)}))} className={fieldClass}/></label></div></section>
