@@ -43,6 +43,7 @@ export default function AdminReportPage(){
  const [teacherId,setTeacherId]=useState('')
  const [principalId,setPrincipalId]=useState('')
  const [settings,setSettings]=useState<Settings>(defaults)
+ const [documentAssets,setDocumentAssets]=useState<any>({})
  const [previewOpen,setPreviewOpen]=useState(false)
  const [publishing,setPublishing]=useState(false)
  const [publicationMessage,setPublicationMessage]=useState('')
@@ -104,7 +105,7 @@ export default function AdminReportPage(){
     setRecords([...best.values()].sort((a,b)=>a.subtest.localeCompare(b.subtest,'id')||a.title.localeCompare(b.title,'id')))
     setSignatories((people.data||[]) as Signatory[])
     setPrincipalId((people.data||[]).find((x:any)=>x.position==='principal')?.id||'')
-    if(doc.data){const d=doc.data;setSettings(s=>({...s,schoolName:d.school_name||s.schoolName,schoolAddress:d.school_address||s.schoolAddress,issuePlace:d.issue_place||s.issuePlace,kkm:Number(d.kkm??s.kkm),academicYear:d.academic_year||s.academicYear,learningPeriod:d.learning_period||s.learningPeriod,reportOrientation:d.report_orientation||s.reportOrientation,certificateOrientation:d.certificate_orientation||s.certificateOrientation}))}
+    if(doc.data){const d=doc.data;setDocumentAssets(d.document_assets||{});setSettings(s=>({...s,schoolName:d.school_name||s.schoolName,schoolAddress:d.school_address||s.schoolAddress,issuePlace:d.issue_place||s.issuePlace,kkm:Number(d.kkm??s.kkm),academicYear:d.academic_year||s.academicYear,learningPeriod:d.learning_period||s.learningPeriod,reportOrientation:d.report_orientation||s.reportOrientation,certificateOrientation:d.certificate_orientation||s.certificateOrientation}))}
    }catch(err:any){if(active)setWarning(err?.message||'Gagal memuat data raport.')}
    finally{if(active)setLoading(false)}
   }
@@ -278,8 +279,8 @@ export default function AdminReportPage(){
     const average=averageOf(rows)
     const teacher=mode==='single'&&student.id===studentId?chosenTeacher:classTeacherFor(student.class_code)
     const officials:any[]=[]
-    if((signatoryType==='both'||signatoryType==='principal_only')&&principal)officials.push({role:'Kepala Sekolah',full_name:principal.full_name,nip:principal.nip||null})
-    if((signatoryType==='both'||signatoryType==='teacher_only')&&teacher)officials.push({role:'Guru / Wali Kelas '+(student.class_code||''),full_name:teacher.full_name,nip:teacher.nip||null})
+    if((signatoryType==='both'||signatoryType==='principal_only')&&principal)officials.push({id:'principal',role:'Kepala Sekolah',full_name:principal.full_name,nip:principal.nip||null})
+    if((signatoryType==='both'||signatoryType==='teacher_only')&&teacher)officials.push({id:'class_teacher_'+String(student.class_code||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_'),role:'Guru / Wali Kelas '+(student.class_code||''),full_name:teacher.full_name,nip:teacher.nip||null})
     const feedback=reportFeedbackByStudent.get(student.id)
     return {
      student:{student_id:student.id,full_name:student.full_name||student.username||'Siswa',username:student.username||null,class_code:student.class_code||null},
@@ -288,6 +289,7 @@ export default function AdminReportPage(){
      school:{name:settings.schoolName,address:settings.schoolAddress,issue_place:settings.issuePlace,issue_date:settings.issueDate,academic_year:settings.academicYear,learning_period:settings.learningPeriod},
      visual:{preset_source:docType==='raport'?'report':'certificate',preset:visual.preset},
      signatories:officials,
+     assets:documentAssets,
      delivery_recipient_id:sendToTeacher?teacherRecipientId:undefined,
      content:{kind:docType,rows:rows.map(row=>({title:formatReportTitle(row.title),subtest:formatReportTitle(row.subtest||'Umum'),activity_type:row.kind,score:formatScore(row.score),raw_score:row.score,status:row.score>=settings.kkm?'Tuntas':'Perlu bimbingan',date:row.date||''})),average:formatScore(average),kkm:settings.kkm,appreciation:customFeedback&&customAppreciation.trim()?customAppreciation:feedback?.appreciation||defaultAppreciation(average),note:customFeedback&&customNote.trim()?customNote:feedback?.note||defaultNote(average)}
     }

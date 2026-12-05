@@ -11,6 +11,7 @@ type Settings = {
   learning_period: 'Semester Ganjil' | 'Semester Genap' | 'Akhir Jenjang SD'
   report_orientation: 'portrait' | 'landscape'
   certificate_orientation: 'portrait' | 'landscape'
+  document_assets?: any
 }
 type Signatory = {
   id: string; full_name: string; position: 'class_teacher' | 'principal'
@@ -76,6 +77,22 @@ export default function DocumentSettingsPage() {
     if (result.error) setError(result.error.message)
     else { setMessage('Data penandatangan dihapus.'); await load() }
   }
+  const saveAsset = async (file: File, slot: string) => {
+    setSaving(true); setError(''); setMessage('')
+    try {
+      if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 5*1024*1024) throw new Error('Gunakan PNG, JPG, atau WebP maksimal 5 MB.')
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+      const path = slot + '/' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.' + ext
+      const uploaded = await db.storage.from('school-document-assets').upload(path, file, { upsert: false, contentType: file.type })
+      if (uploaded.error) throw uploaded.error
+      const assets: any = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
+      if (slot === 'stamp') assets.stamp = { path }; else assets.signatures[slot] = { path }
+      const next = { ...settings, document_assets: assets }
+      const saved = await db.rpc('save_school_document_settings', { p_settings: next })
+      if (saved.error) throw saved.error
+      setSettings(next); setMessage(slot === 'stamp' ? 'Stempel sekolah berhasil diperbarui.' : 'Tanda tangan berhasil diperbarui.')
+    } catch (e: any) { setError(e?.message || 'Aset dokumen gagal diunggah.') } finally { setSaving(false) }
+  }
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setMessage('')
     const result = await db.rpc('save_school_document_settings', { p_settings: settings })
@@ -97,6 +114,28 @@ export default function DocumentSettingsPage() {
         <div className="flex items-end gap-2 sm:col-span-2"><button disabled={saving || loading} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{saving ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Tambah Penandatangan'}</button>{editingId && <button type="button" onClick={resetForm} className="rounded-xl bg-slate-100 px-4 py-2.5 text-xs font-bold text-slate-700">Batal</button>}</div>
       </form>
       <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead><tr className="border-b bg-slate-50 text-slate-500"><th className="p-3">Nama</th><th className="p-3">Jabatan</th><th className="p-3">Kelas</th><th className="p-3">NIP</th><th className="p-3">Aksi</th></tr></thead><tbody>{signatories.map(item=><tr key={item.id} className="border-b border-slate-100"><td className="p-3 font-bold text-slate-800">{item.full_name}</td><td className="p-3">{item.position==='principal'?'Kepala Sekolah':'Mengampu di Kelas'}</td><td className="p-3">{item.class_code || '—'}</td><td className="p-3">{item.nip || '—'}</td><td className="p-3"><div className="flex gap-2"><button onClick={()=>editSignatory(item)} className="font-bold text-indigo-600">Edit</button><button onClick={()=>deleteSignatory(item)} className="font-bold text-rose-600">Hapus</button></div></td></tr>)}{!signatories.length && <tr><td colSpan={5} className="p-6 text-center text-slate-400">{loading?'Memuat daftar...':'Belum ada data guru/kepala sekolah.'}</td></tr>}</tbody></table></div>
+    </section>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-black text-slate-900">Cap dan Tanda Tangan Digital</h2>
+      <p className="mt-1 text-xs text-slate-500">Unggah satu stempel sekolah dan gambar tanda tangan untuk setiap penandatangan. File disimpan privat.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <label className="text-xs font-semibold text-slate-700">Stempel sekolah (aktif)
+          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={saving} onChange={e=>{const file=e.target.files?.[0];if(file)void saveAsset(file,'stamp');e.currentTarget.value=''}} className={fieldClass}/>
+          <span className="mt-1 block font-normal text-slate-500">{settings.document_assets?.stamp?.path?'Stempel tersimpan':'Belum ada stempel'}</span>
+        </label>
+        {signatories.filter(x=>x.is_active).map(item=>{const slot=item.position==='principal'?'principal':'class_teacher_'+String(item.class_code||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');return <label key={item.id} className="text-xs font-semibold text-slate-700">{item.full_name} · {item.position==='principal'?'Kepala Sekolah':'Kelas '+(item.class_code||'')}
+          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={saving} onChange={e=>{const file=e.target.files?.[0];if(file)void saveAsset(file,slot);e.currentTarget.value=''}} className={fieldClass}/>
+          <span className="mt-1 block font-normal text-slate-500">{settings.document_assets?.signatures?.[slot]?.path?'Tanda tangan tersimpan':'Belum ada gambar tanda tangan'}</span>
+        </label>})}
+      </div>
+      <div className="mt-5 border-t pt-4"><h3 className="text-sm font-bold text-slate-800">Posisi stempel per dokumen</h3>
+        {(['report','certificate','award','announcement'] as const).map(type=>{const current=settings.document_assets?.layouts?.[type]||{stampX:0,stampY:0,stampWidth:34};return <div key={type} className="mt-3 grid gap-3 rounded-xl border p-3 sm:grid-cols-3">
+          <b className="text-xs capitalize sm:col-span-3">{type==='report'?'Rapor':type==='certificate'?'Sertifikat':type==='award'?'Penghargaan':'Pengumuman'}</b>
+          <label className="text-xs">Horizontal<input type="range" min="-40" max="40" value={current.stampX||0} onChange={e=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:{...current,stampX:Number(e.target.value)}}}}))} className="w-full"/></label>
+          <label className="text-xs">Vertikal<input type="range" min="-30" max="30" value={current.stampY||0} onChange={e=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:{...current,stampY:Number(e.target.value)}}}}))} className="w-full"/></label>
+          <label className="text-xs">Ukuran<input type="range" min="18" max="55" value={current.stampWidth||34} onChange={e=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:{...current,stampWidth:Number(e.target.value)}}}}))} className="w-full"/></label>
+        </div>})}
+      </div>
     </section>
     <form onSubmit={saveSettings} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><section><h2 className="font-black text-slate-900">Identitas Sekolah</h2><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Nama sekolah<input required value={settings.school_name} onChange={e=>setSettings(v=>({...v,school_name:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Alamat sekolah<input value={settings.school_address} onChange={e=>setSettings(v=>({...v,school_address:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={settings.issue_place} onChange={e=>setSettings(v=>({...v,issue_place:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">KKM<input type="number" min="0" max="100" value={settings.kkm} onChange={e=>setSettings(v=>({...v,kkm:Number(e.target.value)}))} className={fieldClass}/></label></div></section>
     <section className="border-t pt-5">

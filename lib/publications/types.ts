@@ -28,13 +28,18 @@ export type PublicationSchool = {
 }
 
 export type PublicationSignatory = {
+  id?: string
   role: string
   full_name: string
   nip: string | null
 }
 
+export type PublicationAsset = { path: string }
+export type PublicationAssets = { stamp?: PublicationAsset | null; signatures?: Record<string, PublicationAsset>; layouts?: Record<string, { stampX?: number; stampY?: number; stampWidth?: number }> }
+
 export type StudentPublicationSnapshot<TContent extends Record<string, PublicationJson> = Record<string, PublicationJson>> = {
   schema_version: 1
+  assets?: PublicationAssets
   document_type: PublicationType
   title: string
   recipient: PublicationRecipient
@@ -57,7 +62,7 @@ export type PreparedStudentDocument<TContent extends Record<string, PublicationJ
     preset: VisualPreset
   }
   signatories: PublicationSignatory[]
-  content: TContent
+  assets?: PublicationAssets
   /** ID akun penerima publikasi; isi snapshot.recipient tetap identitas siswa pada dokumen. */
   delivery_recipient_id?: string
 }
@@ -115,6 +120,7 @@ export function prepareStudentPublication<TContent extends Record<string, Public
       },
     },
     signatories: document.signatories.map((item) => ({ ...item })),
+    ...(document.assets ? { assets: document.assets } : {}),
     content: document.content,
   }
 }

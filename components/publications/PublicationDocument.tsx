@@ -2,6 +2,8 @@
 
 import type { StudentPublicationSnapshot } from '@/lib/publications/types'
 import MathRenderer from '@/components/MathRenderer'
+import { useEffect, useState } from 'react'
+import { resolvePublicationAssets, getStampTarget, type ResolvedPublicationAssets } from '@/lib/publications/assets'
 import { DOCUMENT_PATTERN_REGISTRY, DOCUMENT_THEME_TOKENS } from '@/components/admin/document-visual-system'
 
 export default function PublicationDocument({ snapshot }: { snapshot: StudentPublicationSnapshot }) {
@@ -9,6 +11,10 @@ export default function PublicationDocument({ snapshot }: { snapshot: StudentPub
   const theme=DOCUMENT_THEME_TOKENS[preset.themeEnabled?preset.theme:'school']||DOCUMENT_THEME_TOKENS.school
   const pattern=DOCUMENT_PATTERN_REGISTRY[preset.pattern]
   const content:any=snapshot.content||{}
+  const [assetUrls,setAssetUrls]=useState<ResolvedPublicationAssets>({stamp:null,signatures:{}})
+  useEffect(()=>{let active=true;void resolvePublicationAssets(snapshot).then(value=>{if(active)setAssetUrls(value)}).catch(()=>{});return()=>{active=false}},[snapshot])
+  const stampTarget=getStampTarget(snapshot.signatories)
+  const layout=snapshot.assets?.layouts?.[snapshot.document_type]||{}
   return <article className="publication-paper relative isolate overflow-hidden bg-white p-5 text-slate-900 sm:p-8" style={{['--pub-accent' as any]:theme.accent,['--pub-soft' as any]:theme.accentSoft,['--pub-ink' as any]:theme.ink,['--pub-gold' as any]:theme.gold,['--pub-border' as any]:theme.border,background:preset.themeEnabled?theme.paper:'#fff'}}>
     {preset.patternEnabled&&pattern&&<div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-0" style={{backgroundImage:`url(${pattern.asset})`,backgroundSize:pattern.tile,opacity:preset.patternOpacity/100}}/>}
     {preset.watermark.enabled&&<img src="/logo-sd-getasan.png" alt="" aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 z-0 max-h-[70%] -translate-x-1/2 -translate-y-1/2 object-contain grayscale" style={{width:`${preset.watermark.size}%`,opacity:preset.watermark.opacity}}/>}
@@ -23,7 +29,7 @@ export default function PublicationDocument({ snapshot }: { snapshot: StudentPub
        snapshot.document_type==='report'?<div className="space-y-4 text-sm"><p>Nama: <b>{snapshot.recipient.full_name}</b> · Kelas: <b>{snapshot.recipient.class_code||'—'}</b></p><table className="w-full border-collapse text-xs"><thead><tr><th className="border p-2 text-left">Paket / Subtes</th><th className="border p-2">Jenis</th><th className="border p-2">Nilai</th><th className="border p-2">Status</th></tr></thead><tbody>{(Array.isArray(content.rows)?content.rows:[]).map((r:any,i:number)=><tr key={i}><td className="border p-2">{String(r.title||'')}<br/>{String(r.subtest||'')}</td><td className="border p-2 text-center">{String(r.activity_type||'')}</td><td className="border p-2 text-center">{String(r.score??'')}</td><td className="border p-2 text-center">{String(r.status||'')}</td></tr>)}</tbody></table><p className="text-right font-bold">Rata-rata: {String(content.average??'—')} / 100</p><div><b>Apresiasi</b><p className="whitespace-pre-wrap">{String(content.appreciation||'')}</p><b>Catatan perkembangan</b><p className="whitespace-pre-wrap">{String(content.note||'')}</p></div></div>:
        snapshot.document_type==='certificate'?<div className="py-6 text-center"><p>Diberikan kepada</p><h2 className="my-5 text-2xl font-black">{snapshot.recipient.full_name}</h2><p>{String(content.exam_title||'Capaian Akademik')} · {String(content.subtest||'')}</p><p className="my-5 text-4xl font-black" style={{color:theme.accent}}>{String(content.score??content.average??'—')} / 100</p><b>{String(content.status||'')}</b></div>:
        <div className="space-y-3 py-5 text-center"><p>Diberikan kepada</p><h2 className="text-2xl font-black">{snapshot.recipient.full_name}</h2><p>Rata-rata nilai</p><p className="text-4xl font-black" style={{color:theme.accent}}>{String(content.display_average??content.average??'—')}</p><p>Peringkat global #{String(content.global_rank??'—')} · kelas #{String(content.class_rank??'—')}</p><p className="whitespace-pre-wrap">{String(content.appreciation||'')}</p><p className="whitespace-pre-wrap">{String(content.note||'')}</p></div>}
-      <div className="mt-8 flex justify-end"><div className="min-w-48 text-right text-sm"><p>{snapshot.school.issue_place}, {snapshot.school.issue_date}</p>{snapshot.signatories.map((s,i)=><div key={i} className="mt-4"><p>{s.role==='principal'?'Kepala Sekolah':s.role==='class_teacher'?'Guru Kelas':s.role}</p><div className="h-12"/><b>{s.full_name}</b>{s.nip&&<p>{s.nip}</p>}</div>)}</div></div>
+      <div className="mt-8 flex justify-end"><div className="min-w-48 text-right text-sm"><p>{snapshot.school.issue_place}, {snapshot.school.issue_date}</p>{snapshot.signatories.map((s,i)=><div key={s.id||i} className="mt-4"><p>{s.role==='principal'?'Kepala Sekolah':s.role==='class_teacher'?'Guru Kelas':s.role}</p><div className="relative flex h-12 items-center justify-center">{s.id&&assetUrls.signatures[s.id]&&<img src={assetUrls.signatures[s.id]} alt="Tanda tangan" className="max-h-12 max-w-32 object-contain"/>}{stampTarget===s.id&&assetUrls.stamp&&<img src={assetUrls.stamp} alt="Stempel sekolah" className="pointer-events-none absolute left-1/2 top-1/2 max-h-16 -translate-x-1/2 -translate-y-1/2 object-contain" style={{width:`${layout.stampWidth||34}%`,transform:`translate(calc(-50% + ${layout.stampX||0}px),calc(-50% + ${layout.stampY||0}px))`}}/>}</div><b>{s.full_name}</b>{s.nip&&<p>{s.nip}</p>}</div>)}</div></div>
     </div>
   </article>
 }

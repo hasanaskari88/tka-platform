@@ -66,6 +66,7 @@ export default function AwardPage() {
   const [subtestFilter, setSubtestFilter] = useState('ALL')
   const [packageSearch, setPackageSearch] = useState('')
   const [signatories, setSignatories] = useState<Signatory[]>([])
+  const [documentAssets, setDocumentAssets] = useState<any>({})
   const [signatoryType, setSignatoryType] = useState<'both' | 'principal_only' | 'teacher_only'>('both')
   const [principalId, setPrincipalId] = useState('')
   const [teacherId, setTeacherId] = useState('')
@@ -127,6 +128,7 @@ export default function AwardPage() {
         setSignatories((people.data || []) as Signatory[])
         setPrincipalId((people.data || []).find((x: any) => x.position === 'principal')?.id || '')
         if (doc.data?.issue_place) setIssuePlace(doc.data.issue_place)
+        setDocumentAssets(doc.data?.document_assets || {})
         const best = new Map<string, Score>()
         for (const row of s.data || []) {
           if (row.score_override == null && row.score == null) continue
@@ -258,8 +260,8 @@ export default function AwardPage() {
       const documents: PreparedStudentDocument[] = selectedStudents.map(student => {
         const teacher = teacherOptions.find(t => t.id === teacherId) || teacherOptions.find(t => t.class_code === student.class_code)
         const officials: { role: string; full_name: string; nip: string | null }[] = []
-        if ((signatoryType === 'both' || signatoryType === 'principal_only') && principal) officials.push({ role: 'Kepala Sekolah', full_name: principal.full_name, nip: principal.nip || null })
-        if ((signatoryType === 'both' || signatoryType === 'teacher_only') && teacher) officials.push({ role: 'Guru / Wali Kelas ' + (student.class_code || ''), full_name: teacher.full_name, nip: teacher.nip || null })
+        if ((signatoryType === 'both' || signatoryType === 'principal_only') && principal) officials.push({ id: 'principal', role: 'Kepala Sekolah', full_name: principal.full_name, nip: principal.nip || null })
+        if ((signatoryType === 'both' || signatoryType === 'teacher_only') && teacher) officials.push({ id: 'class_teacher_' + String(student.class_code || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_'), role: 'Guru / Wali Kelas ' + (student.class_code || ''), full_name: teacher.full_name, nip: teacher.nip || null })
         const studentScores = selectedPackages.map(exam => {
           const row = scores.find(item => item.user_id === student.id && item.exam_id === exam.id)
           return { exam_id: exam.id, title: exam.title, subtest: exam.subtest || 'Umum', score: row ? row.score : null }
@@ -271,6 +273,7 @@ export default function AwardPage() {
           school: { name: 'UPTD SPF SEKOLAH DASAR NEGERI GETASAN', address: 'JALAN P. DIPONEGORO KM 6 DESA GETASAN KEC. GETASAN 50774', issue_place: issuePlace, issue_date: issueDate, academic_year: schoolYear, learning_period: period },
           visual: { preset_source: 'award', preset: visual.preset },
           signatories: officials,
+          assets: documentAssets,
           delivery_recipient_id: sendToTeacher?teacherRecipientId:undefined,
           content: {
             average: student.average,
