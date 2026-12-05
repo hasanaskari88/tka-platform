@@ -1223,3 +1223,27 @@ Aturan lintas-arsip:
 6. Sebelum melanjutkan pekerjaan, baca penanda ini dan catatan terbaru di `tka-platform-migration`; setelah ada perubahan di Test, lakukan sinkronisasi silang ke dokumen `tka-platform` yang terdampak.
 
 **Pengingat wajib untuk sesi kerja berikutnya:** jangan menjadikan isi lama dokumen ini sebagai status terbaru tanpa memeriksa catatan di `tka-platform-migration`.
+
+
+---
+
+## Aturan kerja dan kesinambungan lintas sesi — 5 Desember 2026
+
+**Prinsip utama: analisis boleh luas dan mendalam; implementasi harus sesederhana mungkin.** Referensi boleh dikembangkan untuk meningkatkan ketepatan, tetapi tidak otomatis memperluas ruang lingkup perubahan.
+
+Alur wajib setiap kali pekerjaan dilanjutkan:
+1. Baca catatan terbaru di `tka-platform-migration` dan periksa status repository/environment sebelum melanjutkan. Jangan mengulang analisis yang sudah selesai tanpa bukti baru atau alasan konkret.
+2. Tentukan pekerjaan yang belum selesai saja; pisahkan masalah mendesak yang dapat merusak fungsi dari penyempurnaan kecil.
+3. Periksa dampak lintas alur, izin, data, dan tampilan agar perubahan tidak menghalangi fitur yang sudah berfungsi.
+4. Pilih perubahan kompatibel yang paling minimal. Gunakan ulang rute, otorisasi, struktur data, UI, dan policy yang tersedia. Jangan menambah tabel, peran, gerbang izin, lapisan status, pemeriksaan, query, atau workflow berulang tanpa kebutuhan yang terbukti.
+5. Buat langkah pengguna tetap langsung: satu pengaturan menghasilkan satu alur kerja yang utuh; hindari input ganda dan pekerjaan dua kali.
+6. Simulasikan dan verifikasi sebelum rilis. Bedakan bukti source, database, runtime, dan hal yang belum diuji. Build/deployment berhasil bukan pengganti uji interaksi runtime.
+7. Gabungkan perubahan terkait menjadi satu batch yang siap. Hindari deployment kecil berulang dan jangan gunakan branch/Preview kecuali diminta secara khusus.
+8. Setelah milestone material, catat perubahan, bagian yang tidak berubah, environment/commit/bukti, status verifikasi, hal yang belum selesai, dan langkah konkret berikutnya.
+9. Sinkronkan catatan yang terdampak pada kedua repository. Pertahankan sejarah, tambahkan pembaruan bertanggal, dan tandai konflik sebagai `DISCREPANCY`. Jangan membuat register utama atau roadmap paralel.
+
+**Kalimat pengingat untuk melanjutkan pekerjaan:** “Baca catatan terbaru, lanjutkan dari pekerjaan yang belum selesai, analisis boleh mendalam tetapi implementasi tetap sederhana dan minimal, lalu sinkronkan arsip.”
+
+Aturan ini berlaku tetap dan bukan alasan untuk mengulang audit penuh pada setiap sesi.
+
+Rujukan terbaru memakai catatan di `tka-platform-migration`. Perkembangan di lingkungan Test wajib disinkronkan silang ke dokumentasi `tka-platform` agar arsip tetap koheren dan mutakhir.
