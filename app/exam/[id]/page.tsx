@@ -335,6 +335,18 @@ function ExamEngineContent() {
       pending: activeSessionId ? 'cbt_pending_edits_' + examId + '_' + activeSessionId : 'cbt_pending_edits_' + examId,
     }
   }
+  function hasPendingLocalAnswerJournal(activeExamId: string, activeSessionId: string) {
+    try {
+      const key = 'cbt_pending_edits_' + activeExamId + '_' + activeSessionId
+      const journal = JSON.parse(window.localStorage.getItem(key) || '{}')
+      return Object.values(journal || {}).some((edit: any) =>
+        edit && (Object.prototype.hasOwnProperty.call(edit, 'answer') || Object.prototype.hasOwnProperty.call(edit, 'is_flagged'))
+      )
+    } catch {
+      // Jika jurnal tidak dapat dibaca, jangan menghapus atau menimpa data lokal.
+      return true
+    }
+  }
   function serializeAnswerFields(question: { question_type?: string }, raw: unknown): ExamAnswerDbFields {
     const multi = question.question_type === 'complex_multiple_choice' || question.question_type === 'true_false_matrix'
     return {
@@ -566,7 +578,8 @@ function ExamEngineContent() {
         throw new Error(`Gagal memeriksa riwayat sesi: ${lastSessionError.message}`)
       }
       if (lastSession?.status === 'completed') {
-        router.replace(`/exam/${examId}/summary?session_id=${lastSession.id}`)
+        if (hasPendingLocalAnswerJournal(examId, lastSession.id)) router.replace('/')
+        else router.replace(`/exam/${examId}/summary?session_id=${lastSession.id}`)
       } else {
         router.replace('/')
       }
@@ -909,7 +922,9 @@ function ExamEngineContent() {
           setSaveStatus('saved')
           isSubmittingRef.current = false
           setIsSubmitting(false)
-          router.replace(`/exam/${examId}/summary?session_id=${activeSession.id}`)
+          const hasInMemoryPendingEdits = Object.keys(pendingAnswerEditsRef.current || {}).length > 0
+          if (hasInMemoryPendingEdits || hasPendingLocalAnswerJournal(examId, activeSession.id)) router.replace('/')
+          else router.replace(`/exam/${examId}/summary?session_id=${activeSession.id}`)
           return
         }
       } catch (error) {
