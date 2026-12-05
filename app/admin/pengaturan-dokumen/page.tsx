@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import DocumentAssetManager from '@/components/admin/DocumentAssetManager'
 
 type Settings = {
   school_name: string; school_address: string; teacher_name: string; teacher_nip: string
@@ -86,12 +87,30 @@ export default function DocumentSettingsPage() {
       const uploaded = await db.storage.from('school-document-assets').upload(path, file, { upsert: false, contentType: file.type })
       if (uploaded.error) throw uploaded.error
       const assets: any = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
-      if (slot === 'stamp') assets.stamp = { path }; else assets.signatures[slot] = { path }
+      if (slot === 'stamp') assets.stamp = { path, sourcePath: path }; else assets.signatures[slot] = { path, sourcePath: path }
       const next = { ...settings, document_assets: assets }
       const saved = await db.rpc('save_school_document_settings', { p_settings: next })
       if (saved.error) throw saved.error
       setSettings(next); setMessage(slot === 'stamp' ? 'Stempel sekolah berhasil diperbarui.' : 'Tanda tangan berhasil diperbarui.')
     } catch (e: any) { setError(e?.message || 'Aset dokumen gagal diunggah.') } finally { setSaving(false) }
+  }
+  const saveCroppedAsset = async (file: File, slot: string, sourcePath: string) => {
+    setSaving(true); setError(''); setMessage('')
+    try {
+      if (file.type !== 'image/png' || file.size > 5 * 1024 * 1024) throw new Error('Hasil potongan harus PNG maksimal 5 MB.')
+      const path = slot + '/crop-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.png'
+      const uploaded = await db.storage.from('school-document-assets').upload(path, file, { upsert: false, contentType: 'image/png' })
+      if (uploaded.error) throw uploaded.error
+      const assets: any = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
+      const asset = { path, sourcePath }
+      if (slot === 'stamp') assets.stamp = asset
+      else assets.signatures[slot] = asset
+      const next = { ...settings, document_assets: assets }
+      const saved = await db.rpc('save_school_document_settings', { p_settings: next })
+      if (saved.error) throw saved.error
+      setSettings(next); setMessage('Hasil potongan berhasil diaktifkan. File sumber asli tetap disimpan.')
+    } catch (e: any) { setError(e?.message || 'Hasil potongan gagal disimpan.') }
+    finally { setSaving(false) }
   }
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setMessage('')
@@ -118,16 +137,7 @@ export default function DocumentSettingsPage() {
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-black text-slate-900">Cap dan Tanda Tangan Digital</h2>
       <p className="mt-1 text-xs text-slate-500">Unggah satu stempel sekolah dan gambar tanda tangan untuk setiap penandatangan. File disimpan privat.</p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-slate-700">Stempel sekolah (aktif)
-          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={saving} onChange={e=>{const file=e.target.files?.[0];if(file)void saveAsset(file,'stamp');e.currentTarget.value=''}} className={fieldClass}/>
-          <span className="mt-1 block font-normal text-slate-500">{settings.document_assets?.stamp?.path?'Stempel tersimpan':'Belum ada stempel'}</span>
-        </label>
-        {signatories.filter(x=>x.is_active).map(item=>{const slot=item.position==='principal'?'principal':'class_teacher_'+String(item.class_code||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,'_');return <label key={item.id} className="text-xs font-semibold text-slate-700">{item.full_name} · {item.position==='principal'?'Kepala Sekolah':'Kelas '+(item.class_code||'')}
-          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={saving} onChange={e=>{const file=e.target.files?.[0];if(file)void saveAsset(file,slot);e.currentTarget.value=''}} className={fieldClass}/>
-          <span className="mt-1 block font-normal text-slate-500">{settings.document_assets?.signatures?.[slot]?.path?'Tanda tangan tersimpan':'Belum ada gambar tanda tangan'}</span>
-        </label>})}
-      </div>
+      <DocumentAssetManager assets={settings.document_assets || {}} signatories={signatories.filter(item => item.is_active)} saving={saving} onUpload={saveAsset} onSaveCrop={saveCroppedAsset} />
       <div className="mt-5 border-t pt-4"><h3 className="text-sm font-bold text-slate-800">Posisi stempel per dokumen</h3>
         {(['report','certificate','award','announcement'] as const).map(type=>{const current=settings.document_assets?.layouts?.[type]||{stampX:0,stampY:0,stampWidth:34};return <div key={type} className="mt-3 grid gap-3 rounded-xl border p-3 sm:grid-cols-3">
           <b className="text-xs capitalize sm:col-span-3">{type==='report'?'Rapor':type==='certificate'?'Sertifikat':type==='award'?'Penghargaan':'Pengumuman'}</b>
