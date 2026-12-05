@@ -6,6 +6,12 @@ import { createClient } from '@/lib/supabase/client'
 import DocumentAssetManager from '@/components/admin/DocumentAssetManager'
 import DocumentPlacementEditor from '@/components/admin/DocumentPlacementEditor'
 
+type DocumentAssetFile = { path: string; sourcePath?: string }
+type DocumentAssets = {
+  stamp?: DocumentAssetFile | null
+  signatures?: Record<string, DocumentAssetFile>
+  layouts?: Record<string, { stampX?: number; stampY?: number; stampWidth?: number; stampXPercent?: number; stampYPercent?: number; signatureXPercent?: number; signatureYPercent?: number; signatureWidthPercent?: number }>
+}
 type Settings = {
   school_name: string; school_address: string; teacher_name: string; teacher_nip: string
   principal_name: string; principal_nip: string; issue_place: string; kkm: number
@@ -13,7 +19,7 @@ type Settings = {
   learning_period: 'Semester Ganjil' | 'Semester Genap' | 'Akhir Jenjang SD'
   report_orientation: 'portrait' | 'landscape'
   certificate_orientation: 'portrait' | 'landscape'
-  document_assets?: any
+  document_assets?: DocumentAssets
 }
 type Signatory = {
   id: string; full_name: string; position: 'class_teacher' | 'principal'
@@ -87,7 +93,7 @@ export default function DocumentSettingsPage() {
       const path = slot + '/' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.' + ext
       const uploaded = await db.storage.from('school-document-assets').upload(path, file, { upsert: false, contentType: file.type })
       if (uploaded.error) throw uploaded.error
-      const assets: any = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
+      const assets: DocumentAssets = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
       if (slot === 'stamp') assets.stamp = { path, sourcePath: path }; else assets.signatures[slot] = { path, sourcePath: path }
       const next = { ...settings, document_assets: assets }
       const saved = await db.rpc('save_school_document_settings', { p_settings: next })
@@ -102,7 +108,7 @@ export default function DocumentSettingsPage() {
       const path = slot + '/crop-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '.png'
       const uploaded = await db.storage.from('school-document-assets').upload(path, file, { upsert: false, contentType: 'image/png' })
       if (uploaded.error) throw uploaded.error
-      const assets: any = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
+      const assets: DocumentAssets = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
       const asset = { path, sourcePath }
       if (slot === 'stamp') assets.stamp = asset
       else assets.signatures[slot] = asset

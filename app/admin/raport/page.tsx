@@ -120,7 +120,7 @@ export default function AdminReportPage(){
 
  useEffect(()=>{
   let active=true
-  void resolvePublicationAssets({assets:documentAssets} as any).then(value=>{if(active)setDocumentAssetUrls(value)}).catch(()=>{})
+  void resolvePublicationAssets({assets:documentAssets}).then(value=>{if(active)setDocumentAssetUrls(value)}).catch(()=>{})
   return()=>{active=false}
  },[documentAssets])
 
