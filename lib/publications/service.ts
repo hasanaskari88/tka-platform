@@ -33,14 +33,19 @@ export function buildPublicationRows<TContent extends Record<string, Publication
 
 export async function sendStudentPublications(
   documents: PreparedStudentDocument[],
+  delivery: { sendToStudents?: boolean; teacherRecipientId?: string | null } = {},
 ): Promise<StudentPublicationRecord[]> {
   const rows = buildPublicationRows(documents)
+  const sendToStudents = delivery.sendToStudents !== false
+  const teacherRecipientId = delivery.teacherRecipientId || null
+  if (!sendToStudents && !teacherRecipientId) throw new Error('Pilih minimal satu tujuan pengiriman.')
+  const insertTargets = [...(sendToStudents ? rows : []), ...(teacherRecipientId ? rows.map(row => ({ ...row, student_id: teacherRecipientId })) : [])]
   const db = createClient()
   const { data: authData, error: authError } = await db.auth.getUser()
   if (authError) throw authError
   if (!authData.user) throw new Error('Sesi guru/admin berakhir. Silakan masuk kembali.')
 
-  const insertRows = rows.map((row) => ({
+  const insertRows = insertTargets.map((row) => ({
     ...row,
     published_by: authData.user.id,
   }))
