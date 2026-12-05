@@ -58,6 +58,8 @@ export type PreparedStudentDocument<TContent extends Record<string, PublicationJ
   }
   signatories: PublicationSignatory[]
   content: TContent
+  /** ID akun penerima publikasi; isi snapshot.recipient tetap identitas siswa pada dokumen. */
+  delivery_recipient_id?: string
 }
 
 export type StudentPublicationInsert = {
