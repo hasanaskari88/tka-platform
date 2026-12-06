@@ -98,6 +98,25 @@ export async function deleteStudentPublication(publicationId: string): Promise<v
   if (error) throw error
 }
 
+/** Operasi massal menggunakan tabel publikasi yang sama, tanpa tabel/RPC tambahan. */
+export async function withdrawStudentPublications(publicationIds: string[]): Promise<void> {
+  const ids = [...new Set(publicationIds.filter(Boolean))]
+  if (!ids.length) return
+  const db = createClient()
+  const { error } = await db.from('student_publications')
+    .update({ withdrawn_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .in('id', ids).is('withdrawn_at', null)
+  if (error) throw error
+}
+
+export async function deleteStudentPublications(publicationIds: string[]): Promise<void> {
+  const ids = [...new Set(publicationIds.filter(Boolean))]
+  if (!ids.length) return
+  const db = createClient()
+  const { error } = await db.from('student_publications').delete().in('id', ids)
+  if (error) throw error
+}
+
 /**
  * RPC memverifikasi auth.uid() terhadap pemilik publikasi di database.
  * Siswa tidak diberi hak UPDATE langsung pada tabel publikasi.

@@ -51,6 +51,7 @@ export type StudentPublicationSnapshot<TContent extends Record<string, Publicati
     preset: VisualPreset
   }
   signatories: PublicationSignatory[]
+  include_parent_sign?: boolean
   content: TContent
 }
 
@@ -123,6 +124,7 @@ export function prepareStudentPublication<TContent extends Record<string, Public
       },
     },
     signatories: document.signatories.map((item) => ({ ...item })),
+    ...(document.include_parent_sign ? { include_parent_sign: true } : {}),
     ...(document.assets ? { assets: document.assets } : {}),
     content: document.content,
   }

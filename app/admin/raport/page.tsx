@@ -309,6 +309,7 @@ export default function AdminReportPage(){
      school:{name:settings.schoolName,address:settings.schoolAddress,issue_place:settings.issuePlace,issue_date:settings.issueDate,academic_year:settings.academicYear,learning_period:settings.learningPeriod},
      visual:{preset_source:docType==='raport'?'report':'certificate',preset:visual.preset},
      signatories:officials,
+     include_parent_sign:docType==='raport'&&includeParentSign,
      assets:{...documentAssets,stamp:includeStamp?(documentAssets?.stamp||null):null,signatures:includeSignature?(documentAssets?.signatures||{}):{}},
      content:{kind:docType,report_table_layout:docType==='raport'?reportTableLayout:'single',rows:rows.map(row=>({title:formatReportTitle(row.title),subtest:formatReportTitle(row.subtest||'Umum'),activity_type:row.kind,score:formatScore(row.score),raw_score:row.score,status:row.score>=settings.kkm?'Tuntas':'Perlu bimbingan',date:row.date||''})),average:formatScore(average),kkm:settings.kkm,appreciation:customFeedback&&customAppreciation.trim()?customAppreciation:feedback?.appreciation||defaultAppreciation(average),note:customFeedback&&customNote.trim()?customNote:feedback?.note||defaultNote(average)}
     }
