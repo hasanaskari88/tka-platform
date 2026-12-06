@@ -4,6 +4,7 @@
 import { useEffect, useState, useMemo, Suspense } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Navbar from '@/components/Navbar'
+import PublicationNotifications from '@/components/history/PublicationNotifications'
 import ExamTokenModal from '@/components/ExamTokenModal'
 import { useTheme } from '@/context/ThemeContext'
 import MathRenderer from '@/components/MathRenderer'
@@ -902,7 +903,7 @@ const filteredExams = useMemo(() => {
         )}
 
         <Navbar />
-
+        <PublicationNotifications />
 
       <main className="mx-auto w-full max-w-6xl flex-grow space-y-8 p-4 sm:p-8 relative z-10">
         {/* Hero tema: 3D Cartoon dan Arcade Game Hub */}

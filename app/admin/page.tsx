@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Users, ClipboardList, BookOpen, Megaphone, FileText, BarChart3, GraduationCap, Dumbbell, Trophy, ClipboardCheck, ArrowUpRight, Layers3, Newspaper, LogOut, UserRound, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import PublicationNotifications from '@/components/history/PublicationNotifications'
 import { dedupeBrowserRequest, readMemoryCache, writeMemoryCache, deleteMemoryCachePrefix } from '@/lib/browser-cache'
 
 type Student = { id:string; full_name:string|null; username:string|null; class_code:string|null; xp:number; level:number; practiceXp:number; practiceAttempts:number; practiceBest:number; examCount:number; examAverage:number }
@@ -420,6 +421,7 @@ export default function AdminDashboardPage() {
 
   return <div className="min-h-screen bg-slate-50">
     <div className="mx-auto max-w-[1500px] space-y-5 px-4 py-5 md:px-7 md:py-7">
+    <PublicationNotifications />
     <header className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
       <div className="bg-gradient-to-r from-indigo-800 via-indigo-700 to-sky-700 px-4 py-4 text-white md:px-6 md:py-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
