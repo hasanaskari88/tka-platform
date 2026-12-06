@@ -5,12 +5,13 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import DocumentAssetManager from '@/components/admin/DocumentAssetManager'
 import DocumentPlacementEditor from '@/components/admin/DocumentPlacementEditor'
+import type { PublicationAssetLayout } from '@/lib/publications/layout'
 
 type DocumentAssetFile = { path: string; sourcePath?: string }
 type DocumentAssets = {
   stamp?: DocumentAssetFile | null
   signatures?: Record<string, DocumentAssetFile>
-  layouts?: Record<string, { stampX?: number; stampY?: number; stampWidth?: number; stampXPercent?: number; stampYPercent?: number; signatureXPercent?: number; signatureYPercent?: number; signatureWidthPercent?: number }>
+  layouts?: Record<string, PublicationAssetLayout>
 }
 type Settings = {
   school_name: string; school_address: string; teacher_name: string; teacher_nip: string
@@ -85,6 +86,23 @@ export default function DocumentSettingsPage() {
     if (result.error) setError(result.error.message)
     else { setMessage('Data penandatangan dihapus.'); await load() }
   }
+  const persistDocumentAssets = async (assets: DocumentAssets) => {
+    const latest = await db.rpc('get_school_document_settings')
+    if (latest.error) throw latest.error
+    const saved = await db.rpc('save_school_document_settings', { p_settings: { ...(latest.data || {}), document_assets: assets } })
+    if (saved.error) throw saved.error
+    if (saved.data) setSettings(current => ({ ...current, ...saved.data }))
+    return saved.data
+  }
+  const saveLayoutSettings = async () => {
+    setSaving(true); setError(''); setMessage('')
+    try {
+      const saved = await persistDocumentAssets({ ...(settings.document_assets || {}), layouts: settings.document_assets?.layouts || {} })
+      if (saved) setSettings(current => ({ ...current, ...saved }))
+      setMessage('Pengaturan posisi dan ukuran tanda tangan serta stempel berhasil disimpan.')
+    } catch (e: any) { setError(e?.message || 'Pengaturan tata letak gagal disimpan.') }
+    finally { setSaving(false) }
+  }
   const saveAsset = async (file: File, slot: string) => {
     setSaving(true); setError(''); setMessage('')
     try {
@@ -96,9 +114,9 @@ export default function DocumentSettingsPage() {
       const assets: DocumentAssets = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
       if (slot === 'stamp') assets.stamp = { path, sourcePath: path }; else assets.signatures![slot] = { path, sourcePath: path }
       const next = { ...settings, document_assets: assets }
-      const saved = await db.rpc('save_school_document_settings', { p_settings: next })
-      if (saved.error) throw saved.error
-      setSettings(next); setMessage(slot === 'stamp' ? 'Stempel sekolah berhasil diperbarui.' : 'Tanda tangan berhasil diperbarui.')
+      const saved = await persistDocumentAssets(assets)
+      if (saved) setSettings(current => ({ ...current, ...saved })); else setSettings(current => ({ ...current, document_assets: assets }))
+      setMessage(slot === 'stamp' ? 'Stempel sekolah berhasil diperbarui.' : 'Tanda tangan berhasil diperbarui.')
     } catch (e: any) { setError(e?.message || 'Aset dokumen gagal diunggah.') } finally { setSaving(false) }
   }
   const saveCroppedAsset = async (file: File, slot: string, sourcePath: string) => {
@@ -113,17 +131,19 @@ export default function DocumentSettingsPage() {
       if (slot === 'stamp') assets.stamp = asset
       else assets.signatures![slot] = asset
       const next = { ...settings, document_assets: assets }
-      const saved = await db.rpc('save_school_document_settings', { p_settings: next })
-      if (saved.error) throw saved.error
-      setSettings(next); setMessage('Hasil potongan berhasil diaktifkan. File sumber asli tetap disimpan.')
+      const saved = await persistDocumentAssets(assets)
+      if (saved) setSettings(current => ({ ...current, ...saved })); else setSettings(current => ({ ...current, document_assets: assets }))
+      setMessage('Hasil potongan berhasil diaktifkan. File sumber asli tetap disimpan.')
     } catch (e: any) { setError(e?.message || 'Hasil potongan gagal disimpan.') }
     finally { setSaving(false) }
   }
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault(); setSaving(true); setError(''); setMessage('')
-    const result = await db.rpc('save_school_document_settings', { p_settings: settings })
+    const latest = await db.rpc('get_school_document_settings')
+    if (latest.error) { setError(latest.error.message); setSaving(false); return }
+    const result = await db.rpc('save_school_document_settings', { p_settings: { ...settings, document_assets: latest.data?.document_assets || {} } })
     if (result.error) setError(result.error.message)
-    else setMessage('Identitas sekolah berhasil disimpan.')
+    else { if (result.data) setSettings(current => ({ ...current, ...result.data })); setMessage('Identitas sekolah berhasil disimpan tanpa menimpa tata letak dokumen.') }
     setSaving(false)
   }
 
@@ -147,6 +167,7 @@ export default function DocumentSettingsPage() {
       <DocumentAssetManager assets={settings.document_assets || {}} signatories={signatories.filter(item => item.is_active)} saving={saving} onUpload={saveAsset} onSaveCrop={saveCroppedAsset} />
       <div className="mt-5 border-t pt-4"><h3 className="text-sm font-bold text-slate-800">Pengaturan posisi tanda tangan dan stempel</h3><p className="mt-1 text-xs text-slate-500">Atur posisi pada contoh kertas dengan menyeret gambar, lalu gunakan penggeser untuk penyesuaian halus. Pengaturan disimpan per jenis dokumen.</p>
         {(['report','certificate','award','announcement'] as const).map(type=><DocumentPlacementEditor key={type} documentType={type} layout={settings.document_assets?.layouts?.[type]||{}} assets={settings.document_assets||{}} signatories={signatories.filter(item=>item.is_active)} onChange={layout=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:layout}}}))}/>)}
+        <div className="mt-4 flex justify-end"><button type="button" onClick={()=>void saveLayoutSettings()} disabled={saving||loading} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{saving?'Menyimpan...':'Simpan Pengaturan Tanda Tangan & Stempel'}</button></div>
       </div>
     </section>
     <form onSubmit={saveSettings} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><section><h2 className="font-black text-slate-900">Identitas Sekolah</h2><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Nama sekolah<input required value={settings.school_name} onChange={e=>setSettings(v=>({...v,school_name:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Alamat sekolah<input value={settings.school_address} onChange={e=>setSettings(v=>({...v,school_address:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={settings.issue_place} onChange={e=>setSettings(v=>({...v,issue_place:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">KKM<input type="number" min="0" max="100" value={settings.kkm} onChange={e=>setSettings(v=>({...v,kkm:Number(e.target.value)}))} className={fieldClass}/></label></div></section>
