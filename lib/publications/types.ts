@@ -65,6 +65,7 @@ export type PreparedStudentDocument<TContent extends Record<string, PublicationJ
     preset: VisualPreset
   }
   signatories: PublicationSignatory[]
+  include_parent_sign?: boolean
   assets?: PublicationAssets
   content: TContent
   /** ID akun penerima publikasi; isi snapshot.recipient tetap identitas siswa pada dokumen. */
