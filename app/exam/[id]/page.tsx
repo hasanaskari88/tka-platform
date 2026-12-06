@@ -309,6 +309,7 @@ function ExamEngineContent() {
       .from('answers')
       .select('question_id, user_answer, selected_option, selected_answers, is_flagged')
       .eq('session_id', activeSessId)
+      .in('question_id', questionIds)
     if (error) throw error
 
     const serverRows = new Map((data || []).map((row: any) => [row.question_id, row]))
@@ -333,14 +334,14 @@ function ExamEngineContent() {
         } else {
           const sentAnswer = attempted.answer
             ? serializeAnswerFields(question, attempted.answer.value)
-            : remoteAnswer
+            : null
           const currentAnswer = serializeAnswerFields(question, current.answer.value)
           const expectedAnswer = attempted.answer?.expected ?? current.answer.expected
 
           if (sameAnswerFields(remoteAnswer, currentAnswer)) {
             answerBaselineRef.current[questionId] = remoteAnswer
             delete current.answer
-          } else if (sameAnswerFields(remoteAnswer, sentAnswer) || sameAnswerFields(remoteAnswer, expectedAnswer)) {
+          } else if ((sentAnswer !== null && sameAnswerFields(remoteAnswer, sentAnswer)) || sameAnswerFields(remoteAnswer, expectedAnswer)) {
             answerBaselineRef.current[questionId] = remoteAnswer
             current.answer = { ...current.answer, expected: remoteAnswer }
           } else {
