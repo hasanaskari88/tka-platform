@@ -387,7 +387,7 @@ function ExamEngineContent() {
     const baseDelay = delays[Math.min(saveRetryAttemptRef.current, delays.length - 1)]
     saveRetryAttemptRef.current += 1
     const delay = baseDelay + Math.floor(Math.random() * 1200)
-    saveRetryTimerRef.current = window.setTimeout(() => {
+    saveRetryTimerRef.current = setTimeout(() => {
       saveRetryTimerRef.current = null
       void probeAutosaveRecovery().catch((error) => {
         console.warn('Pemeriksaan pemulihan autosave belum berhasil:', error)
@@ -412,6 +412,10 @@ function ExamEngineContent() {
 
     saveRecoveryRunningRef.current = true
     try {
+      // Jangan membaca baseline ketika RPC lama masih berjalan; tunggu hasilnya dahulu.
+      if (saveWorkerRef.current) {
+        try { await saveWorkerRef.current } catch { /* hasil gagal akan direkonsiliasi di bawah */ }
+      }
       const activeSessId = sessionIdRef.current
       if (!activeSessId) throw new Error('Sesi ujian tidak ditemukan.')
       const supabase = createClient()
