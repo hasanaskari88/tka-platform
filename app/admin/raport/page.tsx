@@ -142,7 +142,7 @@ export default function AdminReportPage(){
  const formatReportTitle=(value:string)=>{
   const text=String(value||'').trim()
   if(!text)return text
-  const acronyms:Record<string,string>={uptd:'UPTD',spf:'SPF',ppkn:'PPKn',tka:'TKA',ipas:'IPAS',sd:'SD',smp:'SMP',sma:'SMA',tik:'TIK',cbt:'CBT',akm:'AKM',p5:'P5'}
+  const acronyms:Record<string,string>={uptd:'UPTD',spf:'SPF',ppkn:'PPKn',tka:'TKA',ipas:'IPAS',sd:'SD',smp:'SMP',sma:'SMA',tik:'TIK',cbt:'CBT',akm:'AKM',p5:'P5',sas:'SAS',btq:'BTQ',pia:'PIA',pjok:'PJOK',kka:'KKA'}
   const lowercaseWords=new Set(['dan','atau','yang','untuk','di','ke','dari','pada','dengan','dalam','oleh','sebagai','serta','tentang','terhadap','bagi'])
   let firstWord=true
   return text.toLocaleLowerCase('id-ID').replace(/\p{L}[\p{L}\p{M}]*/gu,(word,offset,full)=>{

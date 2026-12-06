@@ -44,6 +44,7 @@ export default function DocumentSettingsPage() {
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState({ full_name: '', position: 'class_teacher' as Signatory['position'], class_code: '', nip: '' })
   const [message, setMessage] = useState('')
+  const [activeTab, setActiveTab] = useState<'identity' | 'assets' | 'layout'>('identity')
   const [error, setError] = useState('')
   const db = useMemo(() => createClient(), [])
 
@@ -150,6 +151,10 @@ export default function DocumentSettingsPage() {
     <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-black uppercase tracking-widest text-indigo-600">Administrasi Sekolah</p><h1 className="mt-1 text-3xl font-black text-slate-900">Pengelolaan Dokumen</h1><p className="mt-1 text-sm text-slate-500">Identitas sekolah dan arsip guru/kepala sekolah untuk penandatangan raport serta sertifikat.</p></div><Link href="/admin" className="w-fit rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700">← Dashboard</Link></header>
     {error && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{error}</div>}
     {message && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</div>}
+    <nav aria-label="Pengaturan dokumen" className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:grid-cols-3">
+      {([{id:'identity',label:'Identitas Sekolah',description:'Data sekolah dan periode dokumen'},{id:'assets',label:'Aset Cap dan Tanda Tangan',description:'Penandatangan dan file gambar'},{id:'layout',label:'Tata Letak dan Penempatan',description:'Posisi, ukuran, dan pratinjau'}] as const).map(tab=><button key={tab.id} type="button" onClick={()=>setActiveTab(tab.id)} aria-current={activeTab===tab.id?'page':undefined} className={'rounded-xl px-4 py-3 text-left transition '+(activeTab===tab.id?'bg-indigo-600 text-white shadow-sm':'text-slate-700 hover:bg-slate-50')}><span className="block text-sm font-black">{tab.label}</span><span className={'mt-1 block text-[11px] '+(activeTab===tab.id?'text-indigo-100':'text-slate-500')}>{tab.description}</span></button>)}
+    </nav>
+    {activeTab === 'assets' && <>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-lg font-black text-slate-900">Daftar Guru & Kepala Sekolah</h2><p className="mt-1 text-xs text-slate-500">Simpan daftar nama dan NIP satu kali. Siswa akan melihat guru sesuai kelasnya dan kepala sekolah saat mencetak sertifikat.</p>
       <form onSubmit={saveSignatory} className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-xs font-semibold text-slate-600">Nama lengkap<input required value={form.full_name} onChange={e=>setForm(v=>({...v,full_name:e.target.value}))} placeholder="Nama dan gelar" className={fieldClass}/></label>
@@ -164,11 +169,16 @@ export default function DocumentSettingsPage() {
       <h2 className="text-lg font-black text-slate-900">Cap dan Tanda Tangan Digital</h2>
       <p className="mt-1 text-xs text-slate-500">Unggah satu stempel sekolah dan gambar tanda tangan untuk setiap penandatangan. File disimpan privat.</p>
       <DocumentAssetManager assets={settings.document_assets || {}} signatories={signatories.filter(item => item.is_active)} saving={saving} onUpload={saveAsset} onSaveCrop={saveCroppedAsset} />
-      <div className="mt-5 border-t pt-4"><h3 className="text-sm font-bold text-slate-800">Pengaturan posisi tanda tangan dan stempel</h3><p className="mt-1 text-xs text-slate-500">Atur posisi pada contoh kertas dengan menyeret gambar, lalu gunakan penggeser untuk penyesuaian halus. Pengaturan disimpan per jenis dokumen.</p>
+    </section>
+    </>}
+    {activeTab === 'layout' && (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h3 className="text-sm font-bold text-slate-800">Pengaturan posisi tanda tangan dan stempel</h3><p className="mt-1 text-xs text-slate-500">Atur posisi pada contoh kertas dengan menyeret gambar, lalu gunakan penggeser untuk penyesuaian halus. Pengaturan disimpan per jenis dokumen.</p>
         {(['report','certificate','award','announcement'] as const).map(type=><DocumentPlacementEditor key={type} documentType={type} layout={settings.document_assets?.layouts?.[type]||{}} assets={settings.document_assets||{}} signatories={signatories.filter(item=>item.is_active)} onChange={layout=>setSettings(v=>({...v,document_assets:{...(v.document_assets||{}),layouts:{...(v.document_assets?.layouts||{}),[type]:layout}}}))}/>)}
         <div className="mt-4 flex justify-end"><button type="button" onClick={()=>void saveLayoutSettings()} disabled={saving||loading} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{saving?'Menyimpan...':'Simpan Pengaturan Tanda Tangan & Stempel'}</button></div>
-      </div>
     </section>
+    )}
+    {activeTab === 'identity' && (
     <form onSubmit={saveSettings} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><section><h2 className="font-black text-slate-900">Identitas Sekolah</h2><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold text-slate-600">Nama sekolah<input required value={settings.school_name} onChange={e=>setSettings(v=>({...v,school_name:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Alamat sekolah<input value={settings.school_address} onChange={e=>setSettings(v=>({...v,school_address:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">Tempat terbit<input value={settings.issue_place} onChange={e=>setSettings(v=>({...v,issue_place:e.target.value}))} className={fieldClass}/></label><label className="text-xs font-semibold text-slate-600">KKM<input type="number" min="0" max="100" value={settings.kkm} onChange={e=>setSettings(v=>({...v,kkm:Number(e.target.value)}))} className={fieldClass}/></label></div></section>
     <section className="border-t pt-5">
       <h2 className="font-black text-slate-900">Periode dan Tata Letak Dokumen</h2>
@@ -199,5 +209,6 @@ export default function DocumentSettingsPage() {
       </div>
     </section>
     <div className="flex justify-end border-t pt-4"><button disabled={saving || loading} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{saving?'Menyimpan...':'Simpan Identitas Sekolah'}</button></div></form>
+    )}
   </div></main>
 }
