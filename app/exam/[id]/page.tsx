@@ -115,6 +115,7 @@ function ExamEngineContent() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved')
+  const [saveConflict, setSaveConflict] = useState(false)
   const [localBackupFailed, setLocalBackupFailed] = useState(false)
   const [isOnline, setIsOnline] = useState(true)
   const [screenWakeLockActive, setScreenWakeLockActive] = useState(false)
@@ -150,7 +151,17 @@ function ExamEngineContent() {
   const userIdRef = useRef<string | null>(null)
   const flaggedQuestionsRef = useRef<{ [key: string]: boolean }>({})
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  // Single-flight worker: pemicu autosave digabung, bukan ditumpuk sebagai Promise.
+  const saveWorkerRef = useRef<Promise<void> | null>(null)
+  const saveRequestedRef = useRef(false)
+  const forceAllRequestedRef = useRef(false)
+  const savePausedRef = useRef(false)
+  const saveConflictRef = useRef(false)
+  const saveRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saveRetryAttemptRef = useRef(0)
+  const saveRecoveryRunningRef = useRef(false)
+  const saveLastErrorRef = useRef<unknown>(null)
+  const lastAttemptSnapshotRef = useRef<Record<string, ExamPendingAnswerEdit>>({})
   const dirtyQuestionIdsRef = useRef<Set<string>>(new Set())
   const pendingAnswerEditsRef = useRef<Record<string, ExamPendingAnswerEdit>>({})
   const answerBaselineRef = useRef<Record<string, ExamAnswerDbFields>>({})
@@ -206,6 +217,7 @@ function ExamEngineContent() {
     if (!activeSessId || currentQuestions.length === 0 || sessionCompletedRef.current) return
     const questionsById = new Map(currentQuestions.map((question) => [question.id, question]))
     const pendingSnapshot = JSON.parse(JSON.stringify(pendingAnswerEditsRef.current)) as Record<string, ExamPendingAnswerEdit>
+    lastAttemptSnapshotRef.current = pendingSnapshot
     const patches: ExamAnswerPatch[] = Object.entries(pendingSnapshot).map(([questionId, edit]) => {
       const question = questionsById.get(questionId)
       if (!question) throw new Error('Soal ' + questionId + ' tidak ditemukan saat menyimpan jawaban.')
@@ -264,13 +276,233 @@ function ExamEngineContent() {
     if (sessionIdRef.current === activeSessId && Object.keys(pendingAnswerEditsRef.current).length === 0) setSaveStatus('saved')
   }
 
+  const stableJsonStringify = (value: any): string => {
+    if (value === undefined || value === null) return 'null'
+    if (Array.isArray(value)) return '[' + value.map((item) => stableJsonStringify(item)).join(',') + ']'
+    if (typeof value === 'object') {
+      return '{' + Object.keys(value).sort().map((key) =>
+        JSON.stringify(key) + ':' + stableJsonStringify(value[key])
+      ).join(',') + '}'
+    }
+    return JSON.stringify(value)
+  }
+
+  const sameAnswerFields = (left: ExamAnswerDbFields, right: ExamAnswerDbFields) =>
+    left.user_answer === right.user_answer &&
+    left.selected_option === right.selected_option &&
+    stableJsonStringify(left.selected_answers) === stableJsonStringify(right.selected_answers)
+
+  // Setelah timeout/konflik, baca nilai server sebelum memutuskan apakah patch aman dikirim ulang.
+  const reconcilePendingAnswerEdits = async () => {
+    const activeSessId = sessionIdRef.current
+    if (!activeSessId) throw new Error('Sesi ujian tidak ditemukan saat memeriksa sinkronisasi.')
+    const currentEdits = pendingAnswerEditsRef.current
+    const attemptedEdits = lastAttemptSnapshotRef.current
+    const questionIds = Array.from(new Set([
+      ...Object.keys(currentEdits),
+      ...Object.keys(attemptedEdits),
+    ]))
+    if (questionIds.length === 0) return
+
+    const supabase = createClient()
+    const { data, error } = await supabase
+      .from('answers')
+      .select('question_id, user_answer, selected_option, selected_answers, is_flagged')
+      .eq('session_id', activeSessId)
+    if (error) throw error
+
+    const serverRows = new Map((data || []).map((row: any) => [row.question_id, row]))
+    const questionsById = new Map(questionsRef.current.map((question) => [question.id, question]))
+    let hasConflict = false
+
+    questionIds.forEach((questionId) => {
+      const current = pendingAnswerEditsRef.current[questionId]
+      if (!current) return
+      const attempted = attemptedEdits[questionId] || current
+      const row: any = serverRows.get(questionId)
+      const remoteAnswer: ExamAnswerDbFields = {
+        user_answer: row?.user_answer ?? null,
+        selected_option: row?.selected_option ?? null,
+        selected_answers: row?.selected_answers ?? null,
+      }
+
+      if (current.answer) {
+        const question = questionsById.get(questionId)
+        if (!question) {
+          hasConflict = true
+        } else {
+          const sentAnswer = attempted.answer
+            ? serializeAnswerFields(question, attempted.answer.value)
+            : remoteAnswer
+          const currentAnswer = serializeAnswerFields(question, current.answer.value)
+          const expectedAnswer = attempted.answer?.expected ?? current.answer.expected
+
+          if (sameAnswerFields(remoteAnswer, currentAnswer)) {
+            answerBaselineRef.current[questionId] = remoteAnswer
+            delete current.answer
+          } else if (sameAnswerFields(remoteAnswer, sentAnswer) || sameAnswerFields(remoteAnswer, expectedAnswer)) {
+            answerBaselineRef.current[questionId] = remoteAnswer
+            current.answer = { ...current.answer, expected: remoteAnswer }
+          } else {
+            hasConflict = true
+          }
+        }
+      }
+
+      if (current.is_flagged) {
+        const remoteFlag = Boolean(row?.is_flagged)
+        const sentFlag = attempted.is_flagged?.value ?? current.is_flagged.value
+        const expectedFlag = attempted.is_flagged?.expected ?? current.is_flagged.expected
+        if (remoteFlag === current.is_flagged.value) {
+          flagBaselineRef.current[questionId] = remoteFlag
+          delete current.is_flagged
+        } else if (remoteFlag === sentFlag || remoteFlag === expectedFlag) {
+          flagBaselineRef.current[questionId] = remoteFlag
+          current.is_flagged = { ...current.is_flagged, expected: remoteFlag }
+        } else {
+          hasConflict = true
+        }
+      }
+
+      if (Object.keys(current).length === 0) {
+        delete pendingAnswerEditsRef.current[questionId]
+        dirtyQuestionIdsRef.current.delete(questionId)
+      }
+    })
+
+    persistPendingAnswerEditsToStorage(activeSessId)
+    if (hasConflict) {
+      saveConflictRef.current = true
+      savePausedRef.current = true
+      setSaveConflict(true)
+      setSaveStatus('error')
+      throw new Error('Ada jawaban yang berubah di server atau perangkat lain. Muat ulang halaman untuk memeriksa jawaban terbaru; cadangan lokal tetap dipertahankan.')
+    }
+    lastAttemptSnapshotRef.current = {}
+  }
+
+  const scheduleAutosaveRecovery = () => {
+    if (saveRetryTimerRef.current || saveConflictRef.current || sessionCompletedRef.current) return
+    const delays = [5000, 10000, 20000, 40000, 60000]
+    const baseDelay = delays[Math.min(saveRetryAttemptRef.current, delays.length - 1)]
+    saveRetryAttemptRef.current += 1
+    const delay = baseDelay + Math.floor(Math.random() * 1200)
+    saveRetryTimerRef.current = window.setTimeout(() => {
+      saveRetryTimerRef.current = null
+      void probeAutosaveRecovery().catch((error) => {
+        console.warn('Pemeriksaan pemulihan autosave belum berhasil:', error)
+      })
+    }, delay)
+  }
+
+  const probeAutosaveRecovery = async () => {
+    if (saveConflictRef.current || sessionCompletedRef.current) {
+      throw new Error('Sinkronisasi dijeda untuk mencegah jawaban tertimpa. Muat ulang halaman untuk memeriksa jawaban terbaru.')
+    }
+    if (saveRecoveryRunningRef.current) return
+    if (saveRetryTimerRef.current) {
+      clearTimeout(saveRetryTimerRef.current)
+      saveRetryTimerRef.current = null
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      savePausedRef.current = true
+      scheduleAutosaveRecovery()
+      throw new Error('Perangkat sedang offline. Jawaban tetap disimpan di perangkat.')
+    }
+
+    saveRecoveryRunningRef.current = true
+    try {
+      const activeSessId = sessionIdRef.current
+      if (!activeSessId) throw new Error('Sesi ujian tidak ditemukan.')
+      const supabase = createClient()
+      const { data: latestSession, error: sessionError } = await supabase
+        .from('exam_sessions')
+        .select('id, status, force_submit_state')
+        .eq('id', activeSessId)
+        .maybeSingle()
+      if (sessionError) throw sessionError
+      if (!latestSession) throw new Error('Sesi ujian tidak ditemukan di server.')
+      if (latestSession.status === 'completed') {
+        sessionCompletedRef.current = true
+        saveConflictRef.current = true
+        savePausedRef.current = true
+        setSaveConflict(true)
+        throw new Error('Server sudah menutup sesi ujian. Cadangan lokal tidak dihapus; muat ulang halaman untuk memeriksa status dan jawaban.')
+      }
+      if (latestSession.status !== 'ongoing' && !(latestSession.status === 'paused' && latestSession.force_submit_state === 'requested')) {
+        throw new Error('Sesi ujian tidak lagi aktif. Jawaban lokal tetap dipertahankan.')
+      }
+
+      await reconcilePendingAnswerEdits()
+      savePausedRef.current = false
+      saveLastErrorRef.current = null
+      saveRetryAttemptRef.current = 0
+      setSaveConflict(false)
+      if (Object.keys(pendingAnswerEditsRef.current).length > 0 || forceAllRequestedRef.current) {
+        saveRequestedRef.current = true
+        setSaveStatus('saving')
+        await startAutosaveWorker()
+      } else {
+        setSaveStatus('saved')
+      }
+    } catch (error) {
+      if (!saveConflictRef.current) {
+        savePausedRef.current = true
+        saveLastErrorRef.current = error
+        scheduleAutosaveRecovery()
+      }
+      throw error
+    } finally {
+      saveRecoveryRunningRef.current = false
+    }
+  }
+
+  const startAutosaveWorker = (): Promise<void> => {
+    if (saveWorkerRef.current) return saveWorkerRef.current
+    if (savePausedRef.current || saveConflictRef.current) {
+      return Promise.reject(saveLastErrorRef.current || new Error('Autosave sedang dijeda untuk melindungi jawaban.'))
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      savePausedRef.current = true
+      const error = new Error('Perangkat sedang offline. Jawaban tetap disimpan di perangkat.')
+      saveLastErrorRef.current = error
+      scheduleAutosaveRecovery()
+      return Promise.reject(error)
+    }
+
+    const worker = (async () => {
+      while (saveRequestedRef.current && !savePausedRef.current && !saveConflictRef.current) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('Koneksi terputus saat menyimpan jawaban.')
+        }
+        saveRequestedRef.current = false
+        const ensureAllRows = forceAllRequestedRef.current
+        forceAllRequestedRef.current = false
+        await persistAnswersToSupabase(ensureAllRows)
+      }
+    })()
+    saveWorkerRef.current = worker
+    void worker.catch((error) => {
+      savePausedRef.current = true
+      saveLastErrorRef.current = error
+      setSaveStatus('error')
+      if (!saveConflictRef.current) scheduleAutosaveRecovery()
+    }).finally(() => {
+      if (saveWorkerRef.current === worker) saveWorkerRef.current = null
+      if (saveRequestedRef.current && !savePausedRef.current && !saveConflictRef.current) {
+        void startAutosaveWorker().catch(() => undefined)
+      }
+    })
+    return worker
+  }
+
   const queueAutosave = (forceAll = false) => {
-    // Pulihkan antrean setelah satu kegagalan agar penyimpanan berikutnya tetap dapat berjalan.
-    const nextSave = saveQueueRef.current
-      .catch(() => undefined)
-      .then(() => persistAnswersToSupabase(forceAll))
-    saveQueueRef.current = nextSave
-    return nextSave
+    if (forceAll) forceAllRequestedRef.current = true
+    saveRequestedRef.current = true
+    if (savePausedRef.current || saveConflictRef.current) {
+      return Promise.reject(saveLastErrorRef.current || new Error('Autosave dijeda; menunggu pemeriksaan pemulihan.'))
+    }
+    return startAutosaveWorker()
   }
 
   const scheduleAutosave = () => {
@@ -278,7 +510,10 @@ function ExamEngineContent() {
     autosaveTimerRef.current = setTimeout(() => {
       autosaveTimerRef.current = null
       setSaveStatus('saving')
-      queueAutosave().catch((error) => { console.error('Autosave gagal:', error); setSaveStatus('error') })
+      queueAutosave().catch((error) => {
+        console.error('Autosave dijeda:', error)
+        setSaveStatus('error')
+      })
     }, 800)
   }
 
@@ -287,26 +522,20 @@ function ExamEngineContent() {
       clearTimeout(autosaveTimerRef.current)
       autosaveTimerRef.current = null
     }
-
-    // Coba ulang penyimpanan snapshot terbaru beberapa kali sebelum submit dinyatakan gagal.
-    let lastError: unknown = null
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await queueAutosave(true)
-        return
-      } catch (error) {
-        lastError = error
-        if ((error as { code?: string } | null)?.code === '40001') {
-          throw new Error('Jawaban berubah di tab atau perangkat lain. Untuk mencegah jawaban lama menimpa data terbaru, ujian belum dikirim. Muat ulang halaman untuk mengambil jawaban terbaru, lalu periksa sebelum mencoba mengirim kembali.')
-        }
-        // Beri jeda bertahap agar gangguan database tidak memicu retry beruntun.
-        // Cadangan lokal tetap dipertahankan sampai submit benar-benar berhasil.
-        if (attempt < 2) {
-          await new Promise((resolve) => window.setTimeout(resolve, (attempt + 1) * 1000))
-        }
-      }
+    if (saveConflictRef.current) {
+      throw new Error('Ada perubahan jawaban yang perlu diperiksa. Muat ulang halaman sebelum mengirim ujian; cadangan lokal tetap disimpan.')
     }
-    throw lastError
+    forceAllRequestedRef.current = true
+    saveRequestedRef.current = true
+
+    if (savePausedRef.current) {
+      await probeAutosaveRecovery()
+    } else {
+      await startAutosaveWorker()
+    }
+    if (savePausedRef.current || saveConflictRef.current || Object.keys(pendingAnswerEditsRef.current).length > 0) {
+      throw saveLastErrorRef.current || new Error('Masih ada jawaban yang belum terkonfirmasi tersimpan. Ujian belum dikirim.')
+    }
   }
 
   function safeLocalStorageGet(key: string): string | null {
@@ -1102,13 +1331,16 @@ function ExamEngineContent() {
       setIsOnline(true)
       if (sessionIdRef.current && !isSubmittingRef.current) {
         setSaveStatus('saving')
-        queueAutosave().catch((error) => {
-          console.error('Sinkronisasi setelah koneksi pulih gagal:', error)
+        void probeAutosaveRecovery().catch((error) => {
+          console.warn('Pemeriksaan pemulihan autosave gagal:', error)
           setSaveStatus('error')
         })
       }
     }
-    const handleOffline = () => setIsOnline(false)
+    const handleOffline = () => {
+      setIsOnline(false)
+      savePausedRef.current = true
+    }
 
     setIsOnline(typeof navigator === 'undefined' ? true : navigator.onLine)
     window.addEventListener('online', handleOnline)
@@ -1116,6 +1348,10 @@ function ExamEngineContent() {
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
+      if (saveRetryTimerRef.current) {
+        clearTimeout(saveRetryTimerRef.current)
+        saveRetryTimerRef.current = null
+      }
     }
   }, [])
 
@@ -1447,16 +1683,21 @@ function ExamEngineContent() {
 
   const retrySaveAnswers = async () => {
     if (!sessionIdRef.current || isSubmittingRef.current) return
+    if (saveConflictRef.current) {
+      alert('Ada perubahan jawaban dari server atau perangkat lain. Halaman akan dimuat ulang agar jawaban terbaru dapat diperiksa; cadangan lokal tetap dipertahankan.')
+      window.location.reload()
+      return
+    }
     setSaveStatus('saving')
     try {
-      await queueAutosave(false)
+      await probeAutosaveRecovery()
       if (Object.keys(pendingAnswerEditsRef.current).length > 0) throw new Error('Masih ada jawaban yang belum tersinkron.')
       setSaveStatus('saved')
       setLocalBackupFailed(false)
     } catch (error) {
-      console.error('Coba simpan jawaban kembali gagal:', error)
+      console.error('Pemeriksaan dan pemulihan autosave gagal:', error)
       setSaveStatus('error')
-      alert('Jawaban belum berhasil tersimpan ke server. Jangan tutup halaman. Tekan “Coba Simpan Jawaban” lagi saat koneksi membaik.')
+      alert('Jawaban belum terkonfirmasi tersimpan di server. Jangan tutup halaman; jawaban tetap dicadangkan di perangkat. Sistem akan mencoba pemeriksaan pemulihan secara bertahap.')
     }
   }
 
@@ -1796,16 +2037,16 @@ function ExamEngineContent() {
 
           <button
             type="button"
-            onClick={() => timeLeft === 0 ? handleFinishExam(true) : saveStatus === 'error' ? retrySaveAnswers() : openSubmitReview()}
+            onClick={() => saveConflict ? window.location.reload() : timeLeft === 0 ? handleFinishExam(true) : saveStatus === 'error' ? retrySaveAnswers() : openSubmitReview()}
             disabled={isSubmitting || sessionStatus !== 'ongoing' || !isOnline}
             className="min-h-9 flex-1 sm:flex-none rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
             suppressHydrationWarning
           >
-            {isSubmitting ? 'Menyimpan...' : timeLeft === 0 ? 'Kirim Ulang Jawaban' : saveStatus === 'error' ? 'Coba Simpan Jawaban' : 'Selesaikan Ujian ✓'}
+            {isSubmitting ? 'Menyimpan...' : saveConflict ? 'Muat Ulang & Periksa' : timeLeft === 0 ? 'Kirim Ulang Jawaban' : saveStatus === 'error' ? 'Periksa & Coba Simpan' : 'Selesaikan Ujian ✓'}
           </button>
 
           <div className="w-full text-[10px] font-bold sm:w-auto sm:ml-auto" aria-live="polite">
-            {localBackupFailed ? <span className="text-rose-300">⚠ Cadangan perangkat gagal! Jangan tutup halaman; sambungkan internet dan coba simpan.</span> : !isOnline ? <span className="text-rose-300">⚠ Offline — perubahan belum tentu tersimpan di server.</span> : saveStatus === 'saving' ? <span className="text-amber-300">⏳ Menyimpan jawaban…</span> : saveStatus === 'error' ? <span className="text-rose-300">⚠ Belum tersimpan di server — tekan Coba Simpan Jawaban.</span> : <span className="text-emerald-300">✓ Semua perubahan tersimpan</span>}
+            {localBackupFailed ? <span className="text-rose-300">⚠ Cadangan perangkat gagal! Jangan tutup halaman; sambungkan internet dan periksa penyimpanan browser.</span> : !isOnline ? <span className="text-rose-300">⚠ Offline — perubahan dicadangkan di perangkat, belum tersinkron ke server.</span> : saveConflict ? <span className="text-rose-300">⚠ Ada perubahan jawaban yang perlu diperiksa. Muat ulang halaman; cadangan lokal dipertahankan.</span> : saveStatus === 'saving' ? <span className="text-amber-300">⏳ Menyimpan / memulihkan sinkronisasi jawaban…</span> : saveStatus === 'error' ? <span className="text-rose-300">⚠ Sinkronisasi dijeda sementara. Jawaban dicadangkan; sistem memeriksa server bertahap.</span> : <span className="text-emerald-300">✓ Semua perubahan tersimpan</span>}
           </div>
         </div>
       </header>
