@@ -16,7 +16,7 @@ export default function DocumentPlacementEditor({ documentType, layout, assets, 
   const [includeStamp, setIncludeStamp] = useState(Boolean(assets.stamp?.path))
   const [active, setActive] = useState('')
   const label = documentType === 'report' ? 'Raport' : documentType === 'certificate' ? 'Sertifikat' : documentType === 'award' ? 'Penghargaan' : 'Pengumuman'
-  const available = useMemo(() => signatories.filter(person => Boolean(assets.signatures?.[slotFor(person)]?.path)), [signatories, assets.signatures])
+  const available = useMemo(() => signatories, [signatories])
   const availableKey = available.map(person => person.id).join('|')
   const ordered = useMemo(() => [...available].sort((a, b) => a.position === b.position ? a.full_name.localeCompare(b.full_name) : a.position === 'principal' ? -1 : 1), [available])
 
@@ -89,9 +89,9 @@ export default function DocumentPlacementEditor({ documentType, layout, assets, 
     </div>
     <div className="space-y-3">
       <div className="rounded-lg bg-slate-50 p-3"><b className="text-xs">Checklist simulasi</b>
-        <div className="mt-2 space-y-2">{ordered.map(person => <label key={person.id} className="flex items-center gap-2 text-[11px]"><input type="checkbox" checked={selected.includes(person.id)} onChange={event => setSelected(current => event.target.checked ? [...current,person.id] : current.filter(id=>id!==person.id))}/><span>{person.full_name} · {person.position === 'principal' ? 'Kepala Sekolah' : 'Guru Kelas ' + (person.class_code || '')}</span></label>)}</div>
+        <label className="mt-2 block text-[11px] font-semibold">Pilihan penandatangan<select className="mt-1 w-full rounded border bg-white p-2" value={selected.length===0?'none':selected.length===ordered.length?'both':selectedPeople.some(p=>p.position==='principal')?'principal':'teacher'} onChange={event=>{const value=event.target.value;setSelected(value==='none'?[]:value==='principal'?ordered.filter(p=>p.position==='principal').map(p=>p.id):value==='teacher'?ordered.filter(p=>p.position==='class_teacher').slice(0,1).map(p=>p.id):[...ordered.filter(p=>p.position==='principal').map(p=>p.id),...ordered.filter(p=>p.position==='class_teacher').slice(0,1).map(p=>p.id)])}}><option value="teacher">Guru saja</option><option value="principal">Kepala Sekolah saja</option><option value="both">Guru + Kepala Sekolah</option><option value="none">Tanpa tanda tangan</option></select></label><div className="mt-2 space-y-2">{ordered.map(person => <label key={person.id} className="flex items-center gap-2 text-[11px]"><input type="checkbox" checked={selected.includes(person.id)} onChange={event => setSelected(current => event.target.checked ? [...current,person.id] : current.filter(id=>id!==person.id))}/><span>{person.full_name} · {person.position === 'principal' ? 'Kepala Sekolah' : 'Guru Kelas ' + (person.class_code || '')}</span></label>)}</div>
         <label className="mt-3 flex items-center gap-2 border-t pt-3 text-[11px] font-semibold"><input type="checkbox" checked={includeStamp} disabled={!assets.stamp?.path} onChange={event => setIncludeStamp(event.target.checked)}/> Simulasikan stempel sekolah</label>
-        <p className="mt-2 text-[10px] text-slate-500">Pilihan ini hanya untuk pratinjau, tidak mengubah snapshot dokumen yang sudah terkirim.</p>
+        <p className="mt-2 text-[10px] text-slate-500">Identitas penandatangan tetap tampil meskipun gambar tanda tangan belum diunggah. Pilihan ini hanya untuk pratinjau, tidak mengubah snapshot dokumen yang sudah terkirim.</p>
       </div>
       <div className="rounded-lg border p-3"><b className="text-xs">Elemen aktif</b><div className="mt-2 space-y-2">
         {selectedPeople.map(person => { const slot=slotFor(person); return <label key={slot} className="flex items-center gap-2 text-[11px]"><input type="radio" name={'drag-'+documentType} checked={active===slot} onChange={()=>setActive(slot)}/>{person.full_name} · Tanda tangan</label> })}
