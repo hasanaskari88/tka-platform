@@ -274,17 +274,19 @@ export default function AdminReportPage(){
   const showTeacher=includeSignature&&(signatoryType==='both'||signatoryType==='teacher_only')
   const showPrincipal=includeSignature&&(signatoryType==='both'||signatoryType==='principal_only')
   const teacherSlot=teacher?'class_teacher_'+teacher.id:''
+  const hasBoth=showPrincipal&&showTeacher
   const stampTarget=showPrincipal&&principal?'principal':showTeacher&&teacher?teacherSlot:null
   const layout=documentAssets?.layouts?.[docType==='raport'?'report':'certificate']||{}
-  const assetMark=(id:string)=> <div className="relative mx-auto h-[78px] w-[45mm] overflow-visible">{documentAssetUrls.signatures[id]&&<img src={documentAssetUrls.signatures[id]} alt="Tanda tangan" style={getPublicationAssetPlacement(layout,'signature',id)}/>}{includeStamp&&stampTarget===id&&documentAssetUrls.stamp&&<img src={documentAssetUrls.stamp} alt="Stempel sekolah" style={getPublicationAssetPlacement(layout,'stamp',id)}/>}</div>
+  const assetMark=(id:string)=> <div className="relative mx-auto h-[78px] w-[45mm] overflow-visible">{documentAssetUrls.signatures[id]&&<img src={documentAssetUrls.signatures[id]} alt="Tanda tangan" style={getPublicationAssetPlacement(layout,'signature',id)}/>}{includeStamp&&stampTarget===id&&documentAssetUrls.stamp&&<img src={documentAssetUrls.stamp} alt="Stempel sekolah" style={getPublicationAssetPlacement(layout,'stamp')}/>}</div>
   const parent=<div key="parent" className="text-center"><p>Orang Tua / Wali Murid,</p><div className="h-20"/><p className="font-semibold">( .................................... )</p></div>
-  const principalSign=<div key="principal" className="text-center"><p className="font-semibold">Mengetahui,</p>{!showTeacher&&<p>{settings.issuePlace}, {dateLabel}</p>}<p>Kepala Sekolah,</p>{assetMark('principal')}<p className="font-bold underline">{principal?.full_name||'....................................'}</p><p>NIP. {principal?.nip||'-'}</p></div>
-  const teacherSign=<div key="teacher" className="text-center"><p>{settings.issuePlace}, {dateLabel}</p><p>Guru / Wali Kelas {student.class_code||''},</p>{assetMark(teacherSlot)}<p className="font-bold underline">{teacher?.full_name||'....................................'}</p><p>NIP. {teacher?.nip||'-'}</p></div>
+  const principalSign=<div key="principal" className="text-center">{hasBoth?<p className="font-semibold">Mengetahui,</p>:<p>{settings.issuePlace}, {dateLabel}</p>}<p>Kepala Sekolah,</p>{assetMark('principal')}<p className="font-bold underline">{principal?.full_name||'....................................'}</p><p>NIP. {principal?.nip||'-'}</p></div>
+  const teacherSign=<div key="teacher" className="text-center">{!hasBoth&&<p>{settings.issuePlace}, {dateLabel}</p>}<p>Guru / Wali Kelas {student.class_code||''},</p>{assetMark(teacherSlot)}<p className="font-bold underline">{teacher?.full_name||'....................................'}</p><p>NIP. {teacher?.nip||'-'}</p></div>
   const officials=[...(showPrincipal?[principalSign]:[]),...(showTeacher?[teacherSign]:[])]
   if(officials.length===0&&!includeParentSign)return null
-  if(includeParentSign)return <div className="mt-10 grid grid-cols-3 gap-4 text-center text-[11px]">{parent}{showPrincipal?principalSign:<div/>}{showTeacher?teacherSign:<div/>}</div>
-  if(officials.length===1)return <div className="mt-10 grid grid-cols-3 gap-4 text-[11px]"><div className="col-start-2">{officials[0]}</div></div>
-  return <div className="mt-10 grid grid-cols-2 gap-5 text-center text-xs">{officials}</div>
+  const dateRight=hasBoth?<p className="mb-2 text-right">{settings.issuePlace}, {dateLabel}</p>:null
+  if(includeParentSign)return <div className="mt-10">{dateRight}<div className="grid grid-cols-3 gap-4 text-center text-[11px]">{parent}{showPrincipal?principalSign:<div/>}{showTeacher?teacherSign:<div/>}</div></div>
+  if(officials.length===1)return <div className="mt-10">{dateRight}<div className="grid grid-cols-3 gap-4 text-[11px]"><div className="col-start-2">{officials[0]}</div></div></div>
+  return <div className="mt-10">{dateRight}<div className="grid grid-cols-2 gap-5 text-center text-xs">{officials}</div></div>
  }
  const field='mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800'
  const sendCurrentDocuments=async()=>{
