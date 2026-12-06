@@ -113,7 +113,6 @@ export default function DocumentSettingsPage() {
       if (uploaded.error) throw uploaded.error
       const assets: DocumentAssets = { ...(settings.document_assets || {}), signatures: { ...(settings.document_assets?.signatures || {}) } }
       if (slot === 'stamp') assets.stamp = { path, sourcePath: path }; else assets.signatures![slot] = { path, sourcePath: path }
-      const next = { ...settings, document_assets: assets }
       const saved = await persistDocumentAssets(assets)
       if (saved) setSettings(current => ({ ...current, ...saved })); else setSettings(current => ({ ...current, document_assets: assets }))
       setMessage(slot === 'stamp' ? 'Stempel sekolah berhasil diperbarui.' : 'Tanda tangan berhasil diperbarui.')

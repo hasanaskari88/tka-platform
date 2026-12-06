@@ -2,7 +2,21 @@ import type { StudentPublicationSnapshot } from '@/lib/publications/types'
 import { DOCUMENT_PATTERN_REGISTRY, DOCUMENT_THEME_TOKENS } from '@/components/admin/document-visual-system'
 import { resolvePublicationAssets, getStampTarget } from './assets'
 import { formatPublicationDate, getPublicationAssetPlacementCss } from './layout'
-async function sanitizeAnnouncementBody(value:string):Promise<string>{const {default:DOMPurify}=await import('isomorphic-dompurify');return String(DOMPurify.sanitize(value,{ADD_ATTR:['data-type','data-latex','data-rotation']}))}
+async function sanitizeAnnouncementBody(value:string):Promise<string>{
+ const [{default:DOMPurify},{default:katex}]=await Promise.all([import('isomorphic-dompurify'),import('katex')])
+ const clean=String(DOMPurify.sanitize(value,{ADD_ATTR:['data-type','data-latex','data-rotation']}))
+ const parsed=new DOMParser().parseFromString(clean,'text/html')
+ parsed.querySelectorAll('[data-type="inline-math"],[data-type="block-math"]').forEach(node=>{
+  const latex=node.getAttribute('data-latex')
+  if(latex===null)return
+  const displayMode=node.getAttribute('data-type')==='block-math'
+  const wrapper=parsed.createElement(displayMode?'div':'span')
+  wrapper.className=displayMode?'math-block':'math-inline'
+  wrapper.innerHTML=katex.renderToString(latex,{displayMode,throwOnError:false,strict:'ignore',trust:false,output:'htmlAndMathml'})
+  node.replaceWith(wrapper)
+ })
+ return String(DOMPurify.sanitize(parsed.body.innerHTML,{ADD_ATTR:['class','style','aria-hidden']}))
+}
 const esc=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] as string))
 export async function printStudentPublication(snapshot:StudentPublicationSnapshot){
  const win=window.open('','_blank');if(!win)throw new Error('Izinkan pop-up browser untuk mencetak dokumen.')
