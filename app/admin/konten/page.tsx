@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import { createClient } from '@/lib/supabase/client'
+import { invokeFallbackRead } from '@/lib/supabase/fallback-read'
 import RichTextEditor from '@/components/editor/RichTextEditor'
 import MathRenderer from '@/components/MathRenderer'
 import { readBrowserCache, updateBrowserCacheList } from '@/lib/browser-cache'
@@ -96,21 +97,79 @@ export default function AdminKontenPage() {
       db.from('subtests').select('name').order('name', { ascending: true }),
       db.auth.getUser(),
     ])
-    if (a.error) setError('Pengumuman: ' + a.error.message)
-    else setAnnouncements((a.data || []) as Announcement[])
-    if (m.error) setError(old => old ? old + ' | Materi: ' + m.error.message : 'Materi: ' + m.error.message)
-    else setMaterials((m.data || []) as Material[])
-    if (st.error) setError(old => old ? old + ' | Daftar mata pelajaran/subtes: ' + st.error.message : 'Daftar mata pelajaran/subtes: ' + st.error.message)
-    else { const names = (st.data || []).map((x: any) => String(x.name || '').trim()).filter(Boolean); setSubtests(names); setMatSubject(old => old === 'Umum' && names.length ? names[0] : old) }
-    const user = auth.data.user
-    if (user) {
-      const profile = await db.from('profiles').select('full_name').eq('id', user.id).maybeSingle()
-      const name = String(profile.data?.full_name || '').trim()
-      if (name) {
-        setCurrentAuthor(name)
-        setMatAuthor(old => old || name)
+
+    let loadedFromFallback = false
+    if (a.error || m.error || st.error || auth.error || !auth.data.user) {
+      try {
+        const fallback = await invokeFallbackRead<{
+          announcements: Announcement[]
+          materials: Material[]
+          subtests: { name: string }[]
+          profile: { full_name: string | null }
+        }>(db, 'admin-content')
+        setAnnouncements(fallback.announcements || [])
+        setMaterials(fallback.materials || [])
+        const names = (fallback.subtests || []).map(x => String(x.name || '').trim()).filter(Boolean)
+        setSubtests(names)
+        setMatSubject(old => old === 'Umum' && names.length ? names[0] : old)
+        const name = String(fallback.profile?.full_name || '').trim()
+        if (name) {
+          setCurrentAuthor(name)
+          setMatAuthor(old => old || name)
+        }
+        loadedFromFallback = true
+      } catch (fallbackError) {
+        const primaryErrors = [a.error, m.error, st.error, auth.error]
+          .filter(Boolean)
+          .map((item: any) => item.message)
+        setError(
+          'Jalur utama gagal memuat sebagian data' +
+          (primaryErrors.length ? ': ' + primaryErrors.join(' | ') : '.') +
+          ' Jalur alternatif juga belum berhasil: ' +
+          (fallbackError instanceof Error ? fallbackError.message : 'coba muat ulang.')
+        )
       }
     }
+
+    if (!loadedFromFallback) {
+      if (a.error) setError(old => old || 'Pengumuman: ' + a.error.message)
+      else setAnnouncements((a.data || []) as Announcement[])
+      if (m.error) setError(old => old || 'Materi: ' + m.error.message)
+      else setMaterials((m.data || []) as Material[])
+      if (st.error) setError(old => old || 'Daftar mata pelajaran/subtes: ' + st.error.message)
+      else {
+        const names = (st.data || []).map((x: any) => String(x.name || '').trim()).filter(Boolean)
+        setSubtests(names)
+        setMatSubject(old => old === 'Umum' && names.length ? names[0] : old)
+      }
+
+      const user = auth.data.user
+      if (user) {
+        const { data: primaryProfile, error: profileError } = await db
+          .from('profiles')
+          .select('full_name')
+          .eq('id', user.id)
+          .maybeSingle()
+        let profile = primaryProfile
+        if (profileError) {
+          try {
+            const fallback = await invokeFallbackRead<{ profile: { full_name: string | null } | null }>(
+              db,
+              'profile'
+            )
+            profile = fallback.profile
+          } catch {
+            setError(old => old || 'Nama profil belum dapat dimuat melalui jalur utama maupun alternatif.')
+          }
+        }
+        const name = String(profile?.full_name || '').trim()
+        if (name) {
+          setCurrentAuthor(name)
+          setMatAuthor(old => old || name)
+        }
+      }
+    }
+
     setLoading(false)
   }
   useEffect(() => { void load() }, [])

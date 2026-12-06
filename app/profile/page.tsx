@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { invokeFallbackRead } from '@/lib/supabase/fallback-read'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
 
@@ -64,11 +65,20 @@ export default function ProfilePage() {
         setUser(user)
 
         // Ambil data profil dari tabel 'profiles'
-        const { data: profile } = await supabase
+        const { data: primaryProfile, error: profileError } = await supabase
           .from('profiles')
           .select('id, full_name, username, class_code, avatar_url, xp, level')
           .eq('id', user.id)
           .maybeSingle()
+
+        let profile = primaryProfile
+        if (profileError) {
+          const fallback = await invokeFallbackRead<{ profile: typeof primaryProfile }>(
+            supabase,
+            'profile'
+          )
+          profile = fallback.profile
+        }
 
         if (profile) {
           setFullName(profile.full_name || '')

@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { invokeFallbackRead } from '@/lib/supabase/fallback-read'
 import AdminSidebar from '@/components/admin/AdminSidebar'
 
 function AdminLoading() {
@@ -61,11 +62,22 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
         }
 
         // Halaman admin lainnya tetap menggunakan pemeriksaan role yang lama.
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from('profiles')
           .select('role')
           .eq('id', user.id)
           .single()
+
+        if (profileError) {
+          const fallback = await invokeFallbackRead<{ authorized: boolean; profile: { role: string } }>(
+            supabase,
+            'admin-access'
+          )
+          if (fallback.authorized) {
+            setAuthorized(true)
+            return
+          }
+        }
 
         if (profile && (profile.role === 'admin' || profile.role === 'teacher')) {
           setAuthorized(true)
