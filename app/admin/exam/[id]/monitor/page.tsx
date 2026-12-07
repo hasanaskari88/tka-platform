@@ -47,6 +47,12 @@ function MonitorContent() {
   const profilesLoadedRef = useRef(false)
   const profilesCacheRef = useRef<any[]>([])
   const fetchInFlightRef = useRef(false)
+  const fetchPendingRef = useRef(false)
+  const fetchPendingHistoryRef = useRef(false)
+  const reconcileInFlightRef = useRef(false)
+  const pendingSessionIdsRef = useRef<Set<string>>(new Set())
+  const sessionReconcileTimerRef = useRef<number | null>(null)
+  const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'reconnecting' | 'error'>('connecting')
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date())
 
@@ -116,7 +122,12 @@ function MonitorContent() {
 
   // Fetch dibatasi satu proses pada satu waktu agar refresh tidak menumpuk.
   const fetchData = async (includeHistory = true) => {
-    if (!examId || fetchInFlightRef.current) return
+    if (!examId) return
+    if (fetchInFlightRef.current || reconcileInFlightRef.current) {
+      fetchPendingRef.current = true
+      if (includeHistory) fetchPendingHistoryRef.current = true
+      return
+    }
     fetchInFlightRef.current = true
     try {
       const supabase = createClient()
@@ -237,7 +248,64 @@ function MonitorContent() {
       setLoading(false)
     } finally {
       fetchInFlightRef.current = false
+      if (fetchPendingRef.current) {
+        const includeHistoryNext = fetchPendingHistoryRef.current
+        fetchPendingRef.current = false
+        fetchPendingHistoryRef.current = false
+        window.setTimeout(() => { void fetchData(includeHistoryNext) }, 0)
+      } else if (pendingSessionIdsRef.current.size > 0) {
+        scheduleSessionReconcile()
+      }
     }
+  }
+
+  const flushPendingSessionEvents = async () => {
+    if (fetchInFlightRef.current || reconcileInFlightRef.current || pendingSessionIdsRef.current.size === 0) return
+    const ids = Array.from(pendingSessionIdsRef.current)
+    pendingSessionIdsRef.current.clear()
+    reconcileInFlightRef.current = true
+    try {
+      const supabase = createClient()
+      const { data, error } = await supabase
+        .from('exam_sessions')
+        .select('*')
+        .eq('exam_id', examId)
+        .in('id', ids)
+      if (error) {
+        console.warn('Gagal menyelaraskan perubahan sesi Realtime:', error)
+        fetchPendingRef.current = true
+      } else {
+        const rows = Array.isArray(data) ? data : []
+        const changedIds = new Set(ids)
+        setSessions((current) => {
+          const next = new Map(current.map((session) => [session.id, session]))
+          changedIds.forEach((id) => next.delete(id))
+          rows.forEach((session) => next.set(session.id, session))
+          return Array.from(next.values()).sort((a, b) =>
+            new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
+          )
+        })
+        setLastUpdated(new Date())
+      }
+    } finally {
+      reconcileInFlightRef.current = false
+      if (fetchPendingRef.current) {
+        const includeHistoryNext = fetchPendingHistoryRef.current
+        fetchPendingRef.current = false
+        fetchPendingHistoryRef.current = false
+        window.setTimeout(() => { void fetchData(includeHistoryNext) }, 0)
+      } else if (pendingSessionIdsRef.current.size > 0) {
+        scheduleSessionReconcile()
+      }
+    }
+  }
+
+  const scheduleSessionReconcile = () => {
+    if (sessionReconcileTimerRef.current !== null) return
+    sessionReconcileTimerRef.current = window.setTimeout(() => {
+      sessionReconcileTimerRef.current = null
+      void flushPendingSessionEvents()
+    }, 250)
   }
 
   useEffect(() => {
@@ -253,18 +321,59 @@ function MonitorContent() {
     return () => window.clearTimeout(timer)
   }, [targetSessionId, loading, sessions, viewMode])
 
-  // Load awal; pemantauan tetap 15 detik saat tab terlihat.
-  // Saat tab tersembunyi polling berhenti, lalu langsung diperbarui ketika kembali.
+  // Realtime menjadi sumber utama; polling 60 detik tetap menjadi jalur cadangan.
   useEffect(() => {
+    if (!examId) return
+    const supabase = createClient()
     fetchData()
-    if (!autoRefresh) return
-
-    const refreshIfVisible = () => {
-      if (document.visibilityState === 'visible') fetchData(false)
+    const channel = supabase
+      .channel(`monitor-exam-sessions-${examId}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'exam_sessions',
+        filter: `exam_id=eq.${examId}`,
+      }, (payload) => {
+        const eventType = payload.eventType
+        const row = eventType === 'DELETE' ? payload.old : payload.new
+        const sessionId = row?.id
+        if (!sessionId) {
+          void fetchData(false)
+          return
+        }
+        // DELETE juga direkonsiliasi lewat query per-ID. Ini mencegah snapshot
+        // fetch yang sedang berjalan memasukkan kembali sesi yang baru dihapus.
+        pendingSessionIdsRef.current.add(sessionId)
+        scheduleSessionReconcile()
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setRealtimeStatus('connected')
+          void fetchData(false)
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setRealtimeStatus('reconnecting')
+          console.warn('Koneksi Realtime monitor terputus:', status)
+        } else if (status === 'CLOSED') {
+          setRealtimeStatus('error')
+        }
+      })
+    return () => {
+      if (sessionReconcileTimerRef.current !== null) {
+        window.clearTimeout(sessionReconcileTimerRef.current)
+        sessionReconcileTimerRef.current = null
+      }
+      pendingSessionIdsRef.current.clear()
+      void supabase.removeChannel(channel)
     }
-    const intervalId = window.setInterval(refreshIfVisible, 15000)
-    document.addEventListener('visibilitychange', refreshIfVisible)
+  }, [examId])
 
+  useEffect(() => {
+    if (!autoRefresh) return
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') void fetchData(false)
+    }
+    const intervalId = window.setInterval(refreshIfVisible, 60000)
+    document.addEventListener('visibilitychange', refreshIfVisible)
     return () => {
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', refreshIfVisible)
@@ -896,6 +1005,15 @@ function MonitorContent() {
                 <span>Live Proctoring Active</span>
               </span>
               <span className="text-xs text-slate-400">Pembaruan terakhir: {lastUpdated.toLocaleTimeString()}</span>
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                realtimeStatus === 'connected'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : realtimeStatus === 'connecting' || realtimeStatus === 'reconnecting'
+                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+              }`}>
+                Realtime: {realtimeStatus === 'connected' ? 'Terhubung' : realtimeStatus === 'connecting' ? 'Menghubungkan' : realtimeStatus === 'reconnecting' ? 'Menyambungkan ulang' : 'Terputus'}
+              </span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black mt-1">
               👁️ Pengawasan Ujian: {exam?.title}
@@ -915,7 +1033,7 @@ function MonitorContent() {
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
             >
-              {autoRefresh ? '⚡ Auto-Refresh ON (15s)' : '⏸️ Auto-Refresh PAUSED'}
+              {autoRefresh ? '⚡ Refresh Cadangan ON (60s)' : '⏸️ Refresh Cadangan PAUSED'}
             </button>
 
             <button
