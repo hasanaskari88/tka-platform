@@ -273,6 +273,8 @@ function ExamEngineContent() {
       })
       persistPendingAnswerEditsToStorage(activeSessId)
     }
+    // Reset backoff only after every batch in this persistence attempt completed successfully.
+    saveRetryAttemptRef.current = 0
     if (sessionIdRef.current === activeSessId && Object.keys(pendingAnswerEditsRef.current).length === 0) setSaveStatus('saved')
   }
 
@@ -441,7 +443,7 @@ function ExamEngineContent() {
       await reconcilePendingAnswerEdits()
       savePausedRef.current = false
       saveLastErrorRef.current = null
-      saveRetryAttemptRef.current = 0
+      // Keep the progressive retry delay until a write is confirmed or reconciliation proves it complete.
       setSaveConflict(false)
       if (Object.keys(pendingAnswerEditsRef.current).length > 0 || forceAllRequestedRef.current) {
         saveRequestedRef.current = true
@@ -872,25 +874,20 @@ function ExamEngineContent() {
     if (currentSessId) sessionStorage.removeItem(launchIntentKey)
     if (explicitStart) router.replace(`/exam/${examId}`)
 
-    // Buat placeholder untuk semua soal; ignoreDuplicates menjaga jawaban saat resume.
-    if (currentSessId && questionsRef.current.length > 0) {
-      const placeholders = questionsRef.current.map((q) => ({
-        session_id: currentSessId,
-        question_id: q.id,
-        user_answer: null,
-        selected_option: null,
-        selected_answers: null,
-        is_flagged: false,
-        updated_at: new Date().toISOString(),
-      }))
-      for (let offset = 0; offset < placeholders.length; offset += 50) {
-        const { error: placeholderError } = await upsertWithTimeout(
-          supabase.from('answers').upsert(placeholders.slice(offset, offset + 50), {
-            onConflict: 'session_id,question_id', ignoreDuplicates: true,
-          })
-        )
-        if (placeholderError) throw new Error(`Gagal membuat batch jawaban awal: ${placeholderError.message}`)
-      }
+    // Ensure placeholder rows through the same session-locked RPC as autosave.
+    // Completed sessions remain eligible for the existing 24-hour answer-recovery path;
+    // ensure-all is intentionally not invoked for completed or ordinary paused sessions.
+    const canEnsureAnswerRows = currentSession?.status === 'ongoing'
+      || (currentSession?.status === 'paused' && currentSession?.force_submit_state === 'requested')
+    if (currentSessId && questionsRef.current.length > 0 && canEnsureAnswerRows) {
+      const { error: placeholderError } = await upsertWithTimeout(
+        supabase.rpc('save_exam_answer_patches', {
+          p_session_id: currentSessId,
+          p_patches: [],
+          p_ensure_all: true,
+        })
+      )
+      if (placeholderError) throw new Error(`Gagal memastikan baris jawaban awal: ${placeholderError.message}`)
     }
 
     const sessionLocalKeys = getSessionLocalKeys(currentSessId)
