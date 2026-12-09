@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, ArrowLeftRight, CheckCircle2, CircleHelp, ClipboardCheck,
+  ArrowLeft, ArrowLeftRight, CheckCircle2, ClipboardCheck,
   Database, History, LockKeyhole, ShieldCheck, Wrench,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -183,7 +183,27 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">Rincian per objek dan pemeriksaan jumlah/isi konten akan menjadi tahap berikutnya. Hasil ini belum menjalankan penyesuaian atau sinkronisasi.</p>
+            <div className="mt-3 space-y-2">
+              {inspection.categories.map((item) => {
+                const differences = [
+                  ...item.onlyProduction.map((name) => ({ name, status: 'Hanya Production' })),
+                  ...item.onlyTest.map((name) => ({ name, status: 'Hanya Test' })),
+                  ...item.different.map((name) => ({ name, status: 'Definisi berbeda' })),
+                ]
+                return <details key={item.key} className="rounded-xl border border-slate-200 px-3 py-2">
+                  <summary className="cursor-pointer py-1 text-sm font-medium text-slate-800">{item.label} · {differences.length} perbedaan</summary>
+                  {differences.length === 0 ? <p className="py-2 text-sm text-emerald-700">Tidak ada perbedaan.</p> : (
+                    <ul className="mt-2 space-y-2 border-t border-slate-100 pt-2">
+                      {differences.map((difference) => <li key={difference.status + difference.name} className="flex flex-col gap-0.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+                        <code className="break-all text-slate-700">{difference.name}</code>
+                        <span className="shrink-0 text-slate-500">{difference.status}</span>
+                      </li>)}
+                    </ul>
+                  )}
+                </details>
+              })}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-slate-500">Pemeriksaan ini hanya membaca metadata. Belum ada penyesuaian struktur, perubahan hak akses, atau sinkronisasi konten yang dijalankan.</p>
           </>}
         </section>
 
