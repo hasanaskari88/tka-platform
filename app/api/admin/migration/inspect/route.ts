@@ -14,6 +14,7 @@ type Snapshot = {
   triggers?: SnapshotRow[]
   policies?: SnapshotRow[]
   enums?: SnapshotRow[]
+  privileges?: SnapshotRow[]
 }
 
 const CATEGORIES = [
@@ -23,6 +24,7 @@ const CATEGORIES = [
   { key: 'triggers', label: 'Trigger', identity: ['schema_name', 'table_name', 'name'] },
   { key: 'policies', label: 'Kebijakan RLS', identity: ['schema_name', 'table_name', 'name'] },
   { key: 'enums', label: 'Enum', identity: ['schema_name', 'name'] },
+  { key: 'privileges', label: 'Hak akses tabel', identity: ['schema_name', 'table_name', 'role_name'] },
 ] as const
 
 function identity(row: SnapshotRow, fields: readonly string[]) {
@@ -35,7 +37,7 @@ function canonical(value: unknown): string {
     const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))
     return '{' + entries.map(([key, item]) => JSON.stringify(key) + ':' + canonical(item)).join(',') + '}'
   }
-  return JSON.stringify(value)
+  return JSON.stringify(value) ?? 'null'
 }
 
 function compareSnapshots(production: Snapshot, test: Snapshot) {
