@@ -72,3 +72,8 @@ For the authoritative procedure and evidence, see the [dynamic Production → Te
 > **STATUS TERBARU: BLOCKED / JANGAN JALANKAN SYNC.** Catatan lama yang menyebut engine sync tersedia atau memberi langkah dispatch adalah historis dan tidak berlaku. Workflow yang saat ini tersimpan masih berupa implementasi lama app-only; rancangan Auth + aplikasi dalam satu transaksi belum diintegrasikan dan diuji secara statis. Jangan menjalankan workflow manual maupun script secara langsung.
 
 Rujukan operasional tunggal adalah [runbook Production → Test terbaru](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md). Periksa peringatan paling atas sebelum penggunaan. Status hanya boleh berubah menjadi READY melalui pembaruan bertanggal yang menyertakan commit implementasi terintegrasi, hasil review, dan hasil pemeriksaan shell/static. Tidak ada perubahan aplikasi, database, atau deployment pada pembaruan arsip ini.
+
+
+### Latest sync safety update — 2026-12-10
+
+> **BLOCKED / DO NOT RUN.** The legacy Production → Test script and manual workflow now contain fail-closed guards; they stop before any database connection or write. A new read-only finding also requires Auth export to sanitize transient confirmation/recovery/email/phone-change/reauthentication tokens rather than raw-dumping `auth.users`. The integrated single-transaction Auth + application restore is still pending. See the [latest migration runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md). No Production/Test database writes or website deployment occurred.
