@@ -13,6 +13,16 @@ type ControlEvent = {
   id: string; event_type: string; result: string
   details: Record<string, unknown> | null; created_at: string
 }
+type InspectionCategory = {
+  key: string; label: string; productionCount: number; testCount: number
+  sameCount: number; onlyProduction: string[]; onlyTest: string[]; different: string[]
+}
+type InspectionResult = {
+  inspectedAt: string
+  totals: { same: number; onlyProduction: number; onlyTest: number; different: number }
+  categories: InspectionCategory[]
+  mode: 'read-only'
+}
 type Props = { initialMaintenance: MaintenanceState; activeEnvironment: string; events: ControlEvent[] }
 
 const eventLabels: Record<string, string> = {
@@ -30,6 +40,29 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [inspection, setInspection] = useState<InspectionResult | null>(null)
+  const [inspectionBusy, setInspectionBusy] = useState(false)
+  const [inspectionError, setInspectionError] = useState<string | null>(null)
+
+  async function runInspection() {
+    setInspectionBusy(true)
+    setInspectionError(null)
+    setInspection(null)
+    try {
+      const response = await fetch('/api/admin/migration/inspect', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache' },
+      })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(payload?.error || 'Pemeriksaan database gagal.')
+      setInspection(payload as InspectionResult)
+    } catch (err) {
+      setInspectionError(err instanceof Error ? err.message : 'Pemeriksaan database gagal.')
+    } finally {
+      setInspectionBusy(false)
+    }
+  }
 
   async function changeMaintenance() {
     const enabled = !maintenance.enabled
@@ -114,10 +147,44 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <Heading number="03" title="Pemeriksaan" subtitle="Pemeriksaan harus selesai sebelum rencana sinkronisasi dibuat." />
-          <Info icon={<CircleHelp className="h-5 w-5" />} title="Belum dijalankan">
-            Pemeriksaan dan perbandingan Production–Test belum diaktifkan. Koneksi Test untuk deployment Production belum disiapkan; status tidak akan diasumsikan dan database tidak diubah.
-          </Info>
+          <Heading number="03" title="Pemeriksaan dinamis" subtitle="Membaca metadata aktual Production dan Test tanpa membaca isi data siswa." />
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Inventaris dan perbandingan struktur database</p>
+              <p className="mt-1 text-sm leading-6 text-slate-500">Tabel, kolom, constraint, indeks, fungsi, trigger, kebijakan RLS, dan enum ditemukan langsung dari katalog database.</p>
+            </div>
+            <button type="button" onClick={runInspection} disabled={inspectionBusy}
+              className="inline-flex min-w-48 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50">
+              <ClipboardCheck className="h-4 w-4" /> {inspectionBusy ? 'Memeriksa...' : 'Jalankan pemeriksaan'}
+            </button>
+          </div>
+          {inspectionError && <div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">{inspectionError}</div>}
+          {inspection && <>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Metric label="Sama" value={inspection.totals.same} />
+              <Metric label="Hanya Production" value={inspection.totals.onlyProduction} />
+              <Metric label="Hanya Test" value={inspection.totals.onlyTest} />
+              <Metric label="Berbeda" value={inspection.totals.different} />
+            </div>
+            <p className="mt-3 text-xs text-slate-500">Pemeriksaan read-only · {new Date(inspection.inspectedAt).toLocaleString('id-ID')}</p>
+            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr><th className="px-3 py-3">Objek</th><th className="px-3 py-3 text-right">Production</th><th className="px-3 py-3 text-right">Test</th><th className="px-3 py-3 text-right">Sama</th><th className="px-3 py-3 text-right">Selisih</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {inspection.categories.map((item) => <tr key={item.key}>
+                    <td className="px-3 py-3 font-medium text-slate-800">{item.label}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{item.productionCount}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{item.testCount}</td>
+                    <td className="px-3 py-3 text-right tabular-nums text-emerald-700">{item.sameCount}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{item.onlyProduction.length + item.onlyTest.length + item.different.length}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-slate-500">Rincian per objek dan pemeriksaan jumlah/isi konten akan menjadi tahap berikutnya. Hasil ini belum menjalankan penyesuaian atau sinkronisasi.</p>
+          </>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -192,5 +259,12 @@ function Info({ icon, title, children }: { icon: React.ReactNode; title: string;
   return <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-4">
     <span className="mt-0.5 shrink-0 text-slate-500">{icon}</span>
     <div><p className="text-sm font-semibold text-slate-800">{title}</p><p className="mt-1 text-sm leading-6 text-slate-600">{children}</p></div>
+  </div>
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+  return <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+    <p className="text-xs text-slate-500">{label}</p>
+    <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{value}</p>
   </div>
 }
