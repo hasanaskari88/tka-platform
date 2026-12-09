@@ -65,3 +65,10 @@ Latest cross-repository status:
 - **Implementation is pending.** The integrated transaction, workflow wiring, and shell/static checks are not yet complete. No Test database write, Production write, or website deployment has been performed as part of this investigation.
 
 For the authoritative procedure and evidence, see the [dynamic Production → Test sync runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md), [working register](https://github.com/hasanaskari88/tka-platform-migration/blob/main/README.md), and [change history](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/change-history/CHANGELOG.md). This archive entry records the cross-repository status only; it does not modify application behavior.
+
+
+## Archive authority correction — 2026-12-10 (latest)
+
+> **STATUS TERBARU: BLOCKED / JANGAN JALANKAN SYNC.** Catatan lama yang menyebut engine sync tersedia atau memberi langkah dispatch adalah historis dan tidak berlaku. Workflow yang saat ini tersimpan masih berupa implementasi lama app-only; rancangan Auth + aplikasi dalam satu transaksi belum diintegrasikan dan diuji secara statis. Jangan menjalankan workflow manual maupun script secara langsung.
+
+Rujukan operasional tunggal adalah [runbook Production → Test terbaru](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md). Periksa peringatan paling atas sebelum penggunaan. Status hanya boleh berubah menjadi READY melalui pembaruan bertanggal yang menyertakan commit implementasi terintegrasi, hasil review, dan hasil pemeriksaan shell/static. Tidak ada perubahan aplikasi, database, atau deployment pada pembaruan arsip ini.
