@@ -82,3 +82,8 @@ Rujukan operasional tunggal adalah [runbook Production → Test terbaru](https:/
 ### Auth transfer refinement — 2026-12-10
 
 The latest migration runbook now explicitly forbids raw Auth data-only dumps: transient confirmation, recovery, email/phone-change, and reauthentication tokens must be sanitized at source export; generated Auth columns are omitted. UUID-set, trigger, schema, and external-FK guards are required inside the single Test transaction. This remains a design specification only; the sync hard-block is active and no database changes or deployment occurred. [See the authoritative runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md).
+
+
+### Latest migration implementation checkpoint — 2026-12-10
+
+> **BLOCKED / DO NOT RUN.** The Auth + application integration draft was rejected during structural review after duplicate legacy restore sections were detected. The operational sync script was restored to its clean guarded baseline; direct execution and the manual workflow remain blocked. The next step is isolated draft assembly plus Bash/SQL syntax and disposable-fixture rollback tests. No Production/Test database writes or website deployment occurred. [Authoritative migration runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md).
