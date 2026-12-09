@@ -77,3 +77,8 @@ Rujukan operasional tunggal adalah [runbook Production → Test terbaru](https:/
 ### Latest sync safety update — 2026-12-10
 
 > **BLOCKED / DO NOT RUN.** The legacy Production → Test script and manual workflow now contain fail-closed guards; they stop before any database connection or write. A new read-only finding also requires Auth export to sanitize transient confirmation/recovery/email/phone-change/reauthentication tokens rather than raw-dumping `auth.users`. The integrated single-transaction Auth + application restore is still pending. See the [latest migration runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md). No Production/Test database writes or website deployment occurred.
+
+
+### Auth transfer refinement — 2026-12-10
+
+The latest migration runbook now explicitly forbids raw Auth data-only dumps: transient confirmation, recovery, email/phone-change, and reauthentication tokens must be sanitized at source export; generated Auth columns are omitted. UUID-set, trigger, schema, and external-FK guards are required inside the single Test transaction. This remains a design specification only; the sync hard-block is active and no database changes or deployment occurred. [See the authoritative runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md).
