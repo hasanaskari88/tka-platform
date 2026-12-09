@@ -50,3 +50,18 @@ The linked feature/history records below retain their own historical context. Th
 The `main` branch is associated with Production deployment. A documentation-only commit may still trigger the configured Vercel pipeline; do not assume Markdown changes are deployment-free.
 
 Never commit secrets, service-role keys, OAuth secrets, access tokens, or real student credentials. Use synthetic data in Test. Database migrations, RLS changes, Auth/Storage configuration, and Production operations require their own review and authorization.
+
+
+
+## Test environment synchronization archive — 2026-12-10
+
+The current Production → Test database synchronization and recovery work is tracked in the separate private repository **[tka-platform-migration](https://github.com/hasanaskari88/tka-platform-migration)**. That repository is the working authority for Test-side findings, runbooks, and execution status; this application repository remains the historical source/application record.
+
+Latest cross-repository status:
+- A read-only comparison confirms matching catalog structures for Production/Test `auth.users` (35 columns) and `auth.identities` (9 columns).
+- Eight application foreign keys to `auth.users` match across environments. Production's Auth user-created trigger is not to be copied into Test.
+- The safe sync design requires Auth stable-record replacement, dynamic application restore, dependent external-policy recreation, and final checks in one Test-side transaction. This avoids a separately committed Auth refresh leaving application rows inconsistent after a later restore failure.
+- UUIDs and password hashes are to be retained; generated columns are omitted. Auth schema DDL and transient sessions/tokens/MFA state are not part of this transfer.
+- **Implementation is pending.** The integrated transaction, workflow wiring, and shell/static checks are not yet complete. No Test database write, Production write, or website deployment has been performed as part of this investigation.
+
+For the authoritative procedure and evidence, see the [dynamic Production → Test sync runbook](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/procedures/dynamic-production-to-test-sync.md), [working register](https://github.com/hasanaskari88/tka-platform-migration/blob/main/README.md), and [change history](https://github.com/hasanaskari88/tka-platform-migration/blob/main/docs/change-history/CHANGELOG.md). This archive entry records the cross-repository status only; it does not modify application behavior.
