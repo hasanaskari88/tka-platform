@@ -39,7 +39,6 @@ const modules = [
   },
 ]
 
-export const dynamic = 'force-dynamic'
 
 export default async function MigrationDashboardPage() {
   const access = await requireTrustedAdmin()
