@@ -67,6 +67,7 @@ as $function$
       from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private')
+        and p.prokind in ('f', 'p')
     ), '[]'::jsonb),
     'triggers', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -93,6 +94,26 @@ as $function$
       ) order by schemaname, tablename, policyname)
       from pg_policies
       where schemaname in ('public', 'private')
+    ), '[]'::jsonb),
+    'privileges', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'schema_name', n.nspname,
+        'table_name', c.relname,
+        'role_name', r.rolname,
+        'select', has_table_privilege(r.oid, c.oid, 'SELECT'),
+        'insert', has_table_privilege(r.oid, c.oid, 'INSERT'),
+        'update', has_table_privilege(r.oid, c.oid, 'UPDATE'),
+        'delete', has_table_privilege(r.oid, c.oid, 'DELETE'),
+        'truncate', has_table_privilege(r.oid, c.oid, 'TRUNCATE'),
+        'references', has_table_privilege(r.oid, c.oid, 'REFERENCES'),
+        'trigger', has_table_privilege(r.oid, c.oid, 'TRIGGER')
+      ) order by n.nspname, c.relname, r.rolname)
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join pg_roles r
+      where c.relkind = 'r'
+        and n.nspname in ('public', 'private')
+        and r.rolname in ('anon', 'authenticated', 'service_role')
     ), '[]'::jsonb),
     'enums', coalesce((
       select jsonb_agg(jsonb_build_object(
