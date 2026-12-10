@@ -274,17 +274,66 @@ export default function AdminReportPage(){
  const exportSelectedScores=()=>{
   if(!selectedRecords.length){setPublicationMessage('Tidak ada nilai sesuai pilihan untuk diekspor.');return}
   const workbook=XLSX.utils.book_new()
-  const rows=selectedRecords.map((row,index)=>{const student=students.find(item=>item.id===row.user_id);return {No:index+1,'Nama Siswa':student?.full_name||student?.username||'Tanpa nama',Username:student?.username||'-',Kelas:student?.class_code||'-','Jenis Nilai':row.kind,'Paket':row.title,'Subtes':row.subtest||'Umum','Nilai':Number(row.score||0),'Status':row.score>=settings.kkm?'Tuntas':'Perlu bimbingan','Tanggal':row.date?new Date(row.date).toLocaleString('id-ID'):'-','XP':row.xp||0,'Percobaan':row.attempt||'-'}})
-  const sheet=XLSX.utils.json_to_sheet(rows)
-  sheet['!cols']=[{wch:6},{wch:28},{wch:18},{wch:12},{wch:14},{wch:34},{wch:20},{wch:10},{wch:20},{wch:22},{wch:10},{wch:12}]
-  XLSX.utils.book_append_sheet(workbook,sheet,'Daftar Nilai')
-  const summary=selectedStudents.filter(student=>selectedRecords.some(row=>row.user_id===student.id)).map((student,index)=>{const own=selectedRecords.filter(row=>row.user_id===student.id);return {No:index+1,'Nama Siswa':student.full_name||student.username||'Tanpa nama',Kelas:student.class_code||'-','Jumlah Nilai':own.length,'Rata-rata':averageOf(own),'Nilai Tertinggi':Math.max(...own.map(row=>row.score)),'Nilai Terendah':Math.min(...own.map(row=>row.score))}})
+  const includedStudents=selectedStudents.filter(student=>selectedRecords.some(row=>row.user_id===student.id))
+  const orderedRecords=[...selectedRecords].sort((a,b)=>a.title.localeCompare(b.title,'id')||String(a.subtest||'Umum').localeCompare(String(b.subtest||'Umum'),'id')||a.kind.localeCompare(b.kind,'id'))
+  // Satu kolom untuk setiap kombinasi paket, subtes, dan jenis nilai.
+  const scoreColumns=Array.from(new Map(orderedRecords.map(row=>[
+   [row.exam_id,row.kind].join('|'),
+   {key:[row.exam_id,row.kind].join('|'),examId:row.exam_id,title:row.title,subtest:row.subtest||'Umum',kind:row.kind}
+  ])).values())
+  const packageGroups:Array<{title:string;start:number;end:number}>=[]
+  scoreColumns.forEach((column,index)=>{
+   const colIndex=4+index
+   const last=packageGroups[packageGroups.length-1]
+   if(last&&last.title===column.title)last.end=colIndex
+   else packageGroups.push({title:column.title,start:colIndex,end:colIndex})
+  })
+  const matrixRows:any[][]=[
+   ['No','Nama Siswa','Username','Kelas',...scoreColumns.map(column=>column.title),'Rata-rata','Jumlah Nilai'],
+   ['','','','',...scoreColumns.map(column=>column.subtest+' · '+column.kind),'','']
+  ]
+  includedStudents.forEach((student,index)=>{
+   const own=orderedRecords.filter(row=>row.user_id===student.id)
+   const scoreByColumn=new Map(own.map(row=>[[row.exam_id,row.kind].join('|'),Number(row.score||0)]))
+   matrixRows.push([
+    index+1,student.full_name||student.username||'Tanpa nama',student.username||'-',student.class_code||'-',
+    ...scoreColumns.map(column=>scoreByColumn.has(column.key)?scoreByColumn.get(column.key):''),
+    averageOf(own),own.length
+   ])
+  })
+  const matrixSheet=XLSX.utils.aoa_to_sheet(matrixRows)
+  matrixSheet['!cols']=[{wch:6},{wch:30},{wch:18},{wch:12},...scoreColumns.map(column=>({wch:18})),{wch:13},{wch:14}]
+  matrixSheet['!rows']=[{hpt:28},{hpt:30}]
+  matrixSheet['!merges']=[
+   {s:{r:0,c:0},e:{r:1,c:0}},
+   {s:{r:0,c:1},e:{r:1,c:1}},
+   {s:{r:0,c:2},e:{r:1,c:2}},
+   {s:{r:0,c:3},e:{r:1,c:3}},
+   ...packageGroups.filter(group=>group.end>group.start).map(group=>({s:{r:0,c:group.start},e:{r:0,c:group.end}})),
+   {s:{r:0,c:4+scoreColumns.length},e:{r:1,c:4+scoreColumns.length}},
+   {s:{r:0,c:5+scoreColumns.length},e:{r:1,c:5+scoreColumns.length}}
+  ]
+  matrixSheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:1,c:0},e:{r:matrixRows.length-1,c:matrixRows[0].length-1}})}
+  XLSX.utils.book_append_sheet(workbook,matrixSheet,'Matriks Nilai')
+  const summary=includedStudents.map((student,index)=>{
+   const own=orderedRecords.filter(row=>row.user_id===student.id)
+   return {No:index+1,'Nama Siswa':student.full_name||student.username||'Tanpa nama',Username:student.username||'-',Kelas:student.class_code||'-','Jumlah Nilai':own.length,'Rata-rata':averageOf(own),'Nilai Tertinggi':Math.max(...own.map(row=>Number(row.score||0))),'Nilai Terendah':Math.min(...own.map(row=>Number(row.score||0)))}
+  })
   const summarySheet=XLSX.utils.json_to_sheet(summary)
-  summarySheet['!cols']=[{wch:6},{wch:28},{wch:12},{wch:14},{wch:14},{wch:16},{wch:16}]
+  summarySheet['!cols']=[{wch:6},{wch:30},{wch:18},{wch:12},{wch:14},{wch:14},{wch:16},{wch:16}]
+  summarySheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:summary.length,c:7}})}
   XLSX.utils.book_append_sheet(workbook,summarySheet,'Ringkasan Siswa')
-  const kindLabel=docType==='raport'?(reportKindFilter==='exam'?'Ujian':reportKindFilter==='practice'?'Latihan':'Gabungan'):'Sertifikat'
+  const detailRows=orderedRecords.map((row,index)=>{
+   const student=students.find(item=>item.id===row.user_id)
+   return {No:index+1,'Nama Siswa':student?.full_name||student?.username||'Tanpa nama',Username:student?.username||'-',Kelas:student?.class_code||'-','Jenis Nilai':row.kind,'Paket':row.title,'Subtes':row.subtest||'Umum','Nilai':Number(row.score||0),'Status':row.score>=settings.kkm?'Tuntas':'Perlu bimbingan','Tanggal':row.date?new Date(row.date).toLocaleString('id-ID'):'-','XP':row.xp||0,'Percobaan':row.attempt||'-'}
+  })
+  const detailSheet=XLSX.utils.json_to_sheet(detailRows)
+  detailSheet['!cols']=[{wch:6},{wch:30},{wch:18},{wch:12},{wch:14},{wch:34},{wch:20},{wch:10},{wch:20},{wch:22},{wch:10},{wch:12}]
+  detailSheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:detailRows.length,c:11}})}
+  XLSX.utils.book_append_sheet(workbook,detailSheet,'Data Lengkap')
+  const kindLabel=reportKindFilter==='exam'?'Ujian':reportKindFilter==='practice'?'Latihan':'Gabungan'
   const safeDate=settings.issueDate||new Date().toISOString().slice(0,10)
-  XLSX.writeFile(workbook,'Daftar_Nilai_'+kindLabel.replace(/[^a-zA-Z0-9]/g,'_')+'_'+safeDate+'.xlsx')
+  XLSX.writeFile(workbook,'Matriks_Nilai_'+kindLabel.replace(/[^a-zA-Z0-9]/g,'_')+'_'+safeDate+'.xlsx')
  }
  const printNow=(mode:'current'|'auto'='current')=>{setPreviewOpen(true);if(mode==='auto'){const style=document.createElement('style');style.id='report-auto-print-style';style.textContent='@page{size:A4 '+activeOrientation+';margin:6mm}@media print{#print-area .print-student{width:100%!important;min-height:0!important;padding:5mm!important;margin:0 auto 5mm!important;box-sizing:border-box!important;break-after:page;page-break-after:always}#print-area .print-student:last-child{break-after:auto;page-break-after:auto}#print-area .print-student tr{break-inside:avoid;page-break-inside:avoid}#print-area .print-student header{gap:4mm!important;padding-bottom:2mm!important}#print-area .print-student header img{width:16mm!important;height:16mm!important}#print-area .print-student h1{font-size:15pt!important}#print-area .print-student p{line-height:1.25!important;margin-top:2mm!important;margin-bottom:2mm!important}#print-area .print-student .mt-8{margin-top:4mm!important}#print-area .print-student .h-20{height:12mm!important}#print-area .print-student .h-16{height:10mm!important}}';document.getElementById('report-auto-print-style')?.remove();document.head.appendChild(style);window.addEventListener('afterprint',()=>style.remove(),{once:true})}window.setTimeout(()=>window.print(),300)}
  const signatureBlock=(student:Student)=>{
