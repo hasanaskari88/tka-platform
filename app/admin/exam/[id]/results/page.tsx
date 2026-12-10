@@ -1908,7 +1908,7 @@ const handleSaveAllQuestionScores = async () => {
           'ID Soal': question.id,
           'Jenis Soal': getQuestionTypeLabel(question),
           'Teks Soal': cleanText(question.question_text),
-          'Jawaban Siswa': getAnswerLabel(answer),
+          'Jawaban Siswa': getAnswerLabel(answer) || (photoUrls.length ? 'Jawaban dikirim melalui foto' : ''),
           'Status Jawaban': answerStatus,
           'Kunci Jawaban': cleanText(
             question.question_type === 'complex_multiple_choice'
@@ -1935,8 +1935,8 @@ const handleSaveAllQuestionScores = async () => {
     wsAnswers['!cols'] = [
       { wch: 26 }, { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 9 },
       { wch: 28 }, { wch: 24 }, { wch: 48 }, { wch: 42 }, { wch: 22 },
-      { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 },
-      { wch: 20 }, { wch: 24 },
+      { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 },
+      { wch: 48 }, { wch: 20 }, { wch: 14 }, { wch: 20 }, { wch: 24 },
     ]
     XLSX.utils.book_append_sheet(workbook, wsAnswers, 'Rincian Jawaban')
 
@@ -1963,7 +1963,7 @@ const handleSaveAllQuestionScores = async () => {
           'No Soal Uraian': index + 1,
           'Jenis Soal': getQuestionTypeLabel(question),
           'Teks Soal': cleanText(question.question_text),
-          'Jawaban Siswa': getAnswerLabel(answer),
+          'Jawaban Siswa': getAnswerLabel(answer) || (photoUrls.length ? 'Jawaban dikirim melalui foto' : ''),
           'Status Jawaban': hasAnswer ? 'Sudah menjawab' : 'Kosong',
           'Status Penilaian': !hasAnswer
             ? 'Tidak ada jawaban'
@@ -1983,12 +1983,14 @@ const handleSaveAllQuestionScores = async () => {
         }
       })
     )
-    const wsManual = XLSX.utils.json_to_sheet(manualData)
+    const wsManual = XLSX.utils.json_to_sheet(
+      manualData.length ? manualData : [{ Keterangan: 'Paket ini tidak memiliki soal essay/uraian.' }]
+    )
     wsManual['!cols'] = [
       { wch: 26 }, { wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 18 },
       { wch: 48 }, { wch: 42 }, { wch: 18 }, { wch: 20 }, { wch: 14 },
-      { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 },
-      { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 18 },
+      { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 48 }, { wch: 16 },
+      { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 18 },
     ]
     XLSX.utils.book_append_sheet(workbook, wsManual, 'Penilaian Manual')
 
