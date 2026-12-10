@@ -1760,15 +1760,49 @@ const handleSaveAllQuestionScores = async () => {
   const highestScore = totalParticipants > 0 ? Math.max(...totalScores) : 0
   const lowestScore = totalParticipants > 0 ? Math.min(...totalScores) : 0
 
-  const handleExportToExcel = () => {
+  const handleExportToExcel = async () => {
     if (sessions.length === 0) return alert('Belum ada data pengerjaan siswa.')
 
     const workbook = XLSX.utils.book_new()
+    // Foto jawaban ikut dicantumkan sebagai tautan bertanda tangan sementara.
+    // URL berlaku 1 jam; file asli tetap tersimpan di bucket privat.
+    const answerPhotoMap = new Map<string, string[]>()
+    try {
+      const supabase = createClient()
+      const sessionIds = sortedSessions.map((student) => student.id)
+      const photoRows: any[] = []
+      for (let offset = 0; offset < sessionIds.length; offset += 50) {
+        const sessionBatch = sessionIds.slice(offset, offset + 50)
+        const { data, error } = await supabase
+          .from('answer_images')
+          .select('id, session_id, question_id, storage_path, created_at')
+          .in('session_id', sessionBatch)
+          .order('created_at', { ascending: true })
+        if (error) throw error
+        photoRows.push(...(data || []))
+      }
+      for (let offset = 0; offset < photoRows.length; offset += 100) {
+        const photoBatch = photoRows.slice(offset, offset + 100)
+        const { data: signedRows, error } = await supabase.storage
+          .from('student-answer-photos')
+          .createSignedUrls(photoBatch.map((photo) => photo.storage_path), 60 * 60)
+        if (error) throw error
+        photoBatch.forEach((photo, index) => {
+          const url = signedRows?.[index]?.signedUrl
+          if (!url) return
+          const key = `${photo.session_id}:${photo.question_id}`
+          answerPhotoMap.set(key, [...(answerPhotoMap.get(key) || []), url])
+        })
+      }
+    } catch (photoError) {
+      console.warn('[Export Excel] Tautan foto jawaban tidak berhasil dimuat:', photoError)
+    }
+
     const cleanText = (value: any) => {
       if (value === null || value === undefined || value === '') return ''
       if (Array.isArray(value)) return value.map((item) => String(item)).join(', ')
       if (typeof value === 'object') return JSON.stringify(value)
-      return String(value).replace(/<[^>]*>?/gm, ' ').replace(/\\s+/g, ' ').trim()
+      return String(value).replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim()
     }
     const getRawAnswer = (answer: any) =>
       answer ? answer.user_answer ?? answer.selected_answers ?? answer.selected_option ?? null : null
@@ -1834,6 +1868,7 @@ const handleSaveAllQuestionScores = async () => {
         const isUnanswered = evaluation.isUnanswered
         const teacherScore = answer?.teacher_score
         const teacherBonus = Number(answer?.teacher_bonus) || 0
+        const photoUrls = answerPhotoMap.get(`${student.id}:${question.id}`) || []
         const answerStatus = isUnanswered
           ? 'Kosong'
           : isEssay
@@ -1861,6 +1896,8 @@ const handleSaveAllQuestionScores = async () => {
           'Skor Maksimal': Number(question.max_score) || 1,
           'Nilai Guru': teacherScore ?? '',
           'Bonus Jawaban': teacherBonus,
+          'Jumlah Foto Jawaban': photoUrls.length,
+          'Tautan Foto Jawaban (berlaku 1 jam)': photoUrls.join(' | '),
           'Nilai Otomatis (Rasio)': isEssay ? '' : Math.round((Number(evaluation.ratio) || 0) * (Number(question.max_score) || 1) * 100) / 100,
           'Benar Menurut Sistem': isEssay ? '' : evaluation.isCorrect ? 'Ya' : isUnanswered ? 'Kosong' : 'Tidak',
           'Waktu Pembaruan Jawaban': formatDate(answer?.updated_at),
@@ -1891,6 +1928,7 @@ const handleSaveAllQuestionScores = async () => {
         const hasAnswer = !evaluateAnswer(question, rawAnswer).isUnanswered
         const score = answer?.teacher_score
         const bonus = Number(answer?.teacher_bonus) || 0
+        const photoUrls = answerPhotoMap.get(`${student.id}:${question.id}`) || []
         return {
           'Nama Lengkap Siswa': student.full_name,
           Username: student.username,
@@ -1905,6 +1943,8 @@ const handleSaveAllQuestionScores = async () => {
             : score === null || score === undefined ? 'Belum dinilai' : 'Sudah dinilai',
           'Nilai Guru': score ?? '',
           'Bonus Jawaban': bonus,
+          'Jumlah Foto Jawaban': photoUrls.length,
+          'Tautan Foto Jawaban (berlaku 1 jam)': photoUrls.join(' | '),
           'Skor Maksimal': Number(question.max_score) || 1,
           'Nilai Sementara Peserta': student.temporary_score,
           'Nilai Ditampilkan Peserta': student.earned_score,
