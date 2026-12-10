@@ -277,10 +277,12 @@ export default function AdminReportPage(){
   const includedStudents=selectedStudents.filter(student=>selectedRecords.some(row=>row.user_id===student.id))
   const orderedRecords=[...selectedRecords].sort((a,b)=>a.title.localeCompare(b.title,'id')||String(a.subtest||'Umum').localeCompare(String(b.subtest||'Umum'),'id')||a.kind.localeCompare(b.kind,'id'))
   // Satu kolom untuk setiap kombinasi paket, subtes, dan jenis nilai.
-  const scoreColumns=Array.from(new Map(orderedRecords.map(row=>[
-   [row.exam_id,row.kind].join('|'),
-   {key:[row.exam_id,row.kind].join('|'),examId:row.exam_id,title:row.title,subtest:row.subtest||'Umum',kind:row.kind}
-  ])).values())
+  const scoreColumnMap=new Map<string,{key:string;examId:string;title:string;subtest:string;kind:ResultRow['kind']}>()
+  orderedRecords.forEach(row=>{
+   const key=[row.exam_id,row.kind].join('|')
+   if(!scoreColumnMap.has(key))scoreColumnMap.set(key,{key,examId:row.exam_id,title:row.title,subtest:row.subtest||'Umum',kind:row.kind})
+  })
+  const scoreColumns=[...scoreColumnMap.values()]
   const packageGroups:Array<{title:string;start:number;end:number}>=[]
   scoreColumns.forEach((column,index)=>{
    const colIndex=4+index
@@ -289,8 +291,8 @@ export default function AdminReportPage(){
    else packageGroups.push({title:column.title,start:colIndex,end:colIndex})
   })
   const matrixRows:any[][]=[
-   ['No','Nama Siswa','Username','Kelas',...scoreColumns.map(column=>column.title),'Rata-rata','Jumlah Nilai'],
-   ['','','','',...scoreColumns.map(column=>column.subtest+' · '+column.kind),'','']
+   ['','','','',...scoreColumns.map(column=>column.title),'',''],
+   ['No','Nama Siswa','Username','Kelas',...scoreColumns.map(column=>column.subtest+' · '+column.kind),'Rata-rata','Jumlah Nilai']
   ]
   includedStudents.forEach((student,index)=>{
    const own=orderedRecords.filter(row=>row.user_id===student.id)
@@ -304,15 +306,7 @@ export default function AdminReportPage(){
   const matrixSheet=XLSX.utils.aoa_to_sheet(matrixRows)
   matrixSheet['!cols']=[{wch:6},{wch:30},{wch:18},{wch:12},...scoreColumns.map(column=>({wch:18})),{wch:13},{wch:14}]
   matrixSheet['!rows']=[{hpt:28},{hpt:30}]
-  matrixSheet['!merges']=[
-   {s:{r:0,c:0},e:{r:1,c:0}},
-   {s:{r:0,c:1},e:{r:1,c:1}},
-   {s:{r:0,c:2},e:{r:1,c:2}},
-   {s:{r:0,c:3},e:{r:1,c:3}},
-   ...packageGroups.filter(group=>group.end>group.start).map(group=>({s:{r:0,c:group.start},e:{r:0,c:group.end}})),
-   {s:{r:0,c:4+scoreColumns.length},e:{r:1,c:4+scoreColumns.length}},
-   {s:{r:0,c:5+scoreColumns.length},e:{r:1,c:5+scoreColumns.length}}
-  ]
+  matrixSheet['!merges']=packageGroups.filter(group=>group.end>group.start).map(group=>({s:{r:0,c:group.start},e:{r:0,c:group.end}}))
   matrixSheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:1,c:0},e:{r:matrixRows.length-1,c:matrixRows[0].length-1}})}
   XLSX.utils.book_append_sheet(workbook,matrixSheet,'Matriks Nilai')
   const summary=includedStudents.map((student,index)=>{
