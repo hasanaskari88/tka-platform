@@ -234,6 +234,7 @@ function ExamResultsContent() {
   const [sessions, setSessions] = useState<any[]>([])
   const [itemAnalysisList, setItemAnalysisList] = useState<any[]>([])
   const [showItemAnalysis, setShowItemAnalysis] = useState(false)
+  const [showItemAnswerKey, setShowItemAnswerKey] = useState(false)
   const [showParticipantList, setShowParticipantList] = useState(true)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -2268,6 +2269,14 @@ const handleSaveAllQuestionScores = async () => {
                     <option value="accuracy">Berdasarkan Akurasi</option>
                   </select>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowItemAnswerKey((value) => !value)}
+                  aria-pressed={showItemAnswerKey}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors ${showItemAnswerKey ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+                >
+                  {showItemAnswerKey ? 'Sembunyikan Kunci Jawaban' : 'Tampilkan Kunci Jawaban'}
+                </button>
               </div>
 
               <div className="overflow-x-auto pt-2">
@@ -2276,7 +2285,7 @@ const handleSaveAllQuestionScores = async () => {
                     <tr>
                       <th className="p-3 text-center w-12">No</th>
                       <th className="p-3">Pertanyaan / Soal</th>
-                      <th className="p-3 text-center">Kunci</th>
+{showItemAnswerKey && <th className="p-3 text-center">Kunci</th>}
                       <th className="p-3 text-center w-48">Sebaran Opsi Jawaban</th>
                       <th className="p-3 text-center">Pengecoh Utama</th>
                       <th className="p-3 text-center w-32">Daya Beda ($D$)</th>
@@ -2293,18 +2302,20 @@ const handleSaveAllQuestionScores = async () => {
                             <MathRenderer content={item.question_text} />
                           </div>
                         </td>
-                        <td className="p-3 text-center font-bold text-indigo-700">
-                          <span className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 rounded-lg">
-                            {item.correct_option}
-                          </span>
-                        </td>
+{showItemAnswerKey && (
+                          <td className="p-3 text-center font-bold text-indigo-700">
+                            <span className="px-2.5 py-1 bg-indigo-50 border border-indigo-200 rounded-lg">
+                              {item.correct_option}
+                            </span>
+                          </td>
+                        )}
                         <td className="p-3 text-center">
                           <div className="flex justify-center items-center space-x-1 font-mono text-[11px]">
                             {['A', 'B', 'C', 'D'].map((optKey) => {
                               const isCorrectKey = item.correct_option.includes(optKey)
                               const count = item.optionCounts?.[optKey] ?? 0
                               let pillStyle = 'bg-slate-100 text-slate-600 border-slate-200'
-                              if (isCorrectKey) pillStyle = 'bg-emerald-100 text-emerald-800 border-emerald-300 font-bold'
+                              if (showItemAnswerKey && isCorrectKey) pillStyle = 'bg-emerald-100 text-emerald-800 border-emerald-300 font-bold'
                               else if (optKey === item.topDistractorKey && count > 0) pillStyle = 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
                               return (
                                 <span key={optKey} className={`px-2 py-0.5 rounded border ${pillStyle}`}>
