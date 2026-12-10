@@ -2,8 +2,6 @@ import { NextResponse } from 'next/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { requireTrustedAdmin } from '@/lib/supabase/trusted-admin'
 
-export const dynamic = 'force-dynamic'
-export const runtime = 'nodejs'
 
 type SnapshotRow = Record<string, unknown>
 type Snapshot = {
