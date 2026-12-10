@@ -1762,33 +1762,198 @@ const handleSaveAllQuestionScores = async () => {
 
   const handleExportToExcel = () => {
     if (sessions.length === 0) return alert('Belum ada data pengerjaan siswa.')
+
     const workbook = XLSX.utils.book_new()
-    const studentData = sortedSessions.map((s, idx) => ({
+    const cleanText = (value: any) => {
+      if (value === null || value === undefined || value === '') return ''
+      if (Array.isArray(value)) return value.map((item) => String(item)).join(', ')
+      if (typeof value === 'object') return JSON.stringify(value)
+      return String(value).replace(/<[^>]*>?/gm, ' ').replace(/\\s+/g, ' ').trim()
+    }
+    const getRawAnswer = (answer: any) =>
+      answer ? answer.user_answer ?? answer.selected_answers ?? answer.selected_option ?? null : null
+    const getAnswerLabel = (answer: any) => {
+      const raw = getRawAnswer(answer)
+      return raw === null || raw === undefined || raw === '' ? '' : cleanText(raw)
+    }
+    const getQuestionTypeLabel = (question: any) => {
+      const type = question.question_type || 'multiple_choice'
+      if (type === 'essay' || type === 'uraian') return type === 'essay' ? 'Essay' : 'Uraian'
+      if (type === 'complex_multiple_choice') return 'Pilihan Ganda Kompleks'
+      if (type === 'true_false_matrix') return 'Matriks Benar/Salah'
+      return 'Pilihan Ganda'
+    }
+    const formatDate = (value: any) =>
+      value ? new Date(value).toLocaleString('id-ID') : '-'
+
+    // 1. Ringkasan peserta: mempertahankan nilai yang dipakai pada halaman,
+    // termasuk status sementara/final, bonus, dan override.
+    const studentData = sortedSessions.map((student, idx) => ({
       No: idx + 1,
-      'Nama Lengkap Siswa': s.full_name,
-      Username: s.username,
-      'Kode Kelas': s.class_code,
-      'Sesi Ujian': s.sitting_label || 'Data lama',
-      'Waktu Mulai': s.start_time ? new Date(s.start_time).toLocaleString('id-ID') : '-',
-      'Waktu Selesai': s.completed_at ? new Date(s.completed_at).toLocaleString('id-ID') : '-',
-      'Durasi Pengerjaan': s.duration_label || '-',
-      'Jawaban Benar': `${s.correct_count} / ${s.total_questions}`,
-      'Nilai Akhir': s.earned_score,
+      'Nama Lengkap Siswa': student.full_name,
+      Username: student.username,
+      'Kode Kelas': student.class_code,
+      'Sesi Ujian': student.sitting_label || 'Data lama',
+      Status: student.status === 'completed' ? 'Selesai' : student.status === 'paused' ? 'Dijeda' : 'Sedang Dikerjakan',
+      'Status Pemeriksaan': student.recovery_review_required ? 'Perlu diperiksa guru (jawaban dipulihkan)' : 'Normal',
+      'Waktu Mulai': formatDate(student.start_time),
+      'Waktu Selesai': formatDate(student.completed_at),
+      'Durasi Pengerjaan': student.duration_label || '-',
+      'Jumlah Dijawab': student.answered_count,
+      'Jumlah Soal': student.total_questions,
+      'Jawaban Benar': student.correct_count,
+      'Nilai Ditampilkan': student.earned_score,
+      'Jenis Nilai': student.is_provisional ? 'Sementara' : 'Final',
+      'Nilai Sementara': student.temporary_score,
+      'Nilai Final Terhitung': student.final_score ?? '',
+      'Soal Uraian Menunggu Penilaian': student.pending_essay_count,
+      'Bonus Umum': student.bonus_points,
+      'Override Nilai': student.score_override ?? '',
+      'Nilai Tersimpan di Sesi': student.stored_score,
     }))
     const wsStudents = XLSX.utils.json_to_sheet(studentData)
+    wsStudents['!cols'] = [
+      { wch: 6 }, { wch: 28 }, { wch: 18 }, { wch: 12 }, { wch: 16 },
+      { wch: 20 }, { wch: 38 }, { wch: 20 }, { wch: 20 }, { wch: 18 },
+      { wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 14 },
+      { wch: 16 }, { wch: 18 }, { wch: 20 }, { wch: 14 }, { wch: 16 }, { wch: 18 },
+    ]
     XLSX.utils.book_append_sheet(workbook, wsStudents, 'Rekap Nilai Siswa')
 
+    // 2. Rincian seluruh jawaban: satu baris untuk setiap peserta x soal,
+    // sehingga jawaban kosong pun tetap tercatat dan mudah ditelusuri.
+    const answerData = sortedSessions.flatMap((student) =>
+      questions.map((question, qIdx) => {
+        const answer = (student.rawAnswers || []).find(
+          (row: any) => String(row.question_id) === String(question.id)
+        )
+        const rawAnswer = getRawAnswer(answer)
+        const evaluation = evaluateAnswer(question, rawAnswer)
+        const type = question.question_type || 'multiple_choice'
+        const isEssay = type === 'essay' || type === 'uraian'
+        const isUnanswered = evaluation.isUnanswered
+        const teacherScore = answer?.teacher_score
+        const teacherBonus = Number(answer?.teacher_bonus) || 0
+        const answerStatus = isUnanswered
+          ? 'Kosong'
+          : isEssay
+            ? teacherScore === null || teacherScore === undefined ? 'Menunggu penilaian' : 'Sudah dinilai'
+            : evaluation.isCorrect ? 'Benar' : 'Salah'
+
+        return {
+          'Nama Lengkap Siswa': student.full_name,
+          Username: student.username,
+          'Kode Kelas': student.class_code,
+          'Sesi Ujian': student.sitting_label || 'Data lama',
+          'No Soal': qIdx + 1,
+          'ID Soal': question.id,
+          'Jenis Soal': getQuestionTypeLabel(question),
+          'Teks Soal': cleanText(question.question_text),
+          'Jawaban Siswa': getAnswerLabel(answer),
+          'Status Jawaban': answerStatus,
+          'Kunci Jawaban': cleanText(
+            question.question_type === 'complex_multiple_choice'
+              ? question.correct_answers ?? question.correct_option ?? question.correct_answer
+              : question.question_type === 'true_false_matrix'
+                ? question.correct_answers ?? question.correct_answer ?? 'Matriks'
+                : question.correct_option ?? question.correct_answer
+          ),
+          'Skor Maksimal': Number(question.max_score) || 1,
+          'Nilai Guru': teacherScore ?? '',
+          'Bonus Jawaban': teacherBonus,
+          'Nilai Otomatis (Rasio)': isEssay ? '' : Math.round((Number(evaluation.ratio) || 0) * (Number(question.max_score) || 1) * 100) / 100,
+          'Benar Menurut Sistem': isEssay ? '' : evaluation.isCorrect ? 'Ya' : isUnanswered ? 'Kosong' : 'Tidak',
+          'Waktu Pembaruan Jawaban': formatDate(answer?.updated_at),
+        }
+      })
+    )
+    const wsAnswers = XLSX.utils.json_to_sheet(answerData)
+    wsAnswers['!cols'] = [
+      { wch: 26 }, { wch: 18 }, { wch: 12 }, { wch: 16 }, { wch: 9 },
+      { wch: 28 }, { wch: 24 }, { wch: 48 }, { wch: 42 }, { wch: 22 },
+      { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 },
+      { wch: 20 }, { wch: 24 },
+    ]
+    XLSX.utils.book_append_sheet(workbook, wsAnswers, 'Rincian Jawaban')
+
+    // 3. Penilaian manual: hanya soal essay/uraian, satu baris per peserta x soal.
+    // Nilai 0, bonus, dan jawaban kosong tetap dipertahankan sebagai data yang sah.
+    const manualQuestions = questions.filter((question) => {
+      const type = question.question_type || 'multiple_choice'
+      return type === 'essay' || type === 'uraian'
+    })
+    const manualData = sortedSessions.flatMap((student) =>
+      manualQuestions.map((question, index) => {
+        const answer = (student.rawAnswers || []).find(
+          (row: any) => String(row.question_id) === String(question.id)
+        )
+        const rawAnswer = getRawAnswer(answer)
+        const hasAnswer = !evaluateAnswer(question, rawAnswer).isUnanswered
+        const score = answer?.teacher_score
+        const bonus = Number(answer?.teacher_bonus) || 0
+        return {
+          'Nama Lengkap Siswa': student.full_name,
+          Username: student.username,
+          'Kode Kelas': student.class_code,
+          'No Soal Uraian': index + 1,
+          'Jenis Soal': getQuestionTypeLabel(question),
+          'Teks Soal': cleanText(question.question_text),
+          'Jawaban Siswa': getAnswerLabel(answer),
+          'Status Jawaban': hasAnswer ? 'Sudah menjawab' : 'Kosong',
+          'Status Penilaian': !hasAnswer
+            ? 'Tidak ada jawaban'
+            : score === null || score === undefined ? 'Belum dinilai' : 'Sudah dinilai',
+          'Nilai Guru': score ?? '',
+          'Bonus Jawaban': bonus,
+          'Skor Maksimal': Number(question.max_score) || 1,
+          'Nilai Sementara Peserta': student.temporary_score,
+          'Nilai Ditampilkan Peserta': student.earned_score,
+          'Status Nilai Peserta': student.is_provisional ? 'Sementara' : 'Final',
+          'Sisa Uraian Belum Dinilai': student.pending_essay_count,
+          'Bonus Umum Peserta': student.bonus_points,
+          'Override Nilai Peserta': student.score_override ?? '',
+        }
+      })
+    )
+    const wsManual = XLSX.utils.json_to_sheet(manualData)
+    wsManual['!cols'] = [
+      { wch: 26 }, { wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 18 },
+      { wch: 48 }, { wch: 42 }, { wch: 18 }, { wch: 20 }, { wch: 14 },
+      { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 },
+      { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 18 },
+    ]
+    XLSX.utils.book_append_sheet(workbook, wsManual, 'Penilaian Manual')
+
+    // 4. Analisis butir dan sebaran pilihan jawaban.
     const itemData = sortedItems.map((item) => ({
       'No Soal': item.question_no,
-      'Teks Soal': (item.question_text || '').replace(/<[^>]*>?/gm, ''),
+      'Jenis Soal': getQuestionTypeLabel(questions.find((q) => String(q.id) === String(item.question_id)) || {}),
+      'Teks Soal': cleanText(item.question_text),
       'Kunci Jawaban': item.correct_option,
-      'Akurasi (%)': `${item.accuracy_rate}%`,
-      'Daya Beda (%)': `${item.discriminationPercent}%`,
+      'Jumlah Benar': item.correct_count,
+      'Jumlah Salah': item.wrong_count,
+      'Jumlah Menjawab': item.answeredCount,
+      'Jumlah Kosong': Math.max(0, sessions.length - item.answeredCount),
+      'Pilihan A': item.optionCounts?.A || 0,
+      'Pilihan B': item.optionCounts?.B || 0,
+      'Pilihan C': item.optionCounts?.C || 0,
+      'Pilihan D': item.optionCounts?.D || 0,
+      'Benar': item.optionCounts?.BENAR || 0,
+      'Salah': item.optionCounts?.SALAH || 0,
+      'Akurasi (%)': item.accuracy_rate,
+      'Daya Beda (%)': item.discriminationPercent,
       'Pengecoh Utama': item.topDistractorKey !== 'Tidak ada' ? `Opsi ${item.topDistractorKey}` : '-',
+      'Jumlah Pengecoh Utama': item.maxDistractorCount || 0,
       'Kategori Kesulitan': item.difficultyLabel,
     }))
     const wsItems = XLSX.utils.json_to_sheet(itemData)
-    XLSX.utils.book_append_sheet(workbook, wsItems, 'Analisis Butir & Distraktor')
+    wsItems['!cols'] = [
+      { wch: 9 }, { wch: 24 }, { wch: 48 }, { wch: 22 }, { wch: 14 },
+      { wch: 14 }, { wch: 16 }, { wch: 14 }, { wch: 12 }, { wch: 12 },
+      { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
+      { wch: 14 }, { wch: 20 }, { wch: 20 }, { wch: 20 },
+    ]
+    XLSX.utils.book_append_sheet(workbook, wsItems, 'Analisis Butir')
 
     const cleanTitle = (exam?.title || 'Ujian').replace(/[^a-zA-Z0-9]/g, '_')
     XLSX.writeFile(workbook, `Rekap_Lengkap_${cleanTitle}.xlsx`)
