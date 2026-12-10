@@ -1767,6 +1767,7 @@ const handleSaveAllQuestionScores = async () => {
     // Foto jawaban ikut dicantumkan sebagai tautan bertanda tangan sementara.
     // URL berlaku 1 jam; file asli tetap tersimpan di bucket privat.
     const answerPhotoMap = new Map<string, string[]>()
+    let photoExportWarning = false
     try {
       const supabase = createClient()
       const sessionIds = sortedSessions.map((student) => student.id)
@@ -1795,6 +1796,7 @@ const handleSaveAllQuestionScores = async () => {
         })
       }
     } catch (photoError) {
+      photoExportWarning = true
       console.warn('[Export Excel] Tautan foto jawaban tidak berhasil dimuat:', photoError)
     }
 
@@ -1854,6 +1856,26 @@ const handleSaveAllQuestionScores = async () => {
     ]
     XLSX.utils.book_append_sheet(workbook, wsStudents, 'Rekap Nilai Siswa')
 
+    const scoreValues = sortedSessions.map((student) => Number(student.earned_score) || 0)
+    const statisticsData = [
+      { Informasi: 'Nama Paket Ujian', Nilai: exam?.title || 'Ujian' },
+      { Informasi: 'Jumlah Peserta', Nilai: sortedSessions.length },
+      { Informasi: 'Jumlah Soal', Nilai: questions.length },
+      { Informasi: 'Jumlah Soal Essay/Uraian', Nilai: questions.filter((question) => ['essay', 'uraian'].includes(question.question_type || '')).length },
+      { Informasi: 'Peserta Selesai', Nilai: sortedSessions.filter((student) => student.status === 'completed').length },
+      { Informasi: 'Peserta Dijeda', Nilai: sortedSessions.filter((student) => student.status === 'paused').length },
+      { Informasi: 'Peserta Sedang Mengerjakan', Nilai: sortedSessions.filter((student) => student.status !== 'completed' && student.status !== 'paused').length },
+      { Informasi: 'Nilai Sementara', Nilai: sortedSessions.filter((student) => student.is_provisional).length },
+      { Informasi: 'Nilai Final', Nilai: sortedSessions.filter((student) => !student.is_provisional).length },
+      { Informasi: 'Rata-rata Nilai Ditampilkan', Nilai: scoreValues.length ? Math.round((scoreValues.reduce((sum, score) => sum + score, 0) / scoreValues.length) * 10) / 10 : 0 },
+      { Informasi: 'Nilai Tertinggi', Nilai: scoreValues.length ? Math.max(...scoreValues) : 0 },
+      { Informasi: 'Nilai Terendah', Nilai: scoreValues.length ? Math.min(...scoreValues) : 0 },
+      { Informasi: 'Foto Jawaban Terlampir', Nilai: Array.from(answerPhotoMap.values()).reduce((sum, urls) => sum + urls.length, 0) },
+    ]
+    const wsStatistics = XLSX.utils.json_to_sheet(statisticsData)
+    wsStatistics['!cols'] = [{ wch: 36 }, { wch: 48 }]
+    XLSX.utils.book_append_sheet(workbook, wsStatistics, 'Statistik Ujian')
+
     // 2. Rincian seluruh jawaban: satu baris untuk setiap peserta x soal,
     // sehingga jawaban kosong pun tetap tercatat dan mudah ditelusuri.
     const answerData = sortedSessions.flatMap((student) =>
@@ -1865,12 +1887,14 @@ const handleSaveAllQuestionScores = async () => {
         const evaluation = evaluateAnswer(question, rawAnswer)
         const type = question.question_type || 'multiple_choice'
         const isEssay = type === 'essay' || type === 'uraian'
-        const isUnanswered = evaluation.isUnanswered
         const teacherScore = answer?.teacher_score
         const teacherBonus = Number(answer?.teacher_bonus) || 0
         const photoUrls = answerPhotoMap.get(`${student.id}:${question.id}`) || []
+        const isUnanswered = evaluation.isUnanswered && photoUrls.length === 0
         const answerStatus = isUnanswered
           ? 'Kosong'
+          : evaluation.isUnanswered && photoUrls.length > 0
+            ? 'Jawaban berupa foto'
           : isEssay
             ? teacherScore === null || teacherScore === undefined ? 'Menunggu penilaian' : 'Sudah dinilai'
             : evaluation.isCorrect ? 'Benar' : 'Salah'
@@ -1899,6 +1923,9 @@ const handleSaveAllQuestionScores = async () => {
           'Jumlah Foto Jawaban': photoUrls.length,
           'Tautan Foto Jawaban (berlaku 1 jam)': photoUrls.join(' | '),
           'Nilai Otomatis (Rasio)': isEssay ? '' : Math.round((Number(evaluation.ratio) || 0) * (Number(question.max_score) || 1) * 100) / 100,
+          'Poin Diperoleh': isEssay
+            ? Math.min(Number(question.max_score) || 1, Math.max(0, Number(teacherScore) || 0) + teacherBonus)
+            : Math.round((Number(evaluation.ratio) || 0) * (Number(question.max_score) || 1) * 100) / 100,
           'Benar Menurut Sistem': isEssay ? '' : evaluation.isCorrect ? 'Ya' : isUnanswered ? 'Kosong' : 'Tidak',
           'Waktu Pembaruan Jawaban': formatDate(answer?.updated_at),
         }
@@ -1925,10 +1952,10 @@ const handleSaveAllQuestionScores = async () => {
           (row: any) => String(row.question_id) === String(question.id)
         )
         const rawAnswer = getRawAnswer(answer)
-        const hasAnswer = !evaluateAnswer(question, rawAnswer).isUnanswered
         const score = answer?.teacher_score
         const bonus = Number(answer?.teacher_bonus) || 0
         const photoUrls = answerPhotoMap.get(`${student.id}:${question.id}`) || []
+        const hasAnswer = !evaluateAnswer(question, rawAnswer).isUnanswered || photoUrls.length > 0
         return {
           'Nama Lengkap Siswa': student.full_name,
           Username: student.username,
@@ -1943,6 +1970,7 @@ const handleSaveAllQuestionScores = async () => {
             : score === null || score === undefined ? 'Belum dinilai' : 'Sudah dinilai',
           'Nilai Guru': score ?? '',
           'Bonus Jawaban': bonus,
+          'Poin Diperoleh': Math.min(Number(question.max_score) || 1, Math.max(0, Number(score) || 0) + bonus),
           'Jumlah Foto Jawaban': photoUrls.length,
           'Tautan Foto Jawaban (berlaku 1 jam)': photoUrls.join(' | '),
           'Skor Maksimal': Number(question.max_score) || 1,
@@ -1997,6 +2025,9 @@ const handleSaveAllQuestionScores = async () => {
 
     const cleanTitle = (exam?.title || 'Ujian').replace(/[^a-zA-Z0-9]/g, '_')
     XLSX.writeFile(workbook, `Rekap_Lengkap_${cleanTitle}.xlsx`)
+    if (photoExportWarning) {
+      alert('File Excel berhasil dibuat, tetapi tautan foto jawaban tidak berhasil dimuat. Rincian teks dan nilai tetap diekspor.')
+    }
   }
 
   // 🟢 KOMPONEN BLOK TANDA TANGAN KEKINIAN & ADAPTIF
