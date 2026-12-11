@@ -846,6 +846,9 @@ const handleCheckMatrixAnswer = () => {
                   } else if (isAnswered && selected && !correct) {
                     style =
                       'border-rose-500 bg-rose-50 text-rose-900'
+                  } else if (isChecking && selected) {
+                    style =
+                      'border-indigo-500 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-300 shadow-lg'
                   }
 
                   return (
