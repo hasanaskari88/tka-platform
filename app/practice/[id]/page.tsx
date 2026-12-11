@@ -126,6 +126,7 @@ function PracticeContent() {
   const finishStartedRef = useRef(false)
   const answeredQuestionIdsRef = useRef<Set<string>>(new Set())
   const answerSyncQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const answerSyncErrorRef = useRef(false)
   const startAttemptPromiseRef = useRef<{
   examId: string;
   promise: Promise<{
@@ -504,6 +505,7 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
       setTotalXpEarned(Number(payload.total_xp ?? 0))
     }).catch((error) => {
       console.error('Gagal menyinkronkan jawaban latihan:', error)
+      answerSyncErrorRef.current = true
       setConfigurationError('Jawaban sudah dinilai. Penyimpanan sedang bermasalah; periksa koneksi sebelum mengakhiri latihan.')
     })
   }
@@ -578,6 +580,9 @@ const handleCheckMatrixAnswer = () => {
     setIsChecking(true)
     setConfigurationError('')
     try {
+      // Pastikan jawaban sebelumnya tersimpan lebih dahulu agar urutan combo tetap sama.
+      await answerSyncQueueRef.current
+      if (answerSyncErrorRef.current) throw new Error('Jawaban sebelumnya belum tersimpan. Periksa koneksi lalu muat ulang latihan.')
       const response = await fetch('/api/practice/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -643,6 +648,15 @@ const handleCheckMatrixAnswer = () => {
 
     finishStartedRef.current = true
     setIsFinishing(true)
+
+    // Tunggu semua jawaban yang dinilai instan selesai disimpan sebelum menghitung nilai akhir.
+    await answerSyncQueueRef.current
+    if (answerSyncErrorRef.current) {
+      alert('Ada jawaban yang belum tersimpan. Periksa koneksi lalu muat ulang latihan sebelum menyelesaikan sesi.')
+      finishStartedRef.current = false
+      setIsFinishing(false)
+      return
+    }
 
     const supabase = createClient()
 
