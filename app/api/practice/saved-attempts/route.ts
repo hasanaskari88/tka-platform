@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}))
     const attemptIds = Array.isArray(body.attemptIds) ? body.attemptIds : []
-    if (attemptIds.length < 1 || attemptIds.length > 100 ||
+    if (attemptIds.length < 1 || attemptIds.length > 1000 ||
       attemptIds.some((id: unknown) => typeof id !== 'string' || !UUID_PATTERN.test(id))) {
       return NextResponse.json({ error: 'Daftar latihan yang akan dihapus tidak valid.' }, { status: 400 })
     }
