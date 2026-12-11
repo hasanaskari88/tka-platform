@@ -175,3 +175,17 @@ The follow-up request explicitly chose truly immediate answer feedback for Pract
 - Code commit: `e05c114d011e109b19b10b51c3d64444ab5d4077` (`app/practice/[id]/page.tsx`).
 - QA still required: test checkbox default-off, manual next, auto-next for PG/PG Kompleks/Benar-Salah, last question, and skipped-question review as a signed-in student.
 
+
+
+### Practice loading recovery and saved-session resume — 2026-12-11
+
+**Incident found in Production runtime logs:** `/api/practice/learning-content` returned PostgreSQL `42501 permission denied for table questions` because the authenticated Data API role did not have SELECT privilege. The page therefore failed before starting a quiz attempt.
+
+- The authenticated server endpoint now reads Practice questions through its server-side service-role client after verifying the signed-in user and the requested exam. Answer keys remain limited to the Practice learning-content endpoint; CBT routes are unchanged.
+- The endpoint can optionally load an existing `practice_attempts` row owned by the signed-in user, with status `in_progress`, and its saved `practice_attempt_answers`. It does not expose another user's attempt.
+- Practice quiz page now restores the saved attempt, answered/correct counts, XP/streak, skipped questions, and continues from the next unanswered question. It keeps using the existing answer-check and finish RPCs.
+- Added **Simpan & Keluar**. It waits for queued answer writes before returning to the Practice hub. If a pending complex/matrix choice has not been checked, the student is warned that this unfinished selection is not yet saved. A failed background write prevents exit and reports the connection issue.
+- Practice hub now lists resumable quiz attempts with a **Lanjutkan Latihan** link. The existing `practice_attempts` and `practice_attempt_answers` tables are reused; no new table, column, or migration was added.
+- Changes are limited to Practice. CBT pages, CBT answer persistence, exam recovery, and CBT scoring were not edited.
+- Code commits: `0a4bc0820337efcd0ea8a12801d707eddcbc7240` (server content access + resume payload), `7f0444cf45b1a92bdaffa157d55a90a4b106354e` (Practice save/restore UI), `1e6cf0c82b528b38524c7c3c6f4042353b3c1b84` (Practice hub continue link).
+- QA still required: signed-in student test of fresh load, save & exit, continue link, previously answered/skipped question recovery, XP/streak, and final completion. Production build READY alone is not gameplay verification.
