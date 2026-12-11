@@ -165,3 +165,13 @@ The follow-up request explicitly chose truly immediate answer feedback for Pract
 - Trade-off: answer keys are visible in the browser's network payload/runtime for Practice users. This is intentional and accepted for immediate local evaluation. It is not exposed through the CBT route by this change.
 - Not yet verified: a signed-in student completing a real Practice session, including all three question types, skipped-question review, XP/streak persistence, and final score after rapid answers. READY confirms the production build, not full gameplay QA.
 
+### Optional automatic next question — 2026-12-11
+
+- Added an optional checkbox on the Practice page: **“Langsung muat soal berikutnya”**.
+- Default is **unchecked/off**, preserving the existing manual **Selanjutnya** flow.
+- When enabled, after an answer is evaluated instantly, the next available question loads automatically after a short 0.9-second reaction window so the student can briefly see correct/wrong feedback and XP.
+- The option also advances through remaining skipped-question review items; it does not auto-advance when there is no next question to show.
+- Scope is Practice only. CBT pages, CBT answer validation, scoring, and exam flow are unchanged.
+- Code commit: `e05c114d011e109b19b10b51c3d64444ab5d4077` (`app/practice/[id]/page.tsx`).
+- QA still required: test checkbox default-off, manual next, auto-next for PG/PG Kompleks/Benar-Salah, last question, and skipped-question review as a signed-in student.
+
