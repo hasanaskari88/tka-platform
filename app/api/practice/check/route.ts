@@ -58,21 +58,8 @@ export async function POST(request: Request) {
       }, { status })
     }
 
-    let responseData: any = data
-    if (action === 'answer' && data && (data.is_correct !== undefined || data.already_answered)) {
-      const { data: feedback, error: feedbackError } = await admin.rpc('get_practice_answer_feedback', {
-        p_attempt_id: attemptId,
-        p_question_id: questionId,
-        p_user_id: user.id,
-      })
-      if (feedbackError) {
-        console.error('Practice feedback lookup failed:', feedbackError)
-      } else if (feedback && typeof feedback === 'object') {
-        responseData = { ...data, ...feedback }
-      }
-    }
-
-    return NextResponse.json(responseData, {
+    // Jawaban, XP, kunci, dan pembahasan dikembalikan sekaligus oleh satu RPC.
+    return NextResponse.json(data, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     })
   } catch (error) {
