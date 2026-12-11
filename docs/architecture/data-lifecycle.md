@@ -198,3 +198,10 @@ The follow-up request explicitly chose truly immediate answer feedback for Pract
 - The existing two-items-per-page pagination, per-item delete, and clear-all controls remain unchanged. No database migration or table change.
 - Code commit: `de5e9b06e923d7f912f8db322bb7b6893f304f38`.
 - Deployment and QA status to be appended after Vercel check. Verify a completed/scored attempt disappears while a genuine zero-progress in-progress attempt remains resumable.
+
+
+### Deployment check — completed-attempt filter — 2026-12-11
+
+- Vercel production deployment for code commit `de5e9b06e923d7f912f8db322bb7b6893f304f38`: deployment `dpl_iuvJftbWpmz3Q2E9J358twf8ogwS`, URL `https://grisan-jbvq9buuh-heins14.vercel.app`.
+- Checked build events: production compilation completed successfully (`Compiled successfully in 3.8s`); TypeScript check was still running at the last status poll. Deployment was still `BUILDING`, not yet confirmed READY at archive time.
+- This archive-only follow-up commit will also trigger the configured automatic Production deployment from `main`; check the newest deployment after it is created before treating the change as live.
