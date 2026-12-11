@@ -123,6 +123,7 @@ function PracticeContent() {
   const [configurationError, setConfigurationError] = useState('')
   const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
   const [autoNextQuestion, setAutoNextQuestion] = useState(false)
+  const [isSavingAndExit, setIsSavingAndExit] = useState(false)
 
   const finishStartedRef = useRef(false)
   const answeredQuestionIdsRef = useRef<Set<string>>(new Set())
@@ -209,6 +210,7 @@ function PracticeContent() {
       }
 
       let questionData: any[] | null = null
+      let learningPayload: any = null
       let questionError: Error | null = null
 
       try {
@@ -218,9 +220,13 @@ function PracticeContent() {
           headers: { 'Content-Type': 'application/json' },
           credentials: 'same-origin',
           cache: 'no-store',
-          body: JSON.stringify({ examId }),
+          body: JSON.stringify({
+            examId,
+            attemptId: new URLSearchParams(window.location.search).get('attemptId') || undefined,
+          }),
         })
         const payload = await response.json().catch(() => ({}))
+        learningPayload = payload
         if (!response.ok) {
           questionError = new Error(payload.error || 'Gagal memuat materi latihan.')
         } else {
@@ -296,59 +302,71 @@ function PracticeContent() {
           return
         }
 
-        if (
-  !startAttemptPromiseRef.current ||
-  startAttemptPromiseRef.current.examId !== examId
-) {
-  const promise = Promise.resolve(
-  supabase.rpc('start_practice_attempt', {
-    p_exam_id: examId,
-  })
-)
-  .then(({ data, error }) => {
-    const attemptId =
-      typeof data === 'string'
-        ? data
-        : data?.attempt_id ?? data?.id ?? null;
+        const savedAttempt = learningPayload?.attempt
+        const savedAnswers: any[] = Array.isArray(learningPayload?.answers)
+          ? learningPayload.answers
+          : []
 
-    return {
-      attemptId,
-      error,
-    };
-  })
-  .catch((error: unknown) => ({
-    attemptId: null,
-    error,
-  }));
+        if (savedAttempt?.id) {
+          const answeredRows = savedAnswers.filter((row) => row.is_correct !== null)
+          const skippedRows = savedAnswers.filter((row) => row.is_correct === null)
+          const answeredIds = new Set(answeredRows.map((row) => String(row.question_id)))
+          const skippedIds = skippedRows.map((row) => String(row.question_id))
+          const latestRow = savedAnswers[savedAnswers.length - 1]
 
-  startAttemptPromiseRef.current = {
-    examId,
-    promise,
-  };
-}
+          setAttemptId(savedAttempt.id)
+          answeredQuestionIdsRef.current = answeredIds
+          setAnsweredCount(answeredRows.length)
+          setCorrectCount(answeredRows.filter((row) => row.is_correct === true).length)
+          setTotalXpEarned(answeredRows.reduce((total, row) => total + Number(row.xp_earned || 0), 0))
+          setStreakCount(Number(latestRow?.streak_count || 0))
+          setSkippedQuestionIds(skippedIds)
 
-const startResult =
-  await startAttemptPromiseRef.current.promise;
+          const nextUnvisitedIndex = loadedQuestions.findIndex((question) =>
+            !answeredIds.has(String(question.id)) && !skippedIds.includes(String(question.id))
+          )
 
-if (startResult.error || !startResult.attemptId) {
-  console.error(
-    'Gagal memulai practice attempt:',
-    startResult.error
-  );
+          if (nextUnvisitedIndex >= 0) {
+            setCurrentIndex(nextUnvisitedIndex)
+          } else if (skippedIds.length > 0) {
+            setIsReviewingSkipped(true)
+            setReviewIndex(0)
+          } else if (answeredRows.length > 0) {
+            const lastAnswered = answeredRows[answeredRows.length - 1]
+            const lastIndex = loadedQuestions.findIndex((question) => String(question.id) === String(lastAnswered.question_id))
+            setCurrentIndex(Math.max(0, lastIndex))
+            setUserAnswer(lastAnswered.user_answer)
+            setIsAnswered(true)
+            setIsCorrect(lastAnswered.is_correct === true)
+          }
+        } else {
+          if (
+            !startAttemptPromiseRef.current ||
+            startAttemptPromiseRef.current.examId !== examId
+          ) {
+            const promise = Promise.resolve(
+              supabase.rpc('start_practice_attempt', { p_exam_id: examId })
+            )
+              .then(({ data, error }) => ({
+                attemptId: typeof data === 'string' ? data : data?.attempt_id ?? data?.id ?? null,
+                error,
+              }))
+              .catch((error: unknown) => ({ attemptId: null, error }))
 
-  if (active) {
-    setConfigurationError(
-      'Sesi latihan gagal dimulai. Silakan muat ulang halaman.'
-    );
-    setLoading(false);
-  }
+            startAttemptPromiseRef.current = { examId, promise }
+          }
 
-  return;
-}
-
-if (active) {
-  setAttemptId(startResult.attemptId);
-}
+          const startResult = await startAttemptPromiseRef.current.promise
+          if (startResult.error || !startResult.attemptId) {
+            console.error('Gagal memulai practice attempt:', startResult.error)
+            if (active) {
+              setConfigurationError('Sesi latihan gagal dimulai. Silakan muat ulang halaman.')
+              setLoading(false)
+            }
+            return
+          }
+          if (active) setAttemptId(startResult.attemptId)
+        }
 }
       if (active) setLoading(false)
     }
@@ -552,35 +570,44 @@ const handleCheckMatrixAnswer = () => {
 }
 
   const handleNextQuestion = () => {
-  if (isReviewingSkipped) {
-    if (!currentQuestion?.id) return
+    if (isReviewingSkipped) {
+      if (!currentQuestion?.id) return
+      setSkippedQuestionIds((previous) => previous.filter((id) => id !== currentQuestion.id))
+      setReviewIndex(0)
+    } else {
+      const skippedSet = new Set(skippedQuestionIds)
+      const isPending = (question: any) =>
+        !answeredQuestionIdsRef.current.has(String(question.id)) && !skippedSet.has(String(question.id))
+      const nextIndex = questions.findIndex((question, index) => index > currentIndex && isPending(question))
+      const wrappedIndex = nextIndex < 0
+        ? questions.findIndex((question, index) => index <= currentIndex && isPending(question))
+        : -1
 
-    setSkippedQuestionIds((previous) =>
-      previous.filter((id) => id !== currentQuestion.id)
-    )
-    setReviewIndex(0)
-  } else if (currentIndex < questions.length - 1) {
-    setCurrentIndex((previous) => previous + 1)
-  } else if (skippedQuestionIds.length > 0) {
-    setIsReviewingSkipped(true)
-    setReviewIndex(0)
-  } else {
-    return
+      if (nextIndex >= 0) setCurrentIndex(nextIndex)
+      else if (wrappedIndex >= 0) setCurrentIndex(wrappedIndex)
+      else if (skippedQuestionIds.length > 0) {
+        setIsReviewingSkipped(true)
+        setReviewIndex(0)
+      } else return
+    }
+
+    setIsAnswered(false)
+    setIsChecking(false)
+    setUserAnswer(null)
+    setIsCorrect(false)
+    setConfigurationError('')
   }
-
-  setIsAnswered(false)
-  setIsChecking(false)
-  setUserAnswer(null)
-  setIsCorrect(false)
-  setConfigurationError('')
-}
 
   useEffect(() => {
     if (!autoNextQuestion || !isAnswered) return
 
+    const skippedSet = new Set(skippedQuestionIds)
+    const hasUnvisitedQuestion = questions.some((question) =>
+      !answeredQuestionIdsRef.current.has(String(question.id)) && !skippedSet.has(String(question.id))
+    )
     const hasNextQuestion = isReviewingSkipped
       ? skippedQuestionIds.length > 1
-      : currentIndex < questions.length - 1 || skippedQuestionIds.length > 0
+      : hasUnvisitedQuestion || skippedQuestionIds.length > 0
 
     if (!hasNextQuestion) return
 
@@ -633,9 +660,17 @@ const handleCheckMatrixAnswer = () => {
       ]
       setSkippedQuestionIds(nextSkippedIds)
 
-      if (currentIndex < questions.length - 1) {
-        setCurrentIndex((previous) => previous + 1)
-      } else {
+      const skippedSet = new Set(nextSkippedIds)
+      const isPending = (question: any) =>
+        !answeredQuestionIdsRef.current.has(String(question.id)) && !skippedSet.has(String(question.id))
+      const nextIndex = questions.findIndex((question, index) => index > currentIndex && isPending(question))
+      const wrappedIndex = nextIndex < 0
+        ? questions.findIndex((question, index) => index <= currentIndex && isPending(question))
+        : -1
+
+      if (nextIndex >= 0) setCurrentIndex(nextIndex)
+      else if (wrappedIndex >= 0) setCurrentIndex(wrappedIndex)
+      else {
         setIsReviewingSkipped(true)
         setReviewIndex(0)
       }
@@ -653,6 +688,29 @@ const handleCheckMatrixAnswer = () => {
         'Soal ini masih tertunda. Kamu bisa mencoba menjawabnya atau memilih Selesai & Ambil XP.'
       )
     }
+  }
+
+  const handleSaveAndExit = async () => {
+    if (!attemptId || isSavingAndExit || isFinishing || isChecking) return
+
+    const hasUnsubmittedChoice =
+      (Array.isArray(userAnswer) && userAnswer.length > 0) ||
+      (userAnswer && typeof userAnswer === 'object' && Object.keys(userAnswer).length > 0)
+
+    if (!isAnswered && hasUnsubmittedChoice) {
+      const shouldExit = window.confirm('Pilihan pada soal ini belum diperiksa sehingga belum tersimpan. Jawaban yang sudah diperiksa tetap tersimpan. Tetap keluar?')
+      if (!shouldExit) return
+    }
+
+    setIsSavingAndExit(true)
+    await answerSyncQueueRef.current
+    if (answerSyncErrorRef.current) {
+      alert('Ada jawaban yang belum tersimpan karena koneksi bermasalah. Periksa koneksi lalu coba Simpan & Keluar lagi.')
+      setIsSavingAndExit(false)
+      return
+    }
+
+    router.push('/practice')
   }
 
   const handleFinishQuiz = async () => {
@@ -744,14 +802,15 @@ const handleCheckMatrixAnswer = () => {
       <div aria-hidden="true" className="pointer-events-none absolute -right-20 top-80 h-80 w-80 rounded-full bg-fuchsia-500/20 blur-3xl" />
       <header className="sticky top-0 z-20 border-b border-white/15 bg-gradient-to-r from-indigo-950/95 via-violet-900/95 to-blue-900/95 px-2 py-1.5 text-white shadow-lg backdrop-blur-xl sm:px-4">
         <div className="mx-auto flex w-full max-w-6xl min-w-0 items-center gap-2 sm:gap-3">
-          <Link
-            href="/practice"
-            aria-label="Keluar dari latihan"
-            className="shrink-0 rounded-lg border border-white/25 bg-white/10 px-2 py-1.5 text-[10px] font-extrabold text-white shadow-inner transition hover:bg-white/20 sm:px-3 sm:text-xs"
+          <button
+            type="button"
+            onClick={handleSaveAndExit}
+            disabled={!attemptId || isSavingAndExit || isFinishing || isChecking}
+            aria-label="Simpan dan keluar dari latihan"
+            className="shrink-0 rounded-lg border border-emerald-200/40 bg-emerald-400/20 px-2 py-1.5 text-[10px] font-extrabold text-white shadow-inner transition hover:bg-emerald-400/30 disabled:opacity-50 sm:px-3 sm:text-xs"
           >
-            <span className="sm:hidden">←</span>
-            <span className="hidden sm:inline">← Keluar</span>
-          </Link>
+            {isSavingAndExit ? 'Menyimpan...' : 'Simpan & Keluar'}
+          </button>
 
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xs font-extrabold leading-tight sm:text-sm">{exam?.title}</h1>
