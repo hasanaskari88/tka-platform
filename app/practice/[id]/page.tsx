@@ -122,6 +122,7 @@ function PracticeContent() {
   const [finishSummary, setFinishSummary] = useState<any>(null)
   const [configurationError, setConfigurationError] = useState('')
   const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
+  const [autoNextQuestion, setAutoNextQuestion] = useState(false)
 
   const finishStartedRef = useRef(false)
   const answeredQuestionIdsRef = useRef<Set<string>>(new Set())
@@ -574,6 +575,22 @@ const handleCheckMatrixAnswer = () => {
   setConfigurationError('')
 }
 
+  useEffect(() => {
+    if (!autoNextQuestion || !isAnswered) return
+
+    const hasNextQuestion = isReviewingSkipped
+      ? skippedQuestionIds.length > 1
+      : currentIndex < questions.length - 1 || skippedQuestionIds.length > 0
+
+    if (!hasNextQuestion) return
+
+    // Beri waktu singkat agar reaksi benar/salah dan XP terlihat sebelum soal berikutnya.
+    const timer = window.setTimeout(() => handleNextQuestion(), 900)
+    return () => window.clearTimeout(timer)
+    // handleNextQuestion memakai state terbaru yang tercantum di dependency berikut.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoNextQuestion, isAnswered, isReviewingSkipped, skippedQuestionIds.length, currentIndex, questions.length])
+
   const handleSkipQuestion = async () => {
     if (isAnswered || isChecking || !currentQuestion?.id || !attemptId) return
 
@@ -786,6 +803,19 @@ const handleCheckMatrixAnswer = () => {
             >
               {isFinishing ? 'Menyimpan...' : '🏆 Akhiri & Kumpulkan XP'}
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
+              <input
+                type="checkbox"
+                checked={autoNextQuestion}
+                onChange={(event) => setAutoNextQuestion(event.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              Langsung muat soal berikutnya
+            </label>
+            <span className="text-[10px] font-medium text-slate-500">Default: mati · jeda reaksi 0,9 detik</span>
           </div>
 
           <div className="space-y-1.5">
