@@ -189,3 +189,12 @@ The follow-up request explicitly chose truly immediate answer feedback for Pract
 - Changes are limited to Practice. CBT pages, CBT answer persistence, exam recovery, and CBT scoring were not edited.
 - Code commits: `0a4bc0820337efcd0ea8a12801d707eddcbc7240` (server content access + resume payload), `7f0444cf45b1a92bdaffa157d55a90a4b106354e` (Practice save/restore UI), `1e6cf0c82b528b38524c7c3c6f4042353b3c1b84` (Practice hub continue link).
 - QA still required: signed-in student test of fresh load, save & exit, continue link, previously answered/skipped question recovery, XP/streak, and final completion. Production build READY alone is not gameplay verification.
+
+
+### Hide completed/scored Practice attempts from saved list — 2026-12-11
+
+- Follow-up review found that the saved-list query relied on `status = in_progress` alone. The Practice hub now also reads `score` and `completed_at`, and applies an explicit client-side guard: only attempts still marked `in_progress`, with no completion timestamp and no positive saved score, remain resumable.
+- Any completed attempt or stale in-progress row that already has a score is hidden from **Latihan Tersimpan**. The completed result remains in the existing Practice history/score area; this is a display filter, not deletion of completed records.
+- The existing two-items-per-page pagination, per-item delete, and clear-all controls remain unchanged. No database migration or table change.
+- Code commit: `de5e9b06e923d7f912f8db322bb7b6893f304f38`.
+- Deployment and QA status to be appended after Vercel check. Verify a completed/scored attempt disappears while a genuine zero-progress in-progress attempt remains resumable.
