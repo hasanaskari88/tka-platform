@@ -109,6 +109,7 @@ export default function PracticeHubPage() {
   const [availableClasses, setAvailableClasses] = useState<string[]>([])
   const [userProfile, setUserProfile] = useState<any>(null)
   const [completedAttempts, setCompletedAttempts] = useState(0)
+  const [resumeAttempts, setResumeAttempts] = useState<any[]>([])
   const [completedByType, setCompletedByType] = useState<Record<string, number>>({ QUIZ: 0, MAZE_GAME: 0, FLASHCARD: 0 })
   const [perfectByType, setPerfectByType] = useState<Record<string, number>>({ QUIZ: 0, MAZE_GAME: 0, FLASHCARD: 0 })
   const [perfectAttempts, setPerfectAttempts] = useState(0)
@@ -235,6 +236,15 @@ export default function PracticeHubPage() {
           .eq('status', 'completed')
 
         if (attemptData) completedRecords = attemptData
+
+        const { data: inProgressData } = await supabase
+          .from('practice_attempts')
+          .select('id, exam_id, started_at')
+          .eq('user_id', user.id)
+          .eq('status', 'in_progress')
+          .order('started_at', { ascending: false })
+
+        if (inProgressData) setResumeAttempts(inProgressData)
 
         const { data: flashcardData } = await supabase
           .from('flashcard_sessions')
@@ -711,6 +721,40 @@ export default function PracticeHubPage() {
                   </div>
                 </div>
               )}
+
+        {resumeAttempts.some((attempt) => exams.some((exam) =>
+          String(exam.id) === String(attempt.exam_id) &&
+          !['MAZE_GAME', 'MAZE_GAME_V2', 'FLASHCARD'].includes(String(exam.activity_type || '').toUpperCase())
+        )) && (
+          <section className={`mb-6 rounded-2xl border p-4 shadow-lg ${visual.surfaceBorder} ${visual.surface}`}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className={`text-base font-black ${visual.heading}`}>📌 Latihan Tersimpan</h2>
+                <p className={`mt-1 text-xs ${visual.muted}`}>Latihan yang belum selesai bisa dilanjutkan kapan saja.</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {resumeAttempts.map((attempt) => {
+                const exam = exams.find((item) => String(item.id) === String(attempt.exam_id))
+                if (!exam || ['MAZE_GAME', 'MAZE_GAME_V2', 'FLASHCARD'].includes(String(exam.activity_type || '').toUpperCase())) return null
+                return (
+                  <article key={attempt.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${visual.surfaceBorder}`}>
+                    <div className="min-w-0 flex-1">
+                      <h3 className={`truncate text-sm font-extrabold ${visual.heading}`}>{exam.title}</h3>
+                      <p className={`mt-1 text-[10px] ${visual.muted}`}>Belum selesai · tersimpan {attempt.started_at ? new Date(attempt.started_at).toLocaleString('id-ID') : ''}</p>
+                    </div>
+                    <Link
+                      href={`/practice/${exam.id}?attemptId=${attempt.id}`}
+                      className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                    >
+                      Lanjutkan Latihan →
+                    </Link>
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        )}
 
         {/* MAIN GRID */}
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(330px,0.9fr)]">
