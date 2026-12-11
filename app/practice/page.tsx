@@ -266,12 +266,22 @@ export default function PracticeHubPage() {
 
         const { data: inProgressData } = await supabase
           .from('practice_attempts')
-          .select('id, exam_id, started_at')
+          .select('id, exam_id, started_at, score, status, completed_at')
           .eq('user_id', user.id)
           .eq('status', 'in_progress')
+          .is('completed_at', null)
           .order('started_at', { ascending: false })
 
-        if (inProgressData) setResumeAttempts(inProgressData)
+        // Hanya sesi yang benar-benar belum memiliki hasil yang ditampilkan.
+        // Ini juga menyaring data lama yang statusnya belum sempat berubah,
+        // tetapi sudah menyimpan nilai.
+        if (inProgressData) {
+          setResumeAttempts(inProgressData.filter((attempt: any) =>
+            attempt.status === 'in_progress' &&
+            !attempt.completed_at &&
+            Number(attempt.score || 0) <= 0
+          ))
+        }
 
         const { data: flashcardData } = await supabase
           .from('flashcard_sessions')
