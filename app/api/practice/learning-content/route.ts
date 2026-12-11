@@ -55,7 +55,8 @@ export async function POST(request: Request) {
       auth: { autoRefreshToken: false, persistSession: false },
     })
 
-    const { data: exam, error: examError } = await admin
+    // Biarkan RLS sesi pengguna menentukan apakah paket ini memang dapat dibuka.
+    const { data: exam, error: examError } = await sessionClient
       .from('exams')
       .select('id, activity_type, target_mode, show_results')
       .eq('id', examId)
