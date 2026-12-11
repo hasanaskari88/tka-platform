@@ -149,3 +149,19 @@ Record partial writes, retry behavior, cleanup attempts, and idempotency keys wh
 - Preserved behavior: existing score/reward RPC remains the authority; no client-side score bypass was introduced; CBT flow was not changed.
 - Not yet verified: signed-in student end-to-end interaction, measured before/after latency, and game feel under real network conditions. A READY build confirms deployment, not experiential QA.
 - Follow-up: perform one normal practice run as a student on Production (select answer, observe immediate selection highlight, then server correctness/explanation and XP/progress). Only reopen code if an actual regression or measurable delay is observed.
+
+## Instant Practice feedback — 2026-12-11
+
+**Status: CODE DEPLOYED / READY (Production, main); student end-to-end QA still pending.**
+
+The follow-up request explicitly chose truly immediate answer feedback for Practice, accepting that answer keys are present in the browser during a Practice session. This is limited to the Practice page; CBT remains server-checked and unchanged.
+
+- `app/api/practice/learning-content/route.ts`: the authenticated Practice content request now also loads quiz answer-key and explanation fields for the three auto-graded types (multiple choice, complex multiple choice, and true/false matrix). Quiz questions are queried with the user's existing Supabase session so the existing question-access rules continue to apply. No database migration or new table was added.
+- `app/practice/[id]/page.tsx`: the page loads question keys before the session begins and evaluates answers locally on selection/check. Correct/wrong feedback, explanation, and game reaction appear without waiting for a network response. Answer persistence and authoritative XP totals are sent to the existing server RPC in a serialized background queue.
+- Skip and finish actions wait for pending answer writes so the server's answer order, streak calculation, and final score do not race ahead of queued answers. If a background save fails, the UI reports the issue and prevents finishing with unsaved answers.
+- Main commits: `6fad875714cd7f0b04f5f9f1042aed46b0cd9582` (instant local evaluation and preload), `fac28e06bae63c79c78c8f4803e0778692b6cef5` (ordered answer persistence and finish wait), `f41f9e3aa37a3b02f6e26ca5b95a1595ecb82e8c` (preserve session/RLS access for quiz questions).
+- Production deployment: `dpl_26EZGAk6HW4ewYpjLDkKyN2q696d`, URL `https://grisan-q2ml7e03q-heins14.vercel.app`, state **READY**, target **production**, commit `f41f9e3aa37a3b02f6e26ca5b95a1595ecb82e8c`.
+- Build: Vercel production build reached READY; compilation succeeded and TypeScript completed without a reported error.
+- Trade-off: answer keys are visible in the browser's network payload/runtime for Practice users. This is intentional and accepted for immediate local evaluation. It is not exposed through the CBT route by this change.
+- Not yet verified: a signed-in student completing a real Practice session, including all three question types, skipped-question review, XP/streak persistence, and final score after rapid answers. READY confirms the production build, not full gameplay QA.
+
