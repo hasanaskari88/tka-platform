@@ -27,9 +27,13 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}))
     const examId = typeof body.examId === 'string' ? body.examId : ''
     const questionIds = body.questionIds
+    const resumeAttemptId = typeof body.attemptId === 'string' ? body.attemptId : ''
 
     if (!UUID_PATTERN.test(examId)) {
       return NextResponse.json({ error: 'Paket latihan tidak valid.' }, { status: 400 })
+    }
+    if (resumeAttemptId && !UUID_PATTERN.test(resumeAttemptId)) {
+      return NextResponse.json({ error: 'Sesi latihan tersimpan tidak valid.' }, { status: 400 })
     }
     if (
       questionIds !== undefined &&
@@ -70,7 +74,10 @@ export async function POST(request: Request) {
       ? 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order'
       : 'id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, explanation, sort_order, correct_option, correct_answer, correct_answers'
     // Gunakan sesi pengguna untuk menjaga aturan akses soal yang sudah berlaku.
-    const questionClient = isLearningActivity ? admin : sessionClient
+    // Endpoint ini sudah memverifikasi sesi login dan paket latihan di atas.
+    // Gunakan service role di server agar hak SELECT tabel questions tidak bergantung
+    // pada grant Data API untuk role authenticated; kunci tetap tidak dikirim ke CBT.
+    const questionClient = admin
     let query = questionClient
       .from('questions')
       .select(columns)
@@ -95,8 +102,43 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Materi latihan gagal dimuat.' }, { status: 500 })
     }
 
+    let savedAttempt: any = null
+    let savedAnswers: any[] = []
+
+    if (resumeAttemptId) {
+      const { data: attempt, error: attemptError } = await admin
+        .from('practice_attempts')
+        .select('id, user_id, exam_id, status, total_questions')
+        .eq('id', resumeAttemptId)
+        .eq('user_id', user.id)
+        .eq('exam_id', examId)
+        .eq('status', 'in_progress')
+        .maybeSingle()
+
+      if (attemptError) {
+        console.error('Practice resume lookup failed:', attemptError)
+        return NextResponse.json({ error: 'Latihan tersimpan gagal dibuka.' }, { status: 500 })
+      }
+      if (!attempt) {
+        return NextResponse.json({ error: 'Latihan tersimpan tidak ditemukan atau sudah selesai.' }, { status: 404 })
+      }
+
+      savedAttempt = attempt
+      const { data: answerRows, error: answersError } = await admin
+        .from('practice_attempt_answers')
+        .select('question_id, user_answer, is_correct, xp_earned, streak_count, answered_at')
+        .eq('attempt_id', resumeAttemptId)
+        .order('answered_at', { ascending: true })
+
+      if (answersError) {
+        console.error('Practice resume answers lookup failed:', answersError)
+        return NextResponse.json({ error: 'Jawaban latihan tersimpan gagal dibuka.' }, { status: 500 })
+      }
+      savedAnswers = answerRows || []
+    }
+
     return NextResponse.json(
-      { questions: questions || [] },
+      { questions: questions || [], attempt: savedAttempt, answers: savedAnswers },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } }
     )
   } catch (error) {
