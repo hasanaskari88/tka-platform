@@ -60,15 +60,15 @@ export async function POST(request: Request) {
     if (examError || !exam) {
       return NextResponse.json({ error: 'Paket latihan tidak ditemukan.' }, { status: 404 })
     }
-    if (
-      !LEARNING_ACTIVITIES.includes(String(exam.activity_type)) ||
-      exam.target_mode === 'EXAM_ONLY' ||
-      exam.show_results === false
-    ) {
+    const isLearningActivity = LEARNING_ACTIVITIES.includes(String(exam.activity_type))
+    if (exam.target_mode === 'EXAM_ONLY' || exam.show_results === false) {
       return NextResponse.json({ error: 'Materi ini tidak tersedia pada mode latihan.' }, { status: 403 })
     }
 
-    const columns = 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order'
+    // Kunci hanya dikirim untuk sesi Latihan yang sudah login, bukan untuk halaman CBT.
+    const columns = isLearningActivity
+      ? 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order'
+      : 'id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, explanation, sort_order, correct_option, correct_answer, correct_answers'
     let query = admin
       .from('questions')
       .select(columns)
@@ -81,8 +81,10 @@ export async function POST(request: Request) {
       query = query.eq('question_type', 'flashcard')
     } else if (exam.activity_type === 'MAZE_GAME_V2') {
       query = query.eq('question_type', 'maze_game_v2')
-    } else {
+    } else if (exam.activity_type === 'MAZE_GAME') {
       query = query.eq('question_type', 'maze_game')
+    } else {
+      query = query.or('question_type.is.null,question_type.in.(multiple_choice,complex_multiple_choice,true_false_matrix)')
     }
 
     const { data: questions, error: questionError } = await query

@@ -124,6 +124,8 @@ function PracticeContent() {
   const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
 
   const finishStartedRef = useRef(false)
+  const answeredQuestionIdsRef = useRef<Set<string>>(new Set())
+  const answerSyncQueueRef = useRef<Promise<void>>(Promise.resolve())
   const startAttemptPromiseRef = useRef<{
   examId: string;
   promise: Promise<{
@@ -204,60 +206,26 @@ function PracticeContent() {
         return
       }
 
-      const quizColumns = 'id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order, review_status'
-      const mazeColumns = 'id, exam_id, question_text, image_url, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, sort_order'
-      const flashcardColumns = 'id, exam_id, question_text, image_url, difficulty, created_at, question_type, sort_order'
-      const questionColumns =
-        examData.activity_type === 'FLASHCARD'
-          ? flashcardColumns
-          : examData.activity_type === 'MAZE_GAME' || examData.activity_type === 'MAZE_GAME_V2'
-            ? mazeColumns
-            : quizColumns
-
-      let questionQuery = supabase
-        .from('questions')
-        .select(questionColumns)
-        .eq('exam_id', examId)
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true })
-
-      if (examData.activity_type === 'FLASHCARD') {
-        questionQuery = questionQuery.eq('question_type', 'flashcard')
-      } else if (examData.activity_type === 'MAZE_GAME_V2') {
-        questionQuery = questionQuery.eq('question_type', 'maze_game_v2')
-      } else if (examData.activity_type === 'MAZE_GAME') {
-        questionQuery = questionQuery.eq('question_type', 'maze_game')
-      } else {
-        questionQuery = questionQuery.or(
-          'question_type.is.null,question_type.in.(multiple_choice,complex_multiple_choice,true_false_matrix)'
-        )
-      }
-
       let questionData: any[] | null = null
       let questionError: Error | null = null
 
-      if (['FLASHCARD', 'MAZE_GAME', 'MAZE_GAME_V2'].includes(String(examData.activity_type))) {
-        try {
-          const response = await fetch('/api/practice/learning-content', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            cache: 'no-store',
-            body: JSON.stringify({ examId }),
-          })
-          const payload = await response.json().catch(() => ({}))
-          if (!response.ok) {
-            questionError = new Error(payload.error || 'Gagal memuat materi latihan.')
-          } else {
-            questionData = Array.isArray(payload.questions) ? payload.questions : []
-          }
-        } catch (error) {
-          questionError = error instanceof Error ? error : new Error('Gagal memuat materi latihan.')
+      try {
+        // Soal dan kunci Latihan dimuat sekali di awal agar pemeriksaan jawaban lokal instan.
+        const response = await fetch('/api/practice/learning-content', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+          body: JSON.stringify({ examId }),
+        })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) {
+          questionError = new Error(payload.error || 'Gagal memuat materi latihan.')
+        } else {
+          questionData = Array.isArray(payload.questions) ? payload.questions : []
         }
-      } else {
-        const result = await questionQuery
-        questionData = result.data
-        questionError = result.error
+      } catch (error) {
+        questionError = error instanceof Error ? error : new Error('Gagal memuat materi latihan.')
       }
 
       if (questionError) {
@@ -428,16 +396,65 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
       return plainTextLength(value) <= 85
     })
 
-  const processXpAndStreak = (result: any) => {
-    const isUserRight = result?.is_correct === true
+  const evaluatePracticeAnswer = (question: any, answer: any): boolean => {
+    const type = question?.question_type || 'multiple_choice'
 
-    setConfigurationError('')
+    if (type === 'multiple_choice') {
+      const expected = normalizeKey(question.correct_option ?? question.correct_answer)
+      return Boolean(expected) && normalizeKey(answer) === expected
+    }
+
+    if (type === 'complex_multiple_choice') {
+      const expected = parseComplexAnswer(question.correct_answers ?? question.correct_option ?? question.correct_answer)
+      const actual = parseComplexAnswer(answer)
+      return expected.length > 0 &&
+        expected.length === actual.length &&
+        expected.every((key, index) => key === actual[index])
+    }
+
+    if (type === 'true_false_matrix') {
+      const expected = parseMatrixAnswer(question.correct_answers ?? question.correct_answer)
+      const actual = parseMatrixAnswer(answer)
+      const optionCount = Array.isArray(question.options) ? question.options.length : 0
+      const expectedKeys = Object.keys(expected)
+      return optionCount > 0 &&
+        expectedKeys.length === optionCount &&
+        expectedKeys.every((key) => actual[key] === expected[key])
+    }
+
+    return false
+  }
+
+  const submitPracticeAnswer = (answer: any) => {
+    const question = currentQuestion
+    const currentAttemptId = attemptId
+    if (
+      isAnswered ||
+      isChecking ||
+      !question?.id ||
+      !currentAttemptId ||
+      answeredQuestionIdsRef.current.has(question.id)
+    ) return
+
+    const isUserRight = evaluatePracticeAnswer(question, answer)
+    const type = question.question_type || 'multiple_choice'
+    const nextStreak = isUserRight ? streakCount + 1 : 0
+    const streakBonus = isUserRight
+      ? nextStreak >= 10 ? 10 : nextStreak >= 6 ? 8 : nextStreak >= 4 ? 5 : nextStreak >= 2 ? 2 : 0
+      : 0
+    const earnedXp = isUserRight ? (type === 'multiple_choice' ? 10 : 15) + streakBonus : 0
+
+    // Kunci sudah tersedia di memori; tampilkan hasil tanpa menunggu jaringan.
+    answeredQuestionIdsRef.current.add(question.id)
+    setUserAnswer(answer)
     setIsAnswered(true)
+    setIsChecking(false)
     setIsCorrect(isUserRight)
-    setAnsweredCount(Number(result?.answered_count ?? 0))
-    setCorrectCount(Number(result?.correct_count ?? 0))
-    setStreakCount(Number(result?.streak_count ?? 0))
-    setTotalXpEarned(Number(result?.total_xp ?? 0))
+    setAnsweredCount((value) => value + 1)
+    setCorrectCount((value) => value + (isUserRight ? 1 : 0))
+    setStreakCount(nextStreak)
+    setTotalXpEarned((value) => value + earnedXp)
+    setConfigurationError('')
 
     if (isUserRight) {
       confetti({
@@ -461,61 +478,34 @@ const qType = currentQuestion?.question_type || 'multiple_choice'
         origin: { x: 1, y: 0.68 },
         disableForReducedMotion: true,
       })
+      checkAndUnlockBadges(totalXpEarned + earnedXp, nextStreak)
     }
 
-    if (isUserRight) {
-      checkAndUnlockBadges(
-        Number(result?.total_xp ?? 0),
-        Number(result?.max_streak ?? 0)
-      )
-    }
-  }
-
-  const submitPracticeAnswer = async (answer: any) => {
-    if (isAnswered || isChecking || !currentQuestion?.id || !attemptId) return
-
-    setIsChecking(true)
-    setUserAnswer(answer)
-    setConfigurationError('')
-
-    try {
+    // Penyimpanan server tetap berjalan berurutan di belakang layar.
+    answerSyncQueueRef.current = answerSyncQueueRef.current.then(async () => {
       const response = await fetch('/api/practice/check', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         cache: 'no-store',
         body: JSON.stringify({
-          attemptId,
-          questionId: currentQuestion.id,
+          attemptId: currentAttemptId,
+          questionId: question.id,
           answer,
           action: 'answer',
         }),
       })
       const payload = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(payload.error || 'Jawaban belum berhasil diperiksa.')
-      }
+      if (!response.ok) throw new Error(payload.error || 'Jawaban belum berhasil disimpan.')
 
-      setQuestions((previous) => previous.map((question) =>
-        question.id === currentQuestion.id
-          ? {
-              ...question,
-              correct_option: payload.correct_option ?? question.correct_option,
-              correct_answer: payload.correct_answer ?? question.correct_answer,
-              correct_answers: payload.correct_answers ?? question.correct_answers,
-              explanation: payload.explanation ?? question.explanation,
-            }
-          : question
-      ))
-      processXpAndStreak(payload)
-    } catch (error) {
-      console.error('Gagal memeriksa jawaban latihan:', error)
-      setConfigurationError(
-        error instanceof Error ? error.message : 'Jawaban belum berhasil diperiksa. Coba lagi.'
-      )
-    } finally {
-      setIsChecking(false)
-    }
+      // Sinkronkan angka kumulatif dari server tanpa mengubah feedback soal yang sedang tampil.
+      setAnsweredCount(Number(payload.answered_count ?? 0))
+      setCorrectCount(Number(payload.correct_count ?? 0))
+      setTotalXpEarned(Number(payload.total_xp ?? 0))
+    }).catch((error) => {
+      console.error('Gagal menyinkronkan jawaban latihan:', error)
+      setConfigurationError('Jawaban sudah dinilai. Penyimpanan sedang bermasalah; periksa koneksi sebelum mengakhiri latihan.')
+    })
   }
 
   const handleSingleChoiceSelect = (selectedOptKey: string) => {
