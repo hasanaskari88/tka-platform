@@ -69,7 +69,9 @@ export async function POST(request: Request) {
     const columns = isLearningActivity
       ? 'id, exam_id, question_text, image_url, explanation, difficulty, created_at, question_type, target_x, target_y, maze_width, maze_height, start_x, start_y, obstacles, answer_mode, sort_order'
       : 'id, exam_id, question_text, image_url, options, difficulty, created_at, question_type, max_score, indicator, cognitive_level, explanation, sort_order, correct_option, correct_answer, correct_answers'
-    let query = admin
+    // Gunakan sesi pengguna untuk menjaga aturan akses soal yang sudah berlaku.
+    const questionClient = isLearningActivity ? admin : sessionClient
+    let query = questionClient
       .from('questions')
       .select(columns)
       .eq('exam_id', examId)
