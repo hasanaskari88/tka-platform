@@ -116,7 +116,7 @@ Admin content changes flow through database writes and RLS. Publication status d
 | Photos | `components/exam/StudentAnswerPhotos.tsx` | `answer_images`; private `student-answer-photos`; owner/session/question policies | Component source verified; Production policy evidence is separately recorded; Test bucket/policy state was absent in the 2026-12-03 preflight. |
 | Question media | `RichTextEditor.tsx`; Google Drive connect/callback/upload; `token-encryption.ts` | Provider-specific metadata and encrypted token record | Route/helper source verified; actual provider per saved question and cleanup completeness remain UNVERIFIED. |
 | Results | `app/admin/exam/[id]/results/page.tsx`; `MathRenderer.tsx` | question/answer/session score fields | Source verified; historical snapshot/version strategy UNVERIFIED. |
-| Practice/XP | `app/admin/practice/page.tsx`; question-bank API; Maze/Flashcard engines; `get_admin_practice_question_bank`; `add_user_xp` | attempts, profile XP/badges, RPC ACL | Route/RPC call source verified; exact DB ACL, all badge writers and complete invalidation remain open. |
+| Practice/XP | `app/admin/practice/page.tsx`; `app/practice/[id]/page.tsx`; `app/api/practice/check/route.ts`; question-bank API; Maze/Flashcard engines; `get_admin_practice_question_bank`; `add_user_xp`; `check_practice_answer_server` | attempts, profile XP/badges, private answer-key data | Practice answer-check optimization source verified and production deployment READY (2026-12-11); signed-in student end-to-end/perceived-latency test NOT CHECKED. Exact DB ACL, all badge writers and complete invalidation remain open. |
 | Content/pins | material/announcement pages; `content-summary.ts`; `homepage-pins/route.ts` | `study_materials`, announcements, pin records/policies | Reader/source verified; exact write policy and runtime cache freshness remain open. |
 
 Do not fill unknown cells by guessing. Use `UNVERIFIED` or `NOT CHECKED IN THIS REVIEW` when an object, policy, or runtime behavior has not been inspected at the named environment and baseline.
@@ -134,3 +134,18 @@ Record partial writes, retry behavior, cleanup attempts, and idempotency keys wh
 5. Add scoped manual refresh controls where users need reconciliation.
 6. Measure query count, payload size, page response time, and Supabase load before tuning page size or TTL further.
 7. Extend to other domains in small batches with regression checks; do not refactor all data loaders at once.
+
+
+## Practice answer feedback responsiveness — 2026-12-11
+
+**Status: DEPLOYED / READY (Production, main).** This is a focused UX/network round-trip reduction, not a redesign of practice scoring or reward logic.
+
+- Baseline commits: migration/API/UI changes were committed sequentially on `main`; application commit `e26749bee4e350ebc1676b7e54490fac0f839d91`.
+- Database: Supabase project `twjdguiihtettgfwpivg` (Primary). Migration `supabase/migrations/20261211090000_return_practice_feedback_in_single_rpc.sql`, commit `f87e61f891ceae2c46a21e02f572e0bcb7780902`, applied successfully. It wraps the existing private scoring RPC and includes the answer key/explanation fields in the same response.
+- API: `app/api/practice/check/route.ts`, commit `799fb6de922f0f9a164bb3ecb43f6fbbc1eee80b`. Removed the sequential second feedback RPC; the route now uses the single RPC result.
+- UI: `app/practice/[id]/page.tsx`, commit `e26749bee4e350ebc1676b7e54490fac0f839d91`. The selected answer receives immediate visual acknowledgement while the server check is pending; authoritative correctness/feedback still comes from the server.
+- Production deployment: Vercel deployment `dpl_C4fUE7os5MrcVFVhzgEqUhuRqUYY`, URL `https://grisan-drrcffdp8-heins14.vercel.app`, state **READY**, target **production**, alias includes `https://grisan.vercel.app`. Commit SHA matches the deployed UI commit.
+- Build evidence: Vercel reported successful compilation and the deployment reached READY.
+- Preserved behavior: existing score/reward RPC remains the authority; no client-side score bypass was introduced; CBT flow was not changed.
+- Not yet verified: signed-in student end-to-end interaction, measured before/after latency, and game feel under real network conditions. A READY build confirms deployment, not experiential QA.
+- Follow-up: perform one normal practice run as a student on Production (select answer, observe immediate selection highlight, then server correctness/explanation and XP/progress). Only reopen code if an actual regression or measurable delay is observed.
