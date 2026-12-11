@@ -110,6 +110,8 @@ export default function PracticeHubPage() {
   const [userProfile, setUserProfile] = useState<any>(null)
   const [completedAttempts, setCompletedAttempts] = useState(0)
   const [resumeAttempts, setResumeAttempts] = useState<any[]>([])
+  const [resumePage, setResumePage] = useState(1)
+  const [isDeletingSavedAttempts, setIsDeletingSavedAttempts] = useState(false)
   const [completedByType, setCompletedByType] = useState<Record<string, number>>({ QUIZ: 0, MAZE_GAME: 0, FLASHCARD: 0 })
   const [perfectByType, setPerfectByType] = useState<Record<string, number>>({ QUIZ: 0, MAZE_GAME: 0, FLASHCARD: 0 })
   const [perfectAttempts, setPerfectAttempts] = useState(0)
@@ -169,6 +171,31 @@ export default function PracticeHubPage() {
         (u: any) => String(u.class_code || '').trim().toLowerCase() !== 'guru'
       )
       setLeaderboard(cleanUsers)
+    }
+  }
+
+  const deleteSavedAttempts = async (attemptIds: string[], confirmMessage: string) => {
+    const uniqueIds = [...new Set(attemptIds)]
+    if (uniqueIds.length === 0 || isDeletingSavedAttempts) return
+    if (!window.confirm(confirmMessage)) return
+
+    setIsDeletingSavedAttempts(true)
+    try {
+      const response = await fetch('/api/practice/saved-attempts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ attemptIds: uniqueIds }),
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || 'Latihan tersimpan gagal dihapus.')
+
+      const removed = new Set(uniqueIds)
+      setResumeAttempts((previous) => previous.filter((attempt) => !removed.has(String(attempt.id))))
+      setResumePage(1)
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Latihan tersimpan gagal dihapus.')
+    } finally {
+      setIsDeletingSavedAttempts(false)
     }
   }
 
@@ -725,36 +752,93 @@ export default function PracticeHubPage() {
         {resumeAttempts.some((attempt) => exams.some((exam) =>
           String(exam.id) === String(attempt.exam_id) &&
           !['MAZE_GAME', 'MAZE_GAME_V2', 'FLASHCARD'].includes(String(exam.activity_type || '').toUpperCase())
-        )) && (
-          <section className={`mb-6 rounded-2xl border p-4 shadow-lg ${visual.surfaceBorder} ${visual.surface}`}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className={`text-base font-black ${visual.heading}`}>📌 Latihan Tersimpan</h2>
-                <p className={`mt-1 text-xs ${visual.muted}`}>Latihan yang belum selesai bisa dilanjutkan kapan saja.</p>
+        )) && (() => {
+          const visibleAttempts = resumeAttempts.filter((attempt) => exams.some((exam) =>
+            String(exam.id) === String(attempt.exam_id) &&
+            !['MAZE_GAME', 'MAZE_GAME_V2', 'FLASHCARD'].includes(String(exam.activity_type || '').toUpperCase())
+          ))
+          const pageSize = 2
+          const pageCount = Math.ceil(visibleAttempts.length / pageSize)
+          const currentPage = Math.min(resumePage, pageCount)
+          const pageAttempts = visibleAttempts.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+          return (
+            <section className={`mb-6 rounded-2xl border p-4 shadow-lg ${visual.surfaceBorder} ${visual.surface}`}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className={`text-base font-black ${visual.heading}`}>📌 Latihan Tersimpan</h2>
+                  <p className={`mt-1 text-xs ${visual.muted}`}>Menampilkan {pageAttempts.length} dari {visibleAttempts.length} latihan · 2 per halaman.</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isDeletingSavedAttempts}
+                  onClick={() => deleteSavedAttempts(
+                    visibleAttempts.map((attempt) => String(attempt.id)),
+                    `Hapus semua ${visibleAttempts.length} latihan tersimpan? Progres dan jawaban pada latihan yang belum selesai ini akan dihapus permanen. Riwayat nilai yang sudah selesai tidak terpengaruh.`
+                  )}
+                  className="rounded-lg border border-rose-300/50 px-3 py-2 text-[10px] font-extrabold text-rose-600 transition hover:bg-rose-500/10 disabled:opacity-50"
+                >
+                  {isDeletingSavedAttempts ? 'Menghapus...' : 'Hapus Semua'}
+                </button>
               </div>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {resumeAttempts.map((attempt) => {
-                const exam = exams.find((item) => String(item.id) === String(attempt.exam_id))
-                if (!exam || ['MAZE_GAME', 'MAZE_GAME_V2', 'FLASHCARD'].includes(String(exam.activity_type || '').toUpperCase())) return null
-                return (
-                  <article key={attempt.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${visual.surfaceBorder}`}>
-                    <div className="min-w-0 flex-1">
-                      <h3 className={`truncate text-sm font-extrabold ${visual.heading}`}>{exam.title}</h3>
-                      <p className={`mt-1 text-[10px] ${visual.muted}`}>Belum selesai · tersimpan {attempt.started_at ? new Date(attempt.started_at).toLocaleString('id-ID') : ''}</p>
-                    </div>
-                    <Link
-                      href={`/practice/${exam.id}?attemptId=${attempt.id}`}
-                      className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
-                    >
-                      Lanjutkan Latihan →
-                    </Link>
-                  </article>
-                )
-              })}
-            </div>
-          </section>
-        )}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {pageAttempts.map((attempt) => {
+                  const exam = exams.find((item) => String(item.id) === String(attempt.exam_id))
+                  if (!exam) return null
+                  return (
+                    <article key={attempt.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${visual.surfaceBorder}`}>
+                      <div className="min-w-0 flex-1">
+                        <h3 className={`truncate text-sm font-extrabold ${visual.heading}`}>{exam.title}</h3>
+                        <p className={`mt-1 text-[10px] ${visual.muted}`}>Belum selesai · tersimpan {attempt.started_at ? new Date(attempt.started_at).toLocaleString('id-ID') : ''}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Link
+                          href={`/practice/${exam.id}?attemptId=${attempt.id}`}
+                          className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-black text-white shadow-sm transition hover:bg-emerald-700"
+                        >
+                          Lanjutkan →
+                        </Link>
+                        <button
+                          type="button"
+                          aria-label={`Hapus latihan ${exam.title}`}
+                          title="Hapus latihan tersimpan"
+                          disabled={isDeletingSavedAttempts}
+                          onClick={() => deleteSavedAttempts(
+                            [String(attempt.id)],
+                            `Hapus latihan "${exam.title}"? Progres dan jawaban latihan ini akan dihapus permanen.`
+                          )}
+                          className="rounded-lg border border-rose-300/50 px-2.5 py-2 text-xs font-black text-rose-600 transition hover:bg-rose-500/10 disabled:opacity-50"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+              {pageCount > 1 && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setResumePage((page) => Math.max(1, page - 1))}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${visual.surfaceBorder} ${visual.heading}`}
+                  >
+                    ← Sebelumnya
+                  </button>
+                  <span className={`px-2 text-xs font-bold tabular-nums ${visual.muted}`}>Halaman {currentPage} / {pageCount}</span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= pageCount}
+                    onClick={() => setResumePage((page) => Math.min(pageCount, page + 1))}
+                    className={`rounded-lg border px-3 py-2 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${visual.surfaceBorder} ${visual.heading}`}
+                  >
+                    Berikutnya →
+                  </button>
+                </div>
+              )}
+            </section>
+          )
+        })()}
 
         {/* MAIN GRID */}
         <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(330px,0.9fr)]">
