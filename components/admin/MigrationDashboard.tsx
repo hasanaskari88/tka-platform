@@ -26,8 +26,8 @@ type InspectionResult = {
 type Props = { initialMaintenance: MaintenanceState; activeEnvironment: string; events: ControlEvent[] }
 
 const eventLabels: Record<string, string> = {
-  maintenance_enabled: 'Maintenance diaktifkan',
-  maintenance_disabled: 'Maintenance dinonaktifkan',
+  maintenance_enabled: 'Catatan Maintenance database diaktifkan',
+  maintenance_disabled: 'Catatan Maintenance database dinonaktifkan',
   inspection_completed: 'Pemeriksaan selesai',
   sync_plan_created: 'Rencana sinkronisasi dibuat',
   environment_switch: 'Perpindahan lingkungan',
@@ -67,8 +67,8 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
   async function changeMaintenance() {
     const enabled = !maintenance.enabled
     const prompt = enabled
-      ? 'Aktifkan Maintenance? Pengguna non-admin akan diarahkan ke halaman pemeliharaan dan permintaan API mereka dihentikan. Aktivasi ditolak jika masih ada ujian berjalan.'
-      : 'Nonaktifkan Maintenance dan buka kembali akses website?'
+      ? 'Aktifkan catatan Maintenance di Supabase? Ini hanya menyimpan status database dan TIDAK mengunci website. Untuk menghentikan akses website, gunakan kontrol Maintenance Cloudflare pada halaman /maintenance.'
+      : 'Nonaktifkan catatan Maintenance di Supabase? Ini tidak mengubah status Maintenance website di Cloudflare.'
     if (!window.confirm(prompt)) return
 
     setBusy(true); setError(null); setNotice(null)
@@ -91,7 +91,7 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
         message: payload?.maintenance?.message || old.message,
         updatedAt: payload?.maintenance?.updated_at || new Date().toISOString(),
       }))
-      setNotice(enabled ? 'Maintenance aktif.' : 'Maintenance nonaktif. Akses website kembali dibuka.')
+      setNotice(enabled ? 'Catatan Maintenance database berhasil diaktifkan. Status website tidak berubah.' : 'Catatan Maintenance database berhasil dinonaktifkan. Status website tidak berubah.')
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan.')
@@ -128,22 +128,22 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <Heading number="02" title="Maintenance" subtitle="Tutup sementara akses pengguna non-admin saat pekerjaan terkontrol berlangsung." />
+          <Heading number="02" title="Catatan Maintenance Database (Supabase)" subtitle="Mengubah catatan status di Supabase saja; tidak mengaktifkan atau menonaktifkan Maintenance website." />
           <div className="flex flex-col gap-4 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
                 <span className={`h-2.5 w-2.5 rounded-full ${maintenance.enabled ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-                <span className="font-semibold text-slate-900">{maintenance.enabled ? 'Maintenance AKTIF' : 'Maintenance NONAKTIF'}</span>
+                <span className="font-semibold text-slate-900">{maintenance.enabled ? 'Catatan database AKTIF' : 'Catatan database NONAKTIF'}</span>
               </div>
-              <p className="mt-1 text-sm text-slate-500">{maintenance.enabled ? 'Pengguna non-admin diarahkan ke halaman pemeliharaan.' : 'Website berjalan normal tanpa pengalihan Maintenance.'}</p>
+              <p className="mt-1 text-sm text-slate-500">{maintenance.enabled ? 'Catatan Maintenance tersimpan aktif di Supabase. Website tetap mengikuti status Cloudflare Worker.' : 'Catatan Maintenance di Supabase tidak aktif. Status akses website tetap dikendalikan Cloudflare Worker.'}</p>
               {maintenance.updatedAt && <p className="mt-2 text-xs text-slate-400">Pembaruan terakhir: {new Date(maintenance.updatedAt).toLocaleString('id-ID')}</p>}
             </div>
             <button type="button" onClick={changeMaintenance} disabled={busy}
               className={`inline-flex min-w-44 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50 ${maintenance.enabled ? 'bg-slate-700 hover:bg-slate-800' : 'bg-amber-600 hover:bg-amber-700'}`}>
-              <Wrench className="h-4 w-4" /> {busy ? 'Menyimpan...' : maintenance.enabled ? 'Nonaktifkan Maintenance' : 'Aktifkan Maintenance'}
+              <Wrench className="h-4 w-4" /> {busy ? 'Menyimpan...' : maintenance.enabled ? 'Nonaktifkan Catatan Database' : 'Aktifkan Catatan Database'}
             </button>
           </div>
-          <p className="mt-3 text-xs leading-5 text-slate-500">Aktivasi ditolak jika masih ada sesi ujian berstatus berjalan atau dijeda. Guru/admin tetap dapat mengakses website dan pusat migrasi.</p>
+          <p className="mt-3 text-xs leading-5 text-slate-500">Perubahan ini hanya memperbarui catatan di Supabase dan tidak mengunci atau membuka website. Pemblokiran akses website dikendalikan secara terpisah oleh Cloudflare Worker melalui halaman /maintenance. Penyimpanan catatan tetap ditolak jika masih ada sesi ujian berstatus berjalan atau dijeda.</p>
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
