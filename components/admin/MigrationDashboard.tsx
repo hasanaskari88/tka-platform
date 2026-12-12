@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, ArrowLeftRight, CheckCircle2, ClipboardCheck,
@@ -13,14 +13,32 @@ type ControlEvent = {
   id: string; event_type: string; result: string
   details: Record<string, unknown> | null; created_at: string
 }
+type EnvironmentStatus = {
+  role: string; configured: boolean; identity: 'match' | 'mismatch' | 'unknown'
+  reachable: 'yes' | 'no' | 'unknown'; inspector: 'ready' | 'failed' | 'not_checked'
+  checkedAt: string; elapsedMs: number; errorCode: string | null
+}
+type InspectionDifference = {
+  object: string; status: 'only_production' | 'only_test' | 'different'
+  attributes: Array<{ name: string; production?: unknown; test?: unknown }>
+  attributesTruncated?: boolean
+  totalChangedAttributes?: number
+}
 type InspectionCategory = {
-  key: string; label: string; productionCount: number; testCount: number
-  sameCount: number; onlyProduction: string[]; onlyTest: string[]; different: string[]
+  key: string; label: string; status: 'compared'; productionCount: number; testCount: number
+  sameCount: number; differenceCount: number; differences: InspectionDifference[]
 }
 type InspectionResult = {
-  inspectedAt: string
-  totals: { same: number; onlyProduction: number; onlyTest: number; different: number }
-  categories: InspectionCategory[]
+  checkedAt: string
+  environments: { production: EnvironmentStatus; test: EnvironmentStatus }
+  identityCollision: boolean
+  comparison: {
+    status: 'compared' | 'not_compared'
+    reason?: string
+    totals?: { same: number; onlyProduction: number; onlyTest: number; different: number }
+    categories?: InspectionCategory[]
+  }
+  coverage: Record<string, 'compared' | 'not_compared'>
   mode: 'read-only'
 }
 type Props = { initialMaintenance: MaintenanceState; activeEnvironment: string; events: ControlEvent[] }
@@ -43,8 +61,9 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
   const [inspection, setInspection] = useState<InspectionResult | null>(null)
   const [inspectionBusy, setInspectionBusy] = useState(false)
   const [inspectionError, setInspectionError] = useState<string | null>(null)
+  const [differenceFilter, setDifferenceFilter] = useState<'all' | 'only_production' | 'only_test' | 'different'>('all')
 
-  async function runInspection() {
+  const runInspection = useCallback(async () => {
     setInspectionBusy(true)
     setInspectionError(null)
     setInspection(null)
@@ -62,7 +81,9 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
     } finally {
       setInspectionBusy(false)
     }
-  }
+  }, [])
+
+  useEffect(() => { void runInspection() }, [runInspection])
 
   async function changeMaintenance() {
     const enabled = !maintenance.enabled
@@ -123,7 +144,7 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
           <Heading number="01" title="Status sumber utama" subtitle="Informasi status saja; bagian ini tidak mengubah koneksi." />
           <div className="grid gap-3 sm:grid-cols-2">
             <StatusCard color="emerald" title="Sumber utama: Production" detail="Production adalah sumber data resmi website." />
-            <StatusCard color="sky" title={`Aktif digunakan: ${activeEnvironment}`} detail="Lingkungan yang sedang dipakai deployment ini." />
+            <StatusCard color="sky" title={`Konfigurasi deployment: ${activeEnvironment}`} detail="Label konfigurasi deployment, bukan bukti identitas database runtime." />
           </div>
         </section>
 
@@ -140,7 +161,7 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
             </div>
             <button type="button" onClick={changeMaintenance} disabled={busy}
               className={`inline-flex min-w-44 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50 ${maintenance.enabled ? 'bg-slate-700 hover:bg-slate-800' : 'bg-amber-600 hover:bg-amber-700'}`}>
-              <Wrench className="h-4 w-4" /> {busy ? 'Menyimpan...' : maintenance.enabled ? 'Nonaktifkan Catatan Database' : 'Aktifkan Catatan Database'}
+              <Wrench className="h-4 w-4" /> {busy ? 'Menyimpan...' : maintenance.enabled ? 'Nonaktifkan Maintenance' : 'Aktifkan Maintenance'}
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-500">Perubahan ini hanya memperbarui catatan di Supabase dan tidak mengunci atau membuka website. Pemblokiran akses website dikendalikan secara terpisah oleh Cloudflare Worker melalui halaman /maintenance. Penyimpanan catatan tetap ditolak jika masih ada sesi ujian berstatus berjalan atau dijeda.</p>
@@ -151,59 +172,105 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
           <div className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-slate-900">Inventaris dan perbandingan struktur database</p>
-              <p className="mt-1 text-sm leading-6 text-slate-500">Tabel, kolom, constraint, indeks, fungsi, trigger, kebijakan RLS, dan enum ditemukan langsung dari katalog database.</p>
+              <p className="mt-1 text-sm leading-6 text-slate-500">Status koneksi Production dan Test serta perbandingan metadata akan diperiksa otomatis saat halaman dibuka. Tekan Periksa ulang untuk memperbarui.</p>
             </div>
             <button type="button" onClick={runInspection} disabled={inspectionBusy}
               className="inline-flex min-w-48 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50">
-              <ClipboardCheck className="h-4 w-4" /> {inspectionBusy ? 'Memeriksa...' : 'Jalankan pemeriksaan'}
+              <ClipboardCheck className="h-4 w-4" /> {inspectionBusy ? 'Memeriksa...' : inspection ? 'Periksa ulang' : 'Periksa kondisi Supabase'}
             </button>
           </div>
+          {inspectionBusy && !inspection && <p className="mt-3 text-sm text-slate-500">Memeriksa koneksi Supabase Production dan Test…</p>}
           {inspectionError && <div role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">{inspectionError}</div>}
           {inspection && <>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Metric label="Sama" value={inspection.totals.same} />
-              <Metric label="Hanya Production" value={inspection.totals.onlyProduction} />
-              <Metric label="Hanya Test" value={inspection.totals.onlyTest} />
-              <Metric label="Berbeda" value={inspection.totals.different} />
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <EnvironmentCard title="Production" status={inspection.environments.production} />
+              <EnvironmentCard title="Test" status={inspection.environments.test} />
             </div>
-            <p className="mt-3 text-xs text-slate-500">Pemeriksaan read-only · {new Date(inspection.inspectedAt).toLocaleString('id-ID')}</p>
-            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr><th className="px-3 py-3">Objek</th><th className="px-3 py-3 text-right">Production</th><th className="px-3 py-3 text-right">Test</th><th className="px-3 py-3 text-right">Sama</th><th className="px-3 py-3 text-right">Selisih</th></tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {inspection.categories.map((item) => <tr key={item.key}>
-                    <td className="px-3 py-3 font-medium text-slate-800">{item.label}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{item.productionCount}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{item.testCount}</td>
-                    <td className="px-3 py-3 text-right tabular-nums text-emerald-700">{item.sameCount}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{item.onlyProduction.length + item.onlyTest.length + item.different.length}</td>
-                  </tr>)}
-                </tbody>
-              </table>
+            <p className="mt-3 text-xs text-slate-500">Pemeriksaan terakhir: {new Date(inspection.checkedAt).toLocaleString('id-ID')} · hanya metadata, read-only.</p>
+            {inspection.identityCollision && <div role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Production dan Test menunjuk ke proyek yang sama. Perbandingan dihentikan untuk mencegah salah identifikasi.</div>}
+            {inspection.comparison.status === 'not_compared' ? (
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                Perbandingan struktur belum dapat dilakukan. Periksa status masing-masing lingkungan di atas; hasil yang sehat tetap ditampilkan secara terpisah.
+              </div>
+            ) : <>
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Metric label="Sama" value={inspection.comparison.totals?.same ?? 0} />
+                <Metric label="Hanya Production" value={inspection.comparison.totals?.onlyProduction ?? 0} />
+                <Metric label="Hanya Test" value={inspection.comparison.totals?.onlyTest ?? 0} />
+                <Metric label="Definisi berbeda" value={inspection.comparison.totals?.different ?? 0} />
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2" aria-label="Filter perbedaan">
+                {([
+                  ['all', 'Semua'],
+                  ['only_production', 'Hanya Production'],
+                  ['only_test', 'Hanya Test'],
+                  ['different', 'Definisi berbeda'],
+                ] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={differenceFilter === value}
+                    onClick={() => setDifferenceFilter(value)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${differenceFilter === value ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 space-y-3">
+                {inspection.comparison.categories?.map((item) => {
+                  const visibleDifferences = item.differences.filter((difference) =>
+                    differenceFilter === 'all' || difference.status === differenceFilter
+                  )
+                  return (
+                    <details key={item.key} className="rounded-xl border border-slate-200 px-3 py-2">
+                      <summary className="cursor-pointer py-1 text-sm font-semibold text-slate-800">
+                        {item.label} · {item.differenceCount === 0 ? 'Sama' : `${item.differenceCount} perbedaan`}
+                      </summary>
+                      {visibleDifferences.length === 0 ? (
+                        <p className="py-2 text-sm text-slate-500">
+                          {item.differences.length === 0 ? 'Tidak ditemukan perbedaan pada kelompok ini.' : 'Tidak ada perbedaan yang sesuai filter.'}
+                        </p>
+                      ) : (
+                        <ul className="mt-2 space-y-3 border-t border-slate-100 pt-3">
+                          {visibleDifferences.map((difference) => (
+                            <li key={difference.status + difference.object} className="rounded-lg bg-slate-50 p-3">
+                              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                                <code className="break-all text-xs font-semibold text-slate-800">{difference.object}</code>
+                                <span className="text-xs text-amber-700">
+                                  {difference.status === 'only_production' ? 'Hanya Production' : difference.status === 'only_test' ? 'Hanya Test' : 'Definisi berbeda'}
+                                </span>
+                              </div>
+                              {difference.attributes.length > 0 && <div className="mt-2 space-y-2">
+                                {difference.attributes.map((attribute) => (
+                                  <div key={attribute.name} className="grid gap-1 border-t border-slate-200 pt-2 text-xs sm:grid-cols-3">
+                                    <span className="font-medium text-slate-700">{attribute.name}</span>
+                                    <span className="break-words text-slate-600">Production: {formatMetadata(attribute.production)}</span>
+                                    <span className="break-words text-slate-600">Test: {formatMetadata(attribute.test)}</span>
+                                  </div>
+                                ))}
+                              </div>}
+                              {difference.attributesTruncated && <p className="mt-2 text-xs text-amber-700">Menampilkan 20 dari {difference.totalChangedAttributes} atribut berbeda. Rincian lainnya belum ditampilkan.</p>}
+                              <p className="mt-2 text-xs text-slate-500">Klasifikasi: belum diklasifikasikan · Perlu ditinjau sebelum sinkronisasi atau switch.</p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </details>
+                  )
+                })}
+              </div>
+            </>}
+            <div className="mt-4 rounded-xl border border-slate-200 p-3">
+              <p className="text-sm font-semibold text-slate-800">Cakupan pemeriksaan</p>
+              <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
+                {Object.entries(inspection.coverage).map(([key, status]) => (
+                  <div key={key} className="flex items-center justify-between gap-2">
+                    <span className="text-slate-600">{coverageLabel(key)}</span>
+                    <span className={status === 'compared' ? 'font-medium text-emerald-700' : 'font-medium text-slate-500'}>
+                      {status === 'compared' ? 'Dibandingkan' : 'Belum dibandingkan'}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="mt-3 space-y-2">
-              {inspection.categories.map((item) => {
-                const differences = [
-                  ...item.onlyProduction.map((name) => ({ name, status: 'Hanya Production' })),
-                  ...item.onlyTest.map((name) => ({ name, status: 'Hanya Test' })),
-                  ...item.different.map((name) => ({ name, status: 'Definisi berbeda' })),
-                ]
-                return <details key={item.key} className="rounded-xl border border-slate-200 px-3 py-2">
-                  <summary className="cursor-pointer py-1 text-sm font-medium text-slate-800">{item.label} · {differences.length} perbedaan</summary>
-                  {differences.length === 0 ? <p className="py-2 text-sm text-emerald-700">Tidak ada perbedaan.</p> : (
-                    <ul className="mt-2 space-y-2 border-t border-slate-100 pt-2">
-                      {differences.map((difference) => <li key={difference.status + difference.name} className="flex flex-col gap-0.5 text-xs sm:flex-row sm:items-center sm:justify-between">
-                        <code className="break-all text-slate-700">{difference.name}</code>
-                        <span className="shrink-0 text-slate-500">{difference.status}</span>
-                      </li>)}
-                    </ul>
-                  )}
-                </details>
-              })}
-            </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">Pemeriksaan ini hanya membaca metadata. Belum ada penyesuaian struktur, perubahan hak akses, atau sinkronisasi konten yang dijalankan.</p>
+            <p className="mt-3 text-xs leading-5 text-slate-500">Perbedaan tidak otomatis berarti kesalahan. Hasil yang belum diklasifikasikan harus ditinjau. Pemeriksaan ini tidak memperbaiki, menyalin, menghapus, atau mengubah hak akses.</p>
           </>}
         </section>
 
@@ -256,6 +323,46 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
       </div>
     </div>
   )
+}
+
+function EnvironmentCard({ title, status }: { title: string; status: EnvironmentStatus }) {
+  const label = !status.configured ? 'Konfigurasi belum tersedia'
+    : status.identity === 'mismatch' ? 'Identitas proyek tidak cocok'
+    : status.identity === 'unknown' ? 'Identitas belum dapat diverifikasi'
+    : status.reachable === 'yes' && status.inspector === 'ready' ? 'Terhubung · pemeriksa siap'
+    : status.reachable === 'no' ? 'Tidak terhubung'
+    : status.inspector === 'failed' ? 'Pemeriksa struktur belum siap'
+    : 'Belum diperiksa'
+  const tone = label.startsWith('Terhubung') ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+    : label === 'Belum diperiksa' ? 'border-slate-200 bg-slate-50 text-slate-700'
+    : 'border-amber-200 bg-amber-50 text-amber-900'
+  return <div className={`rounded-xl border p-4 ${tone}`}>
+    <div className="flex items-center justify-between gap-2">
+      <span className="font-semibold">{title}</span>
+      <span className="text-xs font-semibold">{label}</span>
+    </div>
+    <p className="mt-2 text-xs text-slate-600">{status.role} · Identitas: {status.identity === 'match' ? 'cocok' : status.identity === 'mismatch' ? 'tidak cocok' : 'belum diketahui'}</p>
+    <p className="mt-1 text-xs text-slate-600">Koneksi: {status.reachable === 'yes' ? 'terjangkau' : status.reachable === 'no' ? 'gagal dijangkau' : 'belum diperiksa'} · RPC: {status.inspector === 'ready' ? 'siap' : status.inspector === 'failed' ? 'gagal' : 'belum diperiksa'}</p>
+    <p className="mt-1 text-xs text-slate-500">{new Date(status.checkedAt).toLocaleString('id-ID')} · {status.elapsedMs} ms</p>
+    {status.errorCode && <p className="mt-1 text-xs font-mono text-slate-500">Kode: {status.errorCode}</p>}
+  </div>
+}
+
+function formatMetadata(value: unknown): string {
+  if (value === undefined) return '—'
+  if (typeof value === 'string') return value
+  try { return JSON.stringify(value) } catch { return String(value) }
+}
+
+function coverageLabel(key: string): string {
+  const labels: Record<string, string> = {
+    databaseStructure: 'Struktur database',
+    securityMetadata: 'RLS dan hak akses tabel',
+    storageConfiguration: 'Konfigurasi Storage',
+    scheduledJobs: 'Scheduled jobs',
+    migrationHistory: 'Riwayat migrasi',
+  }
+  return labels[key] || key
 }
 
 function Heading({ number, title, subtitle }: { number: string; title: string; subtitle: string }) {

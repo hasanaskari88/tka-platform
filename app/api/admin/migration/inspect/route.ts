@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createHash } from 'node:crypto'
+import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTrustedAdmin } from '@/lib/supabase/trusted-admin'
-
 
 type SnapshotRow = Record<string, unknown>
 type Snapshot = {
@@ -15,6 +15,22 @@ type Snapshot = {
   privileges?: SnapshotRow[]
 }
 
+type EnvironmentStatus = {
+  role: 'Sumber resmi' | 'Lingkungan standby'
+  configured: boolean
+  identity: 'match' | 'mismatch' | 'unknown'
+  reachable: 'yes' | 'no' | 'unknown'
+  inspector: 'ready' | 'failed' | 'not_checked'
+  checkedAt: string
+  elapsedMs: number
+  errorCode: string | null
+}
+
+const EXPECTED = {
+  production: 'twjdguiihtettgfwpivg',
+  test: 'wpwlnfnpxybspkobconj',
+} as const
+
 const CATEGORIES = [
   { key: 'tables', label: 'Tabel, kolom, constraint, dan RLS', identity: ['schema_name', 'table_name'] },
   { key: 'indexes', label: 'Indeks', identity: ['schema_name', 'table_name', 'index_name'] },
@@ -25,8 +41,38 @@ const CATEGORIES = [
   { key: 'privileges', label: 'Hak akses tabel', identity: ['schema_name', 'table_name', 'role_name'] },
 ] as const
 
-function identity(row: SnapshotRow, fields: readonly string[]) {
-  return fields.map((field) => String(row[field] ?? '')).join('|')
+function isValidSnapshot(value: unknown): value is Snapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const snapshot = value as Record<string, unknown>
+
+  return CATEGORIES.every((category) => {
+    const rows = snapshot[category.key]
+    if (!Array.isArray(rows)) return false
+
+    const seen = new Set<string>()
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return false
+      const record = row as SnapshotRow
+      if (category.identity.some((field) => typeof record[field] !== 'string' && typeof record[field] !== 'number')) return false
+      const key = identity(record, category.identity)
+      if (seen.has(key)) return false
+      seen.add(key)
+    }
+    return true
+  })
+}
+
+function projectRef(value: string): string | null {
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return null
+    if ((parsed.pathname !== '' && parsed.pathname !== '/') || parsed.search || parsed.hash) return null
+    const host = parsed.hostname
+    const match = host.match(/^([a-z0-9-]+)\.supabase\.co$/i)
+    return match?.[1] ?? null
+  } catch {
+    return null
+  }
 }
 
 function canonical(value: unknown): string {
@@ -38,107 +84,285 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
+function identity(row: SnapshotRow, fields: readonly string[]) {
+  return JSON.stringify(fields.map((field) => row[field]))
+}
+
+function safeValue(value: unknown): unknown {
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return value
+  if (typeof value === 'string') {
+    const clean = value.replace(/(sb_secret_[a-zA-Z0-9_-]+|eyJ[a-zA-Z0-9._-]{20,})/gi, '[REDACTED]')
+    return clean.length > 180 ? clean.slice(0, 177) + '...' : clean
+  }
+  if (Array.isArray(value)) {
+    const items = value.slice(0, 50).map(safeValue)
+    return value.length > 50 ? [...items, { truncated_items: value.length - 50 }] : items
+  }
+  if (value && typeof value === 'object') {
+    const result: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 30)) {
+      // Function bodies and arbitrary definitions are never sent to the browser.
+      if (/^(definition|prosrc|source|qual|with_check|using|check|default)$/i.test(key) && typeof item === 'string') {
+        result[key] = `sha256:${createHash('sha256').update(item).digest('hex').slice(0, 16)}`
+      } else {
+        result[key] = safeValue(item)
+      }
+    }
+    return result
+  }
+  return String(value)
+}
+
+function safeAttribute(name: string, value: unknown): unknown {
+  if (/^(definition|prosrc|source|qual|with_check|using|check|default)$/i.test(name) && typeof value === 'string') {
+    return `sha256:${createHash('sha256').update(value).digest('hex').slice(0, 16)}`
+  }
+  return safeValue(value)
+}
+
 function compareSnapshots(production: Snapshot, test: Snapshot) {
-  return CATEGORIES.map((category) => {
+  const categories = CATEGORIES.map((category) => {
     const prodRows = (production[category.key] || []) as SnapshotRow[]
     const testRows = (test[category.key] || []) as SnapshotRow[]
     const prodMap = new Map(prodRows.map((row) => [identity(row, category.identity), row]))
     const testMap = new Map(testRows.map((row) => [identity(row, category.identity), row]))
-    const onlyProduction: string[] = []
-    const onlyTest: string[] = []
-    const different: string[] = []
-    const same: string[] = []
+    const differences: Array<{
+      object: string
+      status: 'only_production' | 'only_test' | 'different'
+      attributes: Array<{ name: string; production?: unknown; test?: unknown }>
+      attributesTruncated?: boolean
+      totalChangedAttributes?: number
+    }> = []
+    let sameCount = 0
 
-    for (const [key, row] of prodMap) {
-      const counterpart = testMap.get(key)
-      if (!counterpart) onlyProduction.push(key)
-      else if (canonical(row) !== canonical(counterpart)) different.push(key)
-      else same.push(key)
+    for (const [key, prodRow] of prodMap) {
+      const testRow = testMap.get(key)
+      if (!testRow) {
+        differences.push({ object: key, status: 'only_production', attributes: [] })
+        continue
+      }
+      const attrs = new Set([...Object.keys(prodRow), ...Object.keys(testRow)])
+      const changed = [...attrs].filter((attr) => canonical(prodRow[attr]) !== canonical(testRow[attr]))
+      if (changed.length === 0) {
+        sameCount++
+      } else {
+        differences.push({
+          object: key,
+          status: 'different',
+          totalChangedAttributes: changed.length,
+          attributesTruncated: changed.length > 20,
+          attributes: changed.slice(0, 20).map((name) => ({
+            name,
+            production: safeAttribute(name, prodRow[name]),
+            test: safeAttribute(name, testRow[name]),
+          })),
+        })
+      }
     }
-    for (const key of testMap.keys()) {
-      if (!prodMap.has(key)) onlyTest.push(key)
+    for (const [key] of testMap) {
+      if (!prodMap.has(key)) differences.push({ object: key, status: 'only_test', attributes: [] })
     }
 
     return {
       key: category.key,
       label: category.label,
+      status: 'compared' as const,
       productionCount: prodRows.length,
       testCount: testRows.length,
-      sameCount: same.length,
-      onlyProduction,
-      onlyTest,
-      different,
+      sameCount,
+      differenceCount: differences.length,
+      differences,
     }
   })
+
+  const totals = categories.reduce((sum, item) => {
+    for (const difference of item.differences) {
+      if (difference.status === 'only_production') sum.onlyProduction++
+      else if (difference.status === 'only_test') sum.onlyTest++
+      else sum.different++
+    }
+    sum.same += item.sameCount
+    return sum
+  }, { same: 0, onlyProduction: 0, onlyTest: 0, different: 0 })
+
+  return { categories, totals }
 }
 
-export async function GET() {
-  const access = await requireTrustedAdmin()
-  if (!access.authorized) {
-    return NextResponse.json({ error: access.error }, { status: access.status })
+async function probeConnectivity(url: string, key: string): Promise<'yes' | 'no'> {
+  const response = await fetch(new URL('/rest/v1/', url), {
+    method: 'GET',
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+  })
+  // Any HTTP response proves the PostgREST endpoint was reached.
+  return response.status < 500 ? 'yes' : 'no'
+}
+
+async function inspectEnvironment(args: {
+  url: string
+  key: string
+  expectedRef: string
+  role: EnvironmentStatus['role']
+  client: SupabaseClient
+}): Promise<{ status: EnvironmentStatus; snapshot: Snapshot | null }> {
+  const started = Date.now()
+  const checkedAt = new Date().toISOString()
+  const actualRef = projectRef(args.url)
+  const identityStatus: EnvironmentStatus['identity'] =
+    actualRef === null ? 'unknown' : actualRef === args.expectedRef ? 'match' : 'mismatch'
+
+  const status: EnvironmentStatus = {
+    role: args.role,
+    configured: Boolean(args.url && args.key),
+    identity: identityStatus,
+    reachable: 'unknown',
+    inspector: 'not_checked',
+    checkedAt,
+    elapsedMs: 0,
+    errorCode: null,
   }
 
-  const testUrl = process.env.TEST_SUPABASE_URL
-  const testServiceRoleKey = process.env.TEST_SUPABASE_SERVICE_ROLE_KEY
-  if (!testUrl || !testServiceRoleKey) {
-    return NextResponse.json({
-      error: 'Koneksi pemeriksaan Test belum tersedia. Atur TEST_SUPABASE_URL dan TEST_SUPABASE_SERVICE_ROLE_KEY pada environment server Production.',
-      code: 'TEST_CONNECTION_NOT_CONFIGURED',
-    }, { status: 424, headers: { 'Cache-Control': 'no-store' } })
+  if (!status.configured) {
+    status.errorCode = 'CONFIG_MISSING'
+    status.elapsedMs = Date.now() - started
+    return { status, snapshot: null }
   }
-
-  const productionUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-  if (testUrl.replace(/\/$/, '') === productionUrl.replace(/\/$/, '')) {
-    return NextResponse.json({ error: 'Koneksi Test menunjuk ke database Production. Pemeriksaan dihentikan untuk mencegah perbandingan diri sendiri.' }, { status: 409 })
+  if (identityStatus !== 'match') {
+    status.errorCode = identityStatus === 'mismatch' ? 'PROJECT_ID_MISMATCH' : 'PROJECT_ID_UNKNOWN'
+    status.elapsedMs = Date.now() - started
+    return { status, snapshot: null }
   }
 
   try {
-    const testClient = createSupabaseClient(testUrl, testServiceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-      global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
-    })
-
-    const [productionResult, testResult] = await Promise.all([
-      access.adminClient.rpc('platform_schema_snapshot'),
-      testClient.rpc('platform_schema_snapshot'),
-    ])
-
-    if (productionResult.error || testResult.error) {
-      console.error('Schema inspection RPC failed:', {
-        production: productionResult.error?.message,
-        test: testResult.error?.message,
-      })
-      return NextResponse.json({
-        error: 'Pemeriksaan metadata gagal. Pastikan fungsi platform_schema_snapshot sudah diterapkan pada kedua database.',
-        code: 'SCHEMA_INSPECTOR_NOT_READY',
-      }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
-    }
-
-    const production = productionResult.data as Snapshot
-    const test = testResult.data as Snapshot
-    if (!production || !test) {
-      return NextResponse.json({ error: 'Salah satu database tidak mengembalikan metadata.' }, { status: 502 })
-    }
-
-    const comparison = compareSnapshots(production, test)
-    const totals = comparison.reduce((total, item) => ({
-      same: total.same + item.sameCount,
-      onlyProduction: total.onlyProduction + item.onlyProduction.length,
-      onlyTest: total.onlyTest + item.onlyTest.length,
-      different: total.different + item.different.length,
-    }), { same: 0, onlyProduction: 0, onlyTest: 0, different: 0 })
-
-    return NextResponse.json({
-      success: true,
-      inspectedAt: new Date().toISOString(),
-      productionGeneratedAt: production.generated_at || null,
-      testGeneratedAt: test.generated_at || null,
-      totals,
-      categories: comparison,
-      mode: 'read-only',
-    }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
-  } catch (error) {
-    console.error('Dynamic schema inspection failed:', error)
-    return NextResponse.json({ error: 'Pemeriksaan database tidak dapat diselesaikan.' }, { status: 500 })
+    status.reachable = await probeConnectivity(args.url, args.key)
+    if (status.reachable === 'no') status.errorCode = 'ENDPOINT_UNREACHABLE'
+  } catch {
+    status.reachable = 'no'
+    status.errorCode = 'ENDPOINT_UNREACHABLE'
   }
+
+  try {
+    const { data, error } = await args.client.rpc('platform_schema_snapshot')
+    if (error || !isValidSnapshot(data)) {
+      status.inspector = 'failed'
+      status.errorCode ||= 'SCHEMA_INSPECTOR_FAILED'
+    } else {
+      status.inspector = 'ready'
+      // A successful RPC is stronger evidence that the database API is reachable.
+      status.reachable = 'yes'
+      if (status.errorCode === 'ENDPOINT_UNREACHABLE') status.errorCode = null
+    }
+    status.elapsedMs = Date.now() - started
+    return { status, snapshot: status.inspector === 'ready' ? data as Snapshot : null }
+  } catch {
+    status.inspector = 'failed'
+    status.errorCode ||= 'SCHEMA_INSPECTOR_FAILED'
+    status.elapsedMs = Date.now() - started
+    return { status, snapshot: null }
+  }
+}
+
+export async function GET() {
+  let access: Awaited<ReturnType<typeof requireTrustedAdmin>>
+  try {
+    access = await requireTrustedAdmin()
+  } catch {
+    return NextResponse.json(
+      { error: 'Autentikasi admin belum dapat diverifikasi.', code: 'AUTH_CHECK_FAILED' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+  if (!access.authorized) {
+    return NextResponse.json(
+      { error: access.error, code: 'ADMIN_AUTH_REQUIRED' },
+      { status: access.status, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  const productionUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+  const productionKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+  const testUrl = process.env.TEST_SUPABASE_URL || ''
+  const testKey = process.env.TEST_SUPABASE_SERVICE_ROLE_KEY || ''
+
+  const prodRef = projectRef(productionUrl)
+  const testRef = projectRef(testUrl)
+  const sameProject = Boolean(prodRef && testRef && prodRef === testRef)
+
+  const productionClient = access.adminClient
+  let testClient: SupabaseClient | null = null
+  if (testUrl && testKey && projectRef(testUrl)) {
+    try {
+      testClient = createSupabaseClient(testUrl, testKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+        global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
+      })
+    } catch {
+      testClient = null
+    }
+  }
+
+  const [production, test] = await Promise.all([
+    productionUrl && productionKey
+      ? inspectEnvironment({
+          url: productionUrl, key: productionKey, expectedRef: sameProject ? '__identity_collision__' : EXPECTED.production,
+          role: 'Sumber resmi', client: productionClient,
+        })
+      : Promise.resolve({
+          status: {
+            role: 'Sumber resmi', configured: false, identity: 'unknown', reachable: 'unknown',
+            inspector: 'not_checked', checkedAt: new Date().toISOString(), elapsedMs: 0,
+            errorCode: 'CONFIG_MISSING',
+          } as EnvironmentStatus,
+          snapshot: null,
+        }),
+    testClient
+      ? inspectEnvironment({
+          url: testUrl, key: testKey, expectedRef: sameProject ? '__identity_collision__' : EXPECTED.test,
+          role: 'Lingkungan standby', client: testClient,
+        })
+      : Promise.resolve({
+          status: {
+            role: 'Lingkungan standby', configured: Boolean(testUrl && testKey), identity: 'unknown', reachable: 'unknown',
+            inspector: 'not_checked', checkedAt: new Date().toISOString(), elapsedMs: 0,
+            errorCode: testUrl && testKey ? 'INVALID_SUPABASE_URL' : 'CONFIG_MISSING',
+          } as EnvironmentStatus,
+          snapshot: null,
+        }),
+  ])
+
+  if (sameProject) {
+    production.status.identity = 'mismatch'
+    test.status.identity = 'mismatch'
+    production.status.errorCode = 'PROJECT_ID_COLLISION'
+    test.status.errorCode = 'PROJECT_ID_COLLISION'
+    production.snapshot = null
+    test.snapshot = null
+  }
+
+  const canCompare = !sameProject && production.snapshot !== null && test.snapshot !== null
+  const comparison = canCompare
+    ? compareSnapshots(production.snapshot!, test.snapshot!)
+    : null
+
+  return NextResponse.json({
+    success: true,
+    checkedAt: new Date().toISOString(),
+    environments: {
+      production: production.status,
+      test: test.status,
+    },
+    identityCollision: sameProject,
+    comparison: comparison
+      ? { status: 'compared', ...comparison }
+      : { status: 'not_compared', reason: sameProject ? 'PROJECT_ID_COLLISION' : 'ONE_OR_MORE_INSPECTORS_NOT_READY' },
+    coverage: {
+      databaseStructure: canCompare ? 'compared' : 'not_compared',
+      securityMetadata: canCompare ? 'compared' : 'not_compared',
+      storageConfiguration: 'not_compared',
+      scheduledJobs: 'not_compared',
+      migrationHistory: 'not_compared',
+    },
+    mode: 'read-only',
+  }, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
 }
