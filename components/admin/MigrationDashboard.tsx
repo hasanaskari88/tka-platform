@@ -275,6 +275,12 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <Heading number="03A" title="Jalankan workflow GitHub" subtitle="Jalur manual yang sederhana tanpa menyimpan token GitHub di website." />
+          <p className="text-sm leading-6 text-slate-600">Untuk menjalankan pemeriksaan atau workflow operasional, buka GitHub Actions repository migrasi dan pilih workflow lalu Run workflow. Aksi ini tetap dilakukan di GitHub; halaman ini tidak mengirim credential atau menjalankan sinkronisasi otomatis.</p>
+          <Link href="https://github.com/hasanaskari88/tka-platform-migration/actions" target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800">Buka GitHub Actions ↗</Link>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <Heading number="04" title="Rencana Sinkronisasi" subtitle="Rencana perubahan ditinjau sebelum pelaksanaan." />
           <div className="rounded-xl border border-dashed border-slate-300 p-4 text-sm leading-6 text-slate-600">
             Menunggu hasil pemeriksaan. Tidak ada data yang disalin, diperbarui, atau dihapus sebelum rencana lengkap dan konflik ditampilkan.
