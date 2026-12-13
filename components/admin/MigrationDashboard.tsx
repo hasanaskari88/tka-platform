@@ -7,6 +7,7 @@ import {
   Database, History, LockKeyhole, ShieldCheck, Wrench,
 } from 'lucide-react'
 import Link from 'next/link'
+import WorkerMaintenancePanel from './WorkerMaintenancePanel'
 
 type MaintenanceState = { enabled: boolean; message: string; updatedAt: string | null }
 type ControlEvent = {
@@ -136,6 +137,8 @@ export default function MigrationDashboard({ initialMaintenance, activeEnvironme
             </span>
           </div>
         </header>
+
+        <WorkerMaintenancePanel />
 
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
         {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
