@@ -12,10 +12,33 @@ export default function MaintenanceConsole() {
   const [token, setToken] = useState('')
   const [authorized, setAuthorized] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('Memuat status kontrol…')
+  const [message, setMessage] = useState('Masukkan token operator untuk membuka panel khusus.')
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null)
+  const [operationNote, setOperationNote] = useState('Belum ada catatan operasi pada browser ini.')
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('tka-runtime-operation-note')
+      if (saved) setOperationNote(saved)
+    } catch {
+      // Local note storage is optional; the switch itself does not depend on it.
+    }
+  }, [])
+
+  function saveOperationNote(note: string) {
+    setOperationNote(note)
+    try {
+      window.localStorage.setItem('tka-runtime-operation-note', note)
+    } catch {
+      // The note remains visible in memory for this page session.
+    }
+  }
 
   async function refresh() {
+    if (!authorized || !token.trim()) {
+      setMessage('Verifikasi token operator terlebih dahulu.')
+      return
+    }
     try {
       const response = await fetch(CONTROL_URL, { cache: 'no-store' })
       if (!response.ok) throw new Error('Kontrol runtime tidak merespons.')
@@ -25,7 +48,6 @@ export default function MaintenanceConsole() {
       }
       setState(data)
       setMessage('Status berhasil dibaca.')
-      if (authorized && token.trim()) void inspectRuntime(token)
     } catch {
       setState(null)
       setMessage('Kontrol runtime tidak tersedia. Sistem tetap terkunci demi keamanan.')
@@ -50,7 +72,6 @@ export default function MaintenanceConsole() {
     }
   }
 
-  useEffect(() => { void refresh() }, [])
 
   async function unlockOperator() {
     if (!token.trim()) {
@@ -108,6 +129,8 @@ export default function MaintenanceConsole() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Perubahan ditolak.')
       setState(data)
+      const note = `${new Date().toLocaleString('id-ID')} — Maintenance ${enabled ? 'ON' : 'OFF'}; target runtime: ${data.target === 'prod' ? 'Production' : 'Test'}.`
+      setOperationNote(note)
       setMessage(enabled ? 'Maintenance aktif. Semua role diblokir dari aplikasi.' : 'Maintenance nonaktif.')
       setAuthorized(false)
       setToken('')
@@ -119,8 +142,68 @@ export default function MaintenanceConsole() {
     }
   }
 
+
+  async function switchRuntime(mode: 'planned' | 'force') {
+    if (!authorized || !token.trim() || !state?.maintenance) {
+      setMessage('Verifikasi operator dan aktifkan Maintenance terlebih dahulu.')
+      return
+    }
+    const target = state.target === 'prod' ? 'test' : 'prod'
+    if (mode === 'force') {
+      if (state.target !== 'prod' || target !== 'test') {
+        setMessage('Force Switch hanya tersedia dari Production ke Test.')
+        return
+      }
+      const test = diagnostics?.environments?.test
+      if (test?.identity !== 'match' || test?.reachable !== 'yes' || test?.inspector !== 'ready') {
+        setMessage('Force Switch belum tersedia: database Test harus terjangkau dan identitasnya cocok.')
+        return
+      }
+      if (!window.confirm('FORCE SWITCH DARURAT ke TEST? Perubahan terbaru di Production yang belum tersinkron dapat hilang dari aplikasi. Lanjutkan hanya jika Production tidak dapat digunakan.')) return
+    } else {
+      const production = diagnostics?.environments?.production
+      const test = diagnostics?.environments?.test
+      const ready = (item: any) => item?.identity === 'match' && item?.reachable === 'yes' && item?.inspector === 'ready'
+      if (!ready(production) || !ready(test)) {
+        setMessage('Perpindahan terencana memerlukan kedua database sehat dan terverifikasi.')
+        return
+      }
+      if (!window.confirm(`Pindahkan runtime dari ${state.target === 'prod' ? 'Production' : 'Test'} ke ${target === 'test' ? 'Test' : 'Production'}? Maintenance akan tetap aktif sampai pemeriksaan selesai.`)) return
+    }
+
+    setBusy(true)
+    setMessage(mode === 'force' ? 'Menjalankan Force Switch darurat…' : 'Memeriksa sinkronisasi dan menjalankan perpindahan…')
+    try {
+      const response = await fetch('/api/runtime/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ target, mode }),
+        cache: 'no-store',
+      })
+      const data = await response.json()
+      if (!response.ok || data.success !== true) throw new Error(data.error || 'Perpindahan database ditolak.')
+      setState({ maintenance: true, target })
+      const note = [
+        `Waktu: ${data.verifiedAt || new Date().toISOString()}`,
+        `Perpindahan: ${data.from === 'prod' ? 'Production' : 'Test'} → ${target === 'test' ? 'Test' : 'Production'}`,
+        `Mode: ${mode === 'force' ? 'FORCE DARURAT' : 'NORMAL / TERENCANA'}`,
+        `Catatan: ${data.note || 'Target runtime berhasil dipindahkan.'}`,
+        'Maintenance tetap ON; verifikasi database tujuan sebelum membuka website.',
+      ].join('\n')
+      setOperationNote(note)
+      setMessage(data.note || 'Target runtime berhasil dipindahkan. Maintenance tetap aktif.')
+      await refresh()
+      await inspectRuntime(token)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Perpindahan database gagal.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function lockOperator() {
     setAuthorized(false)
+    setState(null)
     setToken('')
     setDiagnostics(null)
     setMessage('Panel operator dikunci kembali.')
@@ -134,10 +217,10 @@ export default function MaintenanceConsole() {
         </div>
         <p className="mt-5 text-center text-xs font-bold uppercase tracking-[0.2em] text-amber-700">Kontrol pemeliharaan</p>
         <h1 className="mt-2 text-center text-2xl font-extrabold text-slate-900">SD NEGERI GETASAN</h1>
-        <div className="mt-6 rounded-xl bg-slate-50 p-4 text-sm">
+        {authorized && <div className="mt-6 rounded-xl bg-slate-50 p-4 text-sm">
           Status Worker Maintenance: <strong>{state ? (state.maintenance ? 'Aktif' : 'Nonaktif') : 'Tidak tersedia'}</strong>
           <br />Target tersimpan di Worker: <strong>{state?.target === 'prod' ? 'Production' : state?.target === 'test' ? 'Test' : '—'}</strong>
-        </div>
+        </div>}
         <label className="mt-5 block text-sm font-semibold text-slate-700">Token operator (hanya di memori halaman)</label>
         <input type="password" autoComplete="off" value={token} onChange={e => { setToken(e.target.value); setAuthorized(false) }}
           className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm" placeholder="Tempel token operator" />
@@ -164,8 +247,23 @@ export default function MaintenanceConsole() {
               })}
               <button disabled={busy} onClick={() => void inspectRuntime(token)} className="w-full rounded-xl border px-3 py-2 font-semibold">Periksa ulang kedua database</button>
             </div>}
-            <p className="mt-3 text-xs text-slate-600">Kontrol switch dan Force Switch sengaja belum ditampilkan sampai seluruh routing dan sinkronisasi terpasang serta lulus uji terpadu.</p>
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-slate-700">
+              <p className="font-bold text-amber-900">Sinkronisasi final (opsional)</p>
+              <p className="mt-1">Saat Maintenance sudah ON dan Production masih dapat diakses, jalankan workflow dengan pilihan <strong>drain=true</strong>. Setelah berhasil, kembali ke panel lalu periksa ulang database. Switch normal tetap akan menolak perpindahan jika antrean belum kosong. Jika Production tidak dapat diakses, lewati langkah ini dan gunakan Force Switch.</p>
+              <a className="mt-2 inline-block font-semibold text-blue-700 underline" href="https://github.com/hasanaskari88/tka-platform-migration/actions/workflows/sync-outbox.yml" target="_blank" rel="noreferrer">Buka workflow sinkronisasi final di GitHub Actions</a>
+            </div>
+            <p className="mt-3 text-xs text-slate-600">Perpindahan hanya dapat dilakukan saat Maintenance aktif. Tombol normal memeriksa kedua database, antrean sinkronisasi, dan sequence di server. Force Switch hanya menuju Test dan tidak membutuhkan koneksi Production.</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <button disabled={busy || !state?.maintenance || !diagnostics?.environments?.production || !diagnostics?.environments?.test || diagnostics.environments.production.identity !== 'match' || diagnostics.environments.production.reachable !== 'yes' || diagnostics.environments.production.inspector !== 'ready' || diagnostics.environments.test.identity !== 'match' || diagnostics.environments.test.reachable !== 'yes' || diagnostics.environments.test.inspector !== 'ready'}
+                onClick={() => void switchRuntime('planned')}
+                className="rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 font-semibold text-blue-900 disabled:opacity-40">
+                {state?.target === 'prod' ? 'Pindah terencana ke Test' : 'Kembali terencana ke Production'}
+              </button>
+              <button disabled={busy || !state?.maintenance || state?.target !== 'prod' || diagnostics?.environments?.test?.identity !== 'match' || diagnostics?.environments?.test?.reachable !== 'yes' || diagnostics?.environments?.test?.inspector !== 'ready'}
+                onClick={() => void switchRuntime('force')}
+                className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 font-semibold text-rose-900 disabled:opacity-40">
+                Force Switch darurat ke Test
+              </button>
               <button disabled={busy || !state || state.maintenance} onClick={() => void setMaintenance(true)}
                 className="rounded-xl bg-amber-600 px-4 py-3 font-semibold text-white disabled:opacity-40">Aktifkan Maintenance</button>
               <button disabled={busy || !state || !state.maintenance} onClick={() => void setMaintenance(false)}
@@ -173,9 +271,14 @@ export default function MaintenanceConsole() {
             </div>
           </div>
         )}
-        <button disabled={busy} onClick={() => void refresh()} className="mt-3 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-40">Periksa status</button>
+        {authorized && <button disabled={busy} onClick={() => void refresh()} className="mt-3 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-40">Periksa status</button>}
+        {authorized && <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+          <p className="font-bold text-slate-800">Catatan operasi terakhir (tersimpan di browser ini)</p>
+          <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs text-slate-600">{operationNote}</pre>
+          <button type="button" onClick={() => { void navigator.clipboard?.writeText(operationNote).then(() => setMessage('Catatan operasi disalin.')).catch(() => setMessage('Catatan tidak dapat disalin dari browser ini.')) }} className="mt-3 rounded-lg border bg-white px-3 py-2 text-xs font-semibold">Salin catatan</button>
+        </div>}
         <p role="status" className="mt-4 text-sm text-slate-600">{message}</p>
-        <p className="mt-5 text-xs leading-5 text-slate-500">Token hanya berada di memori halaman. Panel ini tetap dapat dibuka tanpa login Supabase. Tombol perpindahan database belum ditampilkan.</p>
+        <p className="mt-5 text-xs leading-5 text-slate-500">Token hanya berada di memori halaman. Panel ini dapat dibuka tanpa login Supabase. Setelah perpindahan, Maintenance tetap aktif; periksa target dan kedua database sebelum membuka website kembali.</p>
       </section>
     </main>
   )

@@ -2,20 +2,24 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 const CONTROL_URL = 'https://tka-runtime-control.tka-platform-control.workers.dev/state'
 const MAINTENANCE_PAGE = '/maintenance'
+const OPERATOR_PAGE = '/operator/maintenance'
 const OPERATOR_APIS = new Set(['/api/runtime/inspect', '/api/runtime/switch'])
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
 
-  // Recovery console is independent of both Supabase projects.
-  if (pathname === MAINTENANCE_PAGE || pathname.startsWith(MAINTENANCE_PAGE + '/')) {
+  // Public notice and token-gated operator console are independent of both Supabase projects.
+  if (
+    pathname === MAINTENANCE_PAGE || pathname.startsWith(MAINTENANCE_PAGE + '/') ||
+    pathname === OPERATOR_PAGE || pathname.startsWith(OPERATOR_PAGE + '/')
+  ) {
     return NextResponse.next()
   }
 
   // The old admin migration page depends on Supabase Auth/layout.
   if (pathname === '/admin/migrasi' || pathname.startsWith('/admin/migrasi/')) {
     const destination = request.nextUrl.clone()
-    destination.pathname = MAINTENANCE_PAGE
+    destination.pathname = OPERATOR_PAGE
     destination.search = ''
     return NextResponse.redirect(destination, { headers: { 'Cache-Control': 'no-store, max-age=0' } })
   }
