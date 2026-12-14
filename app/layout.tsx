@@ -9,6 +9,9 @@ import { getBrowserSupabaseRuntimeConfig } from '@/lib/supabase/runtime-config'
 
 const plusJakartaSans = Plus_Jakarta_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-plus-jakarta-sans' })
 
+// Runtime Supabase target is request-bound; allow this shared layout to render at request time.
+export const instant = false
+
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
