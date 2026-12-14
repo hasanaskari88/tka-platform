@@ -5,7 +5,8 @@ import { Wrench } from 'lucide-react'
 
 const CONTROL_URL = 'https://tka-runtime-control.tka-platform-control.workers.dev/state'
 type State = { maintenance: boolean; target: 'prod' | 'test' }
-type Diagnostics = { environments?: { production?: any; test?: any }; comparison?: { status?: string; totals?: any }; checkedAt?: string }
+type OutboxStatus = { pending_events: number; oldest_pending_at: string | null; sequence_mismatches: number; sequences: Record<string, number> }
+type Diagnostics = { environments?: { production?: any; test?: any }; outbox?: { production?: OutboxStatus | null; test?: OutboxStatus | null; errors?: { production?: string | null; test?: string | null } }; comparison?: { status?: string; totals?: any }; checkedAt?: string }
 
 export default function MaintenanceConsole() {
   const [state, setState] = useState<State | null>(null)
@@ -34,7 +35,7 @@ export default function MaintenanceConsole() {
     }
   }
 
-  async function refresh() {
+  async function refresh(): Promise<boolean> {
     if (!authorized || !token.trim()) {
       setMessage('Verifikasi token operator terlebih dahulu.')
       return
@@ -47,14 +48,16 @@ export default function MaintenanceConsole() {
         throw new Error('Status kontrol tidak valid.')
       }
       setState(data)
-      setMessage('Status berhasil dibaca.')
+      setMessage('Status Worker berhasil dibaca.')
+      return true
     } catch {
       setState(null)
       setMessage('Kontrol runtime tidak tersedia. Sistem tetap terkunci demi keamanan.')
+      return false
     }
   }
 
-  async function inspectRuntime(operatorToken: string) {
+  async function inspectRuntime(operatorToken: string): Promise<boolean> {
     setMessage('Memeriksa Production dan Test secara terpisah…')
     try {
       const response = await fetch('/api/runtime/inspect', {
@@ -65,10 +68,29 @@ export default function MaintenanceConsole() {
       const data = await response.json()
       if (!response.ok || data.success !== true) throw new Error(data.error || 'Pemeriksaan database gagal.')
       setDiagnostics(data)
-      setMessage('Pemeriksaan database selesai. Status tiap proyek ditampilkan terpisah.')
+      setMessage('Pemeriksaan database dan antrean selesai.')
+      return true
     } catch (error) {
       setDiagnostics(null)
       setMessage(error instanceof Error ? error.message : 'Pemeriksaan database gagal.')
+      return false
+    }
+  }
+
+  async function refreshAll() {
+    if (!authorized || !token.trim()) {
+      setMessage('Verifikasi token operator terlebih dahulu.')
+      return
+    }
+    setBusy(true)
+    setMessage('Memperbarui status Worker, database, dan antrean…')
+    try {
+      const [workerOk, databaseOk] = await Promise.all([refresh(), inspectRuntime(token)])
+      setMessage(workerOk && databaseOk
+        ? 'Status terbaru berhasil diperbarui: Worker, Production, Test, dan antrean.'
+        : 'Sebagian status gagal diperbarui. Periksa koneksi lalu coba refresh kembali.')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -245,7 +267,21 @@ export default function MaintenanceConsole() {
                   <p className="text-xs text-slate-500">{item?.errorCode || 'Tidak ada kode masalah'}</p>
                 </div>
               })}
-              <button disabled={busy} onClick={() => void inspectRuntime(token)} className="w-full rounded-xl border px-3 py-2 font-semibold">Periksa ulang kedua database</button>
+              <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <p className="font-bold">Antrean sinkronisasi Production ↔ Test</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {(['production', 'test'] as const).map((key) => {
+                    const queue = diagnostics.outbox?.[key]
+                    return <div key={key} className="rounded-lg bg-white p-3">
+                      <p className="text-xs font-semibold text-slate-500">{key === 'production' ? 'Production' : 'Test'}</p>
+                      <p className="mt-1 text-lg font-extrabold text-slate-900">{queue ? queue.pending_events : '—'} <span className="text-xs font-medium">pending</span></p>
+                      <p className="text-xs text-slate-600">Mismatch sequence: {queue ? queue.sequence_mismatches : '—'}</p>
+                      {diagnostics.outbox?.errors?.[key] && <p className="mt-1 text-xs text-rose-700">{diagnostics.outbox.errors[key]}</p>}
+                    </div>
+                  })}
+                </div>
+                <p className="mt-2 text-xs text-slate-600">Antrean kosong dan mismatch 0 diperlukan untuk perpindahan terencana. Waktu pemeriksaan: {diagnostics.checkedAt ? new Date(diagnostics.checkedAt).toLocaleString('id-ID') : '—'}.</p>
+              </div>
             </div>}
             <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-slate-700">
               <p className="font-bold text-amber-900">Sinkronisasi final (opsional)</p>
@@ -271,7 +307,7 @@ export default function MaintenanceConsole() {
             </div>
           </div>
         )}
-        {authorized && <button disabled={busy} onClick={() => void refresh()} className="mt-3 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-40">Periksa status</button>}
+        {authorized && <button disabled={busy} onClick={() => void refreshAll()} className="mt-3 w-full rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-900 disabled:opacity-40">{busy ? 'Memperbarui…' : 'Refresh status terbaru'}</button>}
         {authorized && <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
           <p className="font-bold text-slate-800">Catatan operasi terakhir (tersimpan di browser ini)</p>
           <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs text-slate-600">{operationNote}</pre>
