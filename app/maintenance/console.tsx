@@ -38,7 +38,7 @@ export default function MaintenanceConsole() {
   async function refresh(): Promise<boolean> {
     if (!authorized || !token.trim()) {
       setMessage('Verifikasi token operator terlebih dahulu.')
-      return
+      return false
     }
     try {
       const response = await fetch(CONTROL_URL, { cache: 'no-store' })
