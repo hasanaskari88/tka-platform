@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
 function rejectCrossOriginMutation(request: Request) {
   const origin = request.headers.get('origin')
@@ -27,15 +27,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Sesi ujian tidak valid.' }, { status: 400 })
     }
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (!url || !serviceRoleKey) {
-      return NextResponse.json({ error: 'Layanan penilaian belum dikonfigurasi.' }, { status: 503 })
-    }
-
-    const adminClient = createSupabaseClient(url, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+        const adminClient = await createServiceRoleClient()
 
     // Verifikasi kepemilikan dilakukan dari sesi login, bukan dari data yang dikirim browser.
     const { data: session, error: sessionError } = await adminClient

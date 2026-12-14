@@ -6,7 +6,7 @@ export async function GET() {
   const admin = await requireAdmin()
   if (!admin.authorized) return NextResponse.json({ error: admin.error }, { status: admin.status })
   try {
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
     const { data, error } = await supabase.from('ai_usage_logs')
       .select('request_id,task,provider,model,status,prompt_tokens,completion_tokens,total_tokens,latency_ms,error_message,created_at')

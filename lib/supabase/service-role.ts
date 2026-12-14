@@ -1,14 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
+import { getSupabaseRuntimeConfig, type RuntimeTarget } from './runtime-config'
 
-export function createServiceRoleClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-  if (!url || !serviceRoleKey) {
-    throw new Error('Konfigurasi Supabase server belum lengkap.')
-  }
-
-  return createClient(url, serviceRoleKey, {
+export async function createServiceRoleClient(target?: RuntimeTarget) {
+  const config = await getSupabaseRuntimeConfig(target)
+  return createClient(config.url, config.serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
 }

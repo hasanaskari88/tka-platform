@@ -18,7 +18,7 @@ type MediaRow = {
   deleted_at: string | null
 }
 
-async function getQuestionRows(supabase: ReturnType<typeof createServiceRoleClient>) {
+async function getQuestionRows(supabase: Awaited<ReturnType<typeof createServiceRoleClient>>) {
   const rows: Array<{ image_url: string | null; question_text: string | null; options: unknown; explanation: string | null }> = []
   const pageSize = 1000
   for (let from = 0; ; from += pageSize) {
@@ -32,7 +32,7 @@ async function getQuestionRows(supabase: ReturnType<typeof createServiceRoleClie
   return rows
 }
 
-async function getMaterialRows(supabase: ReturnType<typeof createServiceRoleClient>) {
+async function getMaterialRows(supabase: Awaited<ReturnType<typeof createServiceRoleClient>>) {
   const rows: Array<{ file_url: string | null; description: string | null }> = []
   const pageSize = 1000
   for (let from = 0; ; from += pageSize) {
@@ -63,7 +63,7 @@ function countUsage(
   return { questionCount, materialCount, total: questionCount + materialCount }
 }
 
-async function findUsage(supabase: ReturnType<typeof createServiceRoleClient>, url: string) {
+async function findUsage(supabase: Awaited<ReturnType<typeof createServiceRoleClient>>, url: string) {
   const [questions, materials] = await Promise.all([
     getQuestionRows(supabase),
     getMaterialRows(supabase),
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
   if (!admin.authorized) return NextResponse.json({ error: admin.error }, { status: admin.status })
 
   try {
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const page = Math.max(1, Number(request.nextUrl.searchParams.get('page') || 1))
     const pageSize = Math.min(50, Math.max(1, Number(request.nextUrl.searchParams.get('pageSize') || 18)))
     const from = (page - 1) * pageSize
@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
 }
 
 async function deleteMediaById(
-  supabase: ReturnType<typeof createServiceRoleClient>,
+  supabase: Awaited<ReturnType<typeof createServiceRoleClient>>,
   id: string,
   questionRows: Awaited<ReturnType<typeof getQuestionRows>>,
   materialRows: Awaited<ReturnType<typeof getMaterialRows>>
@@ -193,7 +193,7 @@ export async function DELETE(request: NextRequest) {
     if (!ids.length) return NextResponse.json({ error: 'ID media tidak valid.' }, { status: 400 })
     if (ids.length > 50) return NextResponse.json({ error: 'Maksimal 50 gambar dapat dihapus sekaligus.' }, { status: 400 })
 
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     // Ambil referensi penggunaan sekali untuk seluruh batch, bukan sekali per gambar.
     // Jika pemindaian gagal, seluruh batch ditolak agar tidak ada gambar terpakai yang terhapus.
     const [questionRows, materialRows] = await Promise.all([

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
 function rejectCrossOriginMutation(request: Request) {
   const origin = request.headers.get('origin')
@@ -14,12 +14,7 @@ async function getClients() {
   const sessionClient = await createServerSupabaseClient()
   const { data: { user }, error } = await sessionClient.auth.getUser()
   if (error || !user) return { user: null, adminClient: null }
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !serviceKey) throw new Error('Layanan catatan belum dikonfigurasi.')
-  const adminClient = createSupabaseClient(url, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
+    const adminClient = await createServiceRoleClient()
   return { user, adminClient }
 }
 

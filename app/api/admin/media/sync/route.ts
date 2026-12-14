@@ -38,7 +38,7 @@ async function listImageKit(): Promise<FoundFile[]> {
 
 async function listGoogleDrive(): Promise<FoundFile[]> {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return []
-  const supabase = createServiceRoleClient()
+  const supabase = await createServiceRoleClient()
   const { data: connection } = await supabase.from('google_drive_tokens')
     .select('refresh_token_encrypted,drive_folder_id').eq('id','primary').maybeSingle()
   if (!connection?.drive_folder_id) return []
@@ -74,7 +74,7 @@ async function listGoogleDrive(): Promise<FoundFile[]> {
 }
 
 async function listSupabase(): Promise<FoundFile[]> {
-  const supabase = createServiceRoleClient()
+  const supabase = await createServiceRoleClient()
   const found: FoundFile[] = []
   async function walk(folder: string) {
     let offset = 0
@@ -112,7 +112,7 @@ export async function POST() {
   const admin = await requireAdmin()
   if (!admin.authorized) return NextResponse.json({ error: admin.error }, { status: admin.status })
   try {
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const results = await Promise.allSettled([listImageKit(), listGoogleDrive(), listSupabase()])
     const found = results.flatMap((result) => result.status === 'fulfilled' ? result.value : [])
     const errors = results.flatMap((result, index) => result.status === 'rejected'

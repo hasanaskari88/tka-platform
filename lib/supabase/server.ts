@@ -1,28 +1,20 @@
-
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { getSupabaseRuntimeConfig } from './runtime-config'
 
 export async function createClient() {
   const cookieStore = await cookies()
-
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll()
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options)
-            })
-          } catch {
-            // Cookie tidak dapat diubah pada konteks yang tidak mendukungnya.
-          }
-        },
+  const config = await getSupabaseRuntimeConfig()
+  return createServerClient(config.url, config.anonKey, {
+    cookies: {
+      getAll() { return cookieStore.getAll() },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
+        } catch {
+          // Cookie writes are unavailable in some Server Component contexts.
+        }
       },
-    }
-  )
+    },
+  })
 }

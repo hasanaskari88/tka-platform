@@ -73,7 +73,7 @@ async function uploadGoogleDrive(file: File, buffer: Buffer, timeoutMs: number) 
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET
   const encryptionKey = process.env.GOOGLE_TOKEN_ENCRYPTION_KEY
   if (!clientId || !clientSecret || !encryptionKey) throw new Error('Konfigurasi Google Drive belum lengkap.')
-  const supabase = createServiceRoleClient()
+  const supabase = await createServiceRoleClient()
   const connectionResult = await runWithinTimeout(
     Promise.resolve(supabase.from('google_drive_tokens')
       .select('refresh_token_encrypted,drive_folder_id').eq('id','primary').maybeSingle()),
@@ -104,7 +104,7 @@ async function uploadGoogleDrive(file: File, buffer: Buffer, timeoutMs: number) 
 }
 
 async function uploadSupabase(file: File, buffer: Buffer, _timeoutMs: number) {
-  const supabase = createServiceRoleClient()
+  const supabase = await createServiceRoleClient()
   const path = `${new Date().toISOString().slice(0,10)}/${crypto.randomUUID()}.${extension(file.type)}`
   const { error } = await runWithinTimeout(Promise.resolve(supabase.storage.from('question-images').upload(path, buffer, {
     contentType: file.type, upsert: false, cacheControl: '31536000',
@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(await file.arrayBuffer())
     if (!validImage(buffer, file.type)) return NextResponse.json({ error: 'Isi file tidak sesuai format gambar.' }, { status: 400 })
 
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const settingsResult = await runWithinTimeout(Promise.resolve(supabase.from('platform_service_settings').select('storage_config').eq('id','singleton').maybeSingle()), 1500).catch(() => ({ data: null }))
     const config = settingsResult.data?.storage_config || { provider_order: ['imagekit','google_drive','supabase'], providers: {} }
     const order = Array.isArray(config.provider_order) ? config.provider_order : ['imagekit','google_drive','supabase']

@@ -1,6 +1,6 @@
 import { connection, NextResponse } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
 const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase()
 const isEmptyAnswer = (value: any) =>
@@ -89,15 +89,7 @@ export async function GET(request: Request) {
     const { data: { user }, error: authError } = await sessionClient.auth.getUser()
     if (authError || !user) return NextResponse.json({ error: 'Silakan login kembali.' }, { status: 401 })
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (!supabaseUrl || !serviceRoleKey) {
-      return NextResponse.json({ error: 'Layanan ringkasan belum dikonfigurasi.' }, { status: 503 })
-    }
-
-    const admin = createSupabaseClient(supabaseUrl, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+        const admin = await createServiceRoleClient()
     const { data, error } = await admin.rpc('get_exam_summary_payload', {
       p_session_id: sessionId,
       p_exam_id: examId,

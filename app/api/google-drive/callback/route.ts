@@ -1,6 +1,6 @@
 import { connection, NextRequest, NextResponse } from 'next/server'
 import { google } from 'googleapis'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { requireAdmin } from '@/lib/supabase/admin'
 import { encryptToken } from '@/lib/google-drive/token-encryption'
 
@@ -59,10 +59,7 @@ export async function GET(request: NextRequest) {
 
     const clientId = process.env.GOOGLE_CLIENT_ID
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-    if (!clientId || !clientSecret || !supabaseUrl || !serviceRoleKey) {
+        if (!clientId || !clientSecret) {
       throw new Error('Konfigurasi server belum lengkap.')
     }
 
@@ -70,12 +67,7 @@ export async function GET(request: NextRequest) {
     const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri)
     const { tokens } = await oauth2Client.getToken(code)
 
-    const supabaseAdmin = createSupabaseClient(supabaseUrl, serviceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
+    const supabaseAdmin = await createServiceRoleClient()
 
     const { data: existing, error: readError } = await supabaseAdmin
       .from('google_drive_tokens')

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
 function rejectCrossOriginMutation(request: Request) {
   const origin = request.headers.get('origin')
@@ -30,15 +30,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Sesi atau soal latihan tidak valid.' }, { status: 400 })
     }
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-    if (!supabaseUrl || !serviceRoleKey) {
-      return NextResponse.json({ error: 'Layanan pemeriksaan latihan belum dikonfigurasi.' }, { status: 503 })
-    }
-
-    const admin = createSupabaseClient(supabaseUrl, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+        const admin = await createServiceRoleClient()
     const { data, error } = await admin.rpc('check_practice_answer_server', {
       p_attempt_id: attemptId,
       p_question_id: questionId,

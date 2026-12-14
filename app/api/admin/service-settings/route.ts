@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/supabase/admin'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
+import { getSupabaseRuntimeConfig } from '@/lib/supabase/runtime-config'
 
 const STORAGE_IDS = ['imagekit', 'google_drive', 'supabase']
 const AI_IDS = ['groq', 'gemini_primary', 'gemini_secondary']
@@ -19,7 +20,8 @@ export async function GET() {
   if (!admin.authorized) return NextResponse.json({ error: admin.error }, { status: admin.status })
 
   try {
-    const supabase = createServiceRoleClient()
+    const runtimeConfig = await getSupabaseRuntimeConfig()
+    const supabase = await createServiceRoleClient()
     const { data, error } = await supabase
       .from('platform_service_settings')
       .select('storage_config, ai_config, updated_at')
@@ -43,7 +45,7 @@ export async function GET() {
       availability: {
         imagekit: Boolean(process.env.IMAGEKIT_PRIVATE_KEY && process.env.IMAGEKIT_PUBLIC_KEY && process.env.IMAGEKIT_URL_ENDPOINT),
         google_drive: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
-        supabase: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
+        supabase: Boolean(runtimeConfig.url && runtimeConfig.serviceRoleKey),
         groq: Boolean(process.env.GROQ_API_KEY),
         gemini_primary: Boolean(process.env.GEMINI_API_KEY),
         gemini_secondary: Boolean(process.env.GEMINI_API_KEY_2),
@@ -65,7 +67,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Format pengaturan penyedia tidak valid.' }, { status: 400 })
     }
 
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const { error } = await supabase
       .from('platform_service_settings')
       .upsert({

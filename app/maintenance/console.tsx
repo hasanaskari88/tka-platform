@@ -5,6 +5,7 @@ import { Wrench } from 'lucide-react'
 
 const CONTROL_URL = 'https://tka-runtime-control.tka-platform-control.workers.dev/state'
 type State = { maintenance: boolean; target: 'prod' | 'test' }
+type Diagnostics = { environments?: { production?: any; test?: any }; comparison?: { status?: string; totals?: any }; checkedAt?: string }
 
 export default function MaintenanceConsole() {
   const [state, setState] = useState<State | null>(null)
@@ -12,6 +13,7 @@ export default function MaintenanceConsole() {
   const [authorized, setAuthorized] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('Memuat status kontrol…')
+  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null)
 
   async function refresh() {
     try {
@@ -23,9 +25,28 @@ export default function MaintenanceConsole() {
       }
       setState(data)
       setMessage('Status berhasil dibaca.')
+      if (authorized && token.trim()) void inspectRuntime(token)
     } catch {
       setState(null)
       setMessage('Kontrol runtime tidak tersedia. Sistem tetap terkunci demi keamanan.')
+    }
+  }
+
+  async function inspectRuntime(operatorToken: string) {
+    setMessage('Memeriksa Production dan Test secara terpisah…')
+    try {
+      const response = await fetch('/api/runtime/inspect', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + operatorToken },
+        cache: 'no-store',
+      })
+      const data = await response.json()
+      if (!response.ok || data.success !== true) throw new Error(data.error || 'Pemeriksaan database gagal.')
+      setDiagnostics(data)
+      setMessage('Pemeriksaan database selesai. Status tiap proyek ditampilkan terpisah.')
+    } catch (error) {
+      setDiagnostics(null)
+      setMessage(error instanceof Error ? error.message : 'Pemeriksaan database gagal.')
     }
   }
 
@@ -50,7 +71,8 @@ export default function MaintenanceConsole() {
       }
       setState({ maintenance: data.maintenance, target: data.target })
       setAuthorized(true)
-      setMessage('Operator terverifikasi. Tidak ada perubahan status yang dilakukan.')
+      setMessage('Operator terverifikasi. Memulai pemeriksaan database…')
+      void inspectRuntime(token)
     } catch (error) {
       setAuthorized(false)
       setMessage(error instanceof Error ? error.message : 'Verifikasi operator gagal.')
@@ -63,6 +85,13 @@ export default function MaintenanceConsole() {
     if (!authorized || !token.trim()) {
       setMessage('Verifikasi token operator terlebih dahulu.')
       return
+    }
+    if (!enabled) {
+      const active = state?.target === 'test' ? diagnostics?.environments?.test : diagnostics?.environments?.production
+      if (active?.identity !== 'match' || active?.inspector !== 'ready' || active?.reachable !== 'yes') {
+        setMessage('Website belum boleh dibuka: identitas dan pemeriksaan database target aktif belum berhasil diverifikasi.')
+        return
+      }
     }
     const confirmText = enabled
       ? 'Aktifkan Maintenance untuk semua pengguna?'
@@ -82,6 +111,7 @@ export default function MaintenanceConsole() {
       setMessage(enabled ? 'Maintenance aktif. Semua role diblokir dari aplikasi.' : 'Maintenance nonaktif.')
       setAuthorized(false)
       setToken('')
+      if (!enabled) window.location.assign('/')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Gagal mengubah status.')
     } finally {
@@ -92,6 +122,7 @@ export default function MaintenanceConsole() {
   function lockOperator() {
     setAuthorized(false)
     setToken('')
+    setDiagnostics(null)
     setMessage('Panel operator dikunci kembali.')
   }
 
@@ -120,9 +151,20 @@ export default function MaintenanceConsole() {
           <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-slate-800">
             <p className="font-bold text-emerald-800">Panel operator terbuka</p>
             <p className="mt-2">Status gate Maintenance: {state?.maintenance ? 'aktif' : 'nonaktif'}.</p>
-            <p>Target Worker tersimpan: {state?.target === 'prod' ? 'Production' : 'Test'} (metadata, bukan bukti database aktif).</p>
-            <p className="mt-2">Identitas database aplikasi: belum dibuktikan dari Worker. Periksa di halaman admin migrasi.</p>
-            <p className="mt-2 font-semibold">Switch database, Force Switch, dan sinkronisasi belum tersedia.</p>
+            <p>Target runtime yang dipilih: <strong>{state?.target === 'prod' ? 'Production' : 'Test'}</strong>. Identitas koneksi diverifikasi terpisah di bawah.</p>
+            <p className="mt-2 font-semibold">Status database dibaca langsung dari kedua proyek, bukan dari metadata target Worker.</p>
+            {diagnostics && <div className="mt-3 space-y-2">
+              {(['production', 'test'] as const).map((key) => {
+                const item = diagnostics.environments?.[key]
+                return <div key={key} className="rounded-lg bg-white p-3">
+                  <p className="font-bold">{key === 'production' ? 'Production' : 'Test'}</p>
+                  <p>Identitas: {item?.identity || 'unknown'} · Koneksi: {item?.reachable || 'unknown'} · Inspektor: {item?.inspector || 'not_checked'}</p>
+                  <p className="text-xs text-slate-500">{item?.errorCode || 'Tidak ada kode masalah'}</p>
+                </div>
+              })}
+              <button disabled={busy} onClick={() => void inspectRuntime(token)} className="w-full rounded-xl border px-3 py-2 font-semibold">Periksa ulang kedua database</button>
+            </div>}
+            <p className="mt-3 text-xs text-slate-600">Kontrol switch dan Force Switch sengaja belum ditampilkan sampai seluruh routing dan sinkronisasi terpasang serta lulus uji terpadu.</p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button disabled={busy || !state || state.maintenance} onClick={() => void setMaintenance(true)}
                 className="rounded-xl bg-amber-600 px-4 py-3 font-semibold text-white disabled:opacity-40">Aktifkan Maintenance</button>
@@ -133,7 +175,7 @@ export default function MaintenanceConsole() {
         )}
         <button disabled={busy} onClick={() => void refresh()} className="mt-3 w-full rounded-xl border px-4 py-3 text-sm font-semibold disabled:opacity-40">Periksa status</button>
         <p role="status" className="mt-4 text-sm text-slate-600">{message}</p>
-        <p className="mt-5 text-xs leading-5 text-slate-500">Token tidak disimpan di browser. Memverifikasi token hanya membuka informasi operator dan tidak mengubah Maintenance, target, database, atau deployment.</p>
+        <p className="mt-5 text-xs leading-5 text-slate-500">Token hanya berada di memori halaman. Panel ini tetap dapat dibuka tanpa login Supabase. Tombol perpindahan database belum ditampilkan.</p>
       </section>
     </main>
   )
