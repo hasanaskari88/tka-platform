@@ -32,10 +32,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Data pelanggaran tidak valid.' }, { status: 400 })
     }
 
-        if (!url || !serviceKey) {
-      return NextResponse.json({ error: 'Layanan pengawasan belum dikonfigurasi.' }, { status: 503 })
-    }
-
     const adminClient = await createServiceRoleClient()
     // Legacy browser tabs may still have fullscreen_exit events queued from
     // an older client. Acknowledge only after verifying session ownership so
