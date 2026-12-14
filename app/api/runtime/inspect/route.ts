@@ -187,6 +187,30 @@ function compareSnapshots(production: Snapshot, test: Snapshot) {
   return { categories, totals }
 }
 
+
+async function inspectOutbox(client: SupabaseClient): Promise<{ status: { pending_events: number; oldest_pending_at: string | null; sequence_mismatches: number; sequences: Record<string, number> } | null; error: string | null }> {
+  try {
+    const { data, error } = await client.rpc('platform_sync_outbox_status')
+    if (error || !data || typeof data !== 'object'
+      || typeof data.pending_events !== 'number'
+      || typeof data.sequence_mismatches !== 'number'
+      || !data.sequences || typeof data.sequences !== 'object') {
+      return { status: null, error: 'OUTBOX_STATUS_FAILED' }
+    }
+    return {
+      status: {
+        pending_events: data.pending_events,
+        oldest_pending_at: typeof data.oldest_pending_at === 'string' ? data.oldest_pending_at : null,
+        sequence_mismatches: data.sequence_mismatches,
+        sequences: data.sequences as Record<string, number>,
+      },
+      error: null,
+    }
+  } catch {
+    return { status: null, error: 'OUTBOX_STATUS_FAILED' }
+  }
+}
+
 async function probeConnectivity(url: string, key: string): Promise<'yes' | 'no'> {
   const response = await fetch(new URL('/rest/v1/', url), {
     method: 'GET',
@@ -359,6 +383,11 @@ export async function GET(request: NextRequest) {
     test.snapshot = null
   }
 
+  const [productionOutbox, testOutbox] = await Promise.all([
+    productionClient ? inspectOutbox(productionClient) : Promise.resolve({ status: null, error: 'CONFIG_MISSING' }),
+    testClient ? inspectOutbox(testClient) : Promise.resolve({ status: null, error: 'CONFIG_MISSING' }),
+  ])
+
   const canCompare = !sameProject && production.snapshot !== null && test.snapshot !== null
   const comparison = canCompare
     ? compareSnapshots(production.snapshot!, test.snapshot!)
@@ -372,6 +401,14 @@ export async function GET(request: NextRequest) {
       test: test.status,
     },
     identityCollision: sameProject,
+    outbox: {
+      production: productionOutbox.status,
+      test: testOutbox.status,
+      errors: {
+        production: productionOutbox.error,
+        test: testOutbox.error,
+      },
+    },
     comparison: comparison
       ? { status: 'compared', ...comparison }
       : { status: 'not_compared', reason: sameProject ? 'PROJECT_ID_COLLISION' : 'ONE_OR_MORE_INSPECTORS_NOT_READY' },
