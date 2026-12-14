@@ -92,7 +92,7 @@ async function logAttempt(input: {
   usage?: Usage; latencyMs?: number; error?: string; errorCode?: string
 }, deadlineAt?: number) {
   try {
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const insert = supabase.from('ai_usage_logs').insert({
       request_id: input.requestId,
       task: input.task,
