@@ -8,7 +8,7 @@ declare global {
 
 const CONTROL_URL = 'https://tka-runtime-control.tka-platform-control.workers.dev/state'
 
-let cached: { key: string; client: ReturnType<typeof createBrowserClient> } | null = null
+let cached: { key: string; client: ReturnType<typeof createBrowserClient<any>> } | null = null
 let reloadRequested = false
 
 async function guardedSupabaseFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -66,7 +66,7 @@ export function createClient() {
   if (!cached || cached.key !== key) {
     cached = {
       key,
-      client: createBrowserClient(config.url, config.anonKey, {
+      client: createBrowserClient<any>(config.url, config.anonKey, {
         global: { fetch: guardedSupabaseFetch },
       }),
     }
