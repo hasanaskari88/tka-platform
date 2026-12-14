@@ -78,7 +78,7 @@ async function getProviderConfig(deadlineAt: number) {
     providers: { groq: { enabled: true }, gemini_primary: { enabled: true }, gemini_secondary: { enabled: true } },
   }
   try {
-    const supabase = createServiceRoleClient()
+    const supabase = await createServiceRoleClient()
     const query = supabase.from('platform_service_settings').select('ai_config').eq('id', 'singleton').maybeSingle()
       .then(({ data }) => data?.ai_config || fallback)
     return await settleWithin(query, Math.min(1200, deadlineAt - Date.now() - 1500)) || fallback
