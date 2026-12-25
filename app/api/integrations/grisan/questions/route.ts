@@ -13,7 +13,7 @@ function jsonError(message: string, status: number) {
 function hasValidBearerToken(request: Request) {
   const expected = process.env.GRISAN_QUESTION_SYNC_TOKEN || ''
   const authorization = request.headers.get('authorization') || ''
-  const match = /^Bearer\\s+(.+)$/i.exec(authorization)
+  const match = /^Bearer\s+(.+)$/i.exec(authorization)
   if (!expected || !match) return false
   const suppliedBytes = Buffer.from(match[1], 'utf8')
   const expectedBytes = Buffer.from(expected, 'utf8')
