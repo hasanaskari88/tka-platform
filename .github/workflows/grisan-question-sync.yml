@@ -7,6 +7,7 @@ on:
       - 'app/api/integrations/grisan/**'
       - 'lib/integrations/grisan-question-snapshot.*'
       - 'scripts/test-grisan-question-snapshot.cjs'
+      - 'docs/GRISAN_QUESTION_SYNC_API_2026-12-25.md'
       - 'supabase/migrations/*grisan_question_sync_api.sql'
       - 'package.json'
       - 'package-lock.json'
