@@ -20,14 +20,17 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe tanpa meng
 - Token tidak boleh masuk repository, browser, atau log.
 
 ## Pengujian kode
-- `npm run test:grisan-question-sync`: 25 assertion mencakup versi, UUID, root/paket/soal invalid, duplikasi, batas jumlah/ukuran, grant SQL, autentikasi endpoint, dan konfigurasi Next.js Cache Components.
-- CI menjalankan TypeScript penuh, ESLint file integrasi, dan membuat ZIP source + SHA-256 sebagai artifact.
-- Lint seluruh repo tidak diklaim lulus; batch ini hanya mengunci file terkait karena repo memiliki pelanggaran lama di area lain.
+- `npm run test:grisan-question-sync`: 26 assertion mencakup versi, UUID, root/paket/soal invalid, duplikasi, batas jumlah/ukuran, grant SQL, autentikasi endpoint, parsing bearer, dan konfigurasi Next.js Cache Components.
+- PR #20 CI run `51734128397`: SUCCESS; npm ci, 26 assertion, `tsc --noEmit`, ESLint file integrasi, dan pembuatan arsip source semuanya lulus.
+- CI PR khusus integrasi lulus. Lint seluruh repo tidak diklaim lulus; batch ini hanya mengunci file terkait karena repo memiliki pemeriksaan legacy lain.
 
 ## Kode dan arsip
-- PR #18 merged ke `main`; merge commit `3e3355e90ebf7be9ae0d8f1abb0a976b32d62b49`.
-- CI final PR run `51716544380` SUCCESS.
-- Arsip PR: artifact `17820748744`; SHA-256 `1e2417d094beb74418094c8081ecd94bd45639320d750cba86878866949fabd7`.
+- PR #18 API read-only merged ke `main`; commit `3e3355e90ebf7be9ae0d8f1abb0a976b32d62b49`.
+- PR #20 build compatibility merged ke `main`; commit `10c069c7e437795be1d2c4e49d3dc6f32e7566d2`.
+- CI PR #20: run `51734128397`.
+- Arsip source PR #20: artifact `17828751580`, ukuran 4.754.155 bytes, SHA-256 `ec18aec5ac0fd67b84d0efe54f8be781a4d7075261a2e440f5d7ac3851adb395`, berlaku sampai 25 Maret 2027.
+- [Unduh arsip source PR #20](https://api.github.com/repos/hasanaskari88/tka-platform/actions/artifacts/17828751580).
+- PR #20 menghapus deklarasi Route Segment Config `runtime` dan `dynamic` yang tidak kompatibel dengan `cacheComponents: true`; `await connection()` memastikan pekerjaan dilakukan saat request, dan runtime Node.js adalah default Route Handler.
 
 ## Validasi Supabase — test dan Production
 ### Database test
@@ -44,24 +47,25 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe tanpa meng
 - ACL Production terverifikasi: `anon=false`, `authenticated=false`, `service_role=true` untuk hak EXECUTE.
 - Tidak ada data CBT yang diubah; migrasi hanya membuat/mengganti fungsi read-only dan grant terbatas.
 
-## Validasi hosting dan temuan build
-- Koneksi Vercel TKA berhasil terdeteksi; team `Heins14`, project `grisan`, terhubung ke repository `hasanaskari88/tka-platform`.
-- Deployment Production terakhir yang ditemukan: `dpl_7TwBcnzXXyVvYyFX5nMX8zbfzBpH`, commit `e32f28268abe9cc51ec82085575d2ee3166d98f2`, status `ERROR`.
-- Build log menunjukkan dua error yang sama: Route Segment Config `runtime` dan `dynamic` tidak kompatibel dengan `nextConfig.cacheComponents = true` pada `app/api/integrations/grisan/questions/route.ts`.
-- Perbaikan batch: hapus deklarasi segment config tersebut; Route Handler tetap berjalan pada Node.js default dan memakai `await connection()` untuk pekerjaan request-time. Tambahkan regression assertions agar konfigurasi yang tidak kompatibel tidak kembali.
-- Perbaikan sedang diajukan melalui PR; belum boleh dianggap live sebelum CI lulus dan Production deployment berstatus READY.
+## Validasi hosting dan build
+- Vercel team `Heins14`, project `grisan`, repository `hasanaskari88/tka-platform`; domain Production terverifikasi `grisan.vercel.app`.
+- Deployment Production lama `dpl_7TwBcnzXXyVvYyFX5nMX8zbfzBpH` gagal pada commit `e32f28268abe9cc51ec82085575d2ee3166d98f2` karena `runtime` dan `dynamic` tidak kompatibel dengan Cache Components.
+- Setelah perbaikan, Preview deployment commit PR `e121c0cd384663d7a3b53437baf23b0bb80954b1` berstatus READY; build selesai dan route `/api/integrations/grisan/questions` tercantum pada output Next.js.
+- Commit perbaikan sudah masuk `main` melalui PR #20.
+- Deployment Production commit `10c069c7e437795be1d2c4e49d3dc6f32e7566d2` sedang dibangun saat arsip ini diperbarui; ID `dpl_ASstzdGwQZ5cvRdJ2kLqDqowwBR3`. Jangan menganggap domain live sudah memakai commit ini sebelum status READY dan alias diperiksa.
+- Build log Preview juga mencatat warning prerender route admin lama; build tetap berhasil. Warning itu tidak berasal dari route integrasi ini dan tidak mengubah cakupan PR #20.
 
 ## Status aktivasi
-**Database Production siap pada tingkat SQL; API HTTP belum live/teruji.**
-- Secret `GRISAN_QUESTION_SYNC_TOKEN` belum dikonfigurasi pada hosting TKA.
-- `TKA_QUESTION_SYNC_URL` dan token Grisan belum disetel pada server Grisan.
-- Endpoint belum diuji dengan HTTP token valid/tidak valid; sync end-to-end Grisan belum dijalankan.
+**Database Production siap pada tingkat SQL; API HTTP dan sinkronisasi end-to-end belum diverifikasi.**
+- Secret `GRISAN_QUESTION_SYNC_TOKEN` belum dipastikan tersedia pada hosting TKA.
+- `TKA_QUESTION_SYNC_URL` dan `TKA_QUESTION_SYNC_TOKEN` belum dipastikan tersedia pada server Grisan.
+- Endpoint belum diuji dengan HTTP token valid/tidak valid; sinkronisasi manual belum dijalankan.
 - OAuth Server, signing key asimetris, dan OIDC client belum dikonfigurasi. SSO tetap fitur terpisah dan tidak diaktifkan.
 
 ## Gerbang berikutnya
-1. Selesaikan PR perbaikan build dan pastikan pemeriksaan CI khusus integrasi lulus.
-2. Setelah merge, pastikan Vercel Production build TKA berstatus READY.
-3. Set secret acak yang sama pada TKA `GRISAN_QUESTION_SYNC_TOKEN` dan Grisan `TKA_QUESTION_SYNC_TOKEN`; set `TKA_QUESTION_SYNC_URL` di server Grisan.
-4. Uji bearer token valid dan invalid, lalu jalankan sync manual dan cocokkan jumlah paket/soal.
+1. Pastikan deployment Production commit #20 berstatus READY dan alias `grisan.vercel.app` menunjuk ke deployment tersebut.
+2. Konfigurasikan secret acak yang sama sebagai TKA `GRISAN_QUESTION_SYNC_TOKEN` dan Grisan `TKA_QUESTION_SYNC_TOKEN`; set `TKA_QUESTION_SYNC_URL=https://grisan.vercel.app/api/integrations/grisan/questions` pada server Grisan.
+3. Uji HTTP tanpa token (harus 401), dengan token salah (harus 401), dan dengan token benar (harus 200 + versi 1).
+4. Jalankan sinkronisasi manual dari admin Grisan; cocokkan jumlah paket dan soal, pastikan cache lama tetap aman saat sumber gagal.
 5. Setelah API stabil, konfigurasi OAuth Server TKA + asymmetric signing key dan Custom OIDC Provider Grisan, lalu uji dua akun sebelum membuka feature flag.
 6. Jangan mengaktifkan feature flag atau mengklaim SSO/sinkronisasi live sebelum seluruh gerbang tersebut lulus.
