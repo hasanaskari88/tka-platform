@@ -3,9 +3,6 @@ import { connection, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { validateGrisanQuestionSnapshot } from '@/lib/integrations/grisan-question-snapshot.mjs'
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
-
 function jsonError(message: string, status: number) {
   return NextResponse.json({ error: message }, {
     status,
@@ -25,6 +22,8 @@ function hasValidBearerToken(request: Request) {
 }
 
 export async function GET(request: Request) {
+  // Cache Components requires request-time work to be declared with connection().
+  // Node.js is the default Route Handler runtime; avoid incompatible segment config.
   await connection()
   if (!hasValidBearerToken(request)) {
     return jsonError('Akses integrasi tidak diizinkan.', 401)

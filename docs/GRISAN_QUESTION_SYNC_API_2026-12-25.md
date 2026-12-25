@@ -20,7 +20,7 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe tanpa meng
 - Token tidak boleh masuk repository, browser, atau log.
 
 ## Pengujian kode
-- `npm run test:grisan-question-sync`: 22 assertion mencakup versi, UUID, root/paket/soal invalid, duplikasi, batas jumlah/ukuran, grant SQL, dan autentikasi endpoint.
+- `npm run test:grisan-question-sync`: 25 assertion mencakup versi, UUID, root/paket/soal invalid, duplikasi, batas jumlah/ukuran, grant SQL, autentikasi endpoint, dan konfigurasi Next.js Cache Components.
 - CI menjalankan TypeScript penuh, ESLint file integrasi, dan membuat ZIP source + SHA-256 sebagai artifact.
 - Lint seluruh repo tidak diklaim lulus; batch ini hanya mengunci file terkait karena repo memiliki pelanggaran lama di area lain.
 
@@ -44,16 +44,24 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe tanpa meng
 - ACL Production terverifikasi: `anon=false`, `authenticated=false`, `service_role=true` untuk hak EXECUTE.
 - Tidak ada data CBT yang diubah; migrasi hanya membuat/mengganti fungsi read-only dan grant terbatas.
 
+## Validasi hosting dan temuan build
+- Koneksi Vercel TKA berhasil terdeteksi; team `Heins14`, project `grisan`, terhubung ke repository `hasanaskari88/tka-platform`.
+- Deployment Production terakhir yang ditemukan: `dpl_7TwBcnzXXyVvYyFX5nMX8zbfzBpH`, commit `e32f28268abe9cc51ec82085575d2ee3166d98f2`, status `ERROR`.
+- Build log menunjukkan dua error yang sama: Route Segment Config `runtime` dan `dynamic` tidak kompatibel dengan `nextConfig.cacheComponents = true` pada `app/api/integrations/grisan/questions/route.ts`.
+- Perbaikan batch: hapus deklarasi segment config tersebut; Route Handler tetap berjalan pada Node.js default dan memakai `await connection()` untuk pekerjaan request-time. Tambahkan regression assertions agar konfigurasi yang tidak kompatibel tidak kembali.
+- Perbaikan sedang diajukan melalui PR; belum boleh dianggap live sebelum CI lulus dan Production deployment berstatus READY.
+
 ## Status aktivasi
 **Database Production siap pada tingkat SQL; API HTTP belum live/teruji.**
-- Koneksi Vercel saat ini tidak menemukan project TKA (pencarian `tka` menghasilkan 0 project).
-- Secret `GRISAN_QUESTION_SYNC_TOKEN` belum dapat dikonfigurasi pada hosting TKA.
+- Secret `GRISAN_QUESTION_SYNC_TOKEN` belum dikonfigurasi pada hosting TKA.
+- `TKA_QUESTION_SYNC_URL` dan token Grisan belum disetel pada server Grisan.
 - Endpoint belum diuji dengan HTTP token valid/tidak valid; sync end-to-end Grisan belum dijalankan.
 - OAuth Server, signing key asimetris, dan OIDC client belum dikonfigurasi. SSO tetap fitur terpisah dan tidak diaktifkan.
 
 ## Gerbang berikutnya
-1. Hubungkan project Vercel/hosting Production TKA yang menjalankan repository `hasanaskari88/tka-platform`.
-2. Set secret acak yang sama pada TKA `GRISAN_QUESTION_SYNC_TOKEN` dan Grisan `TKA_QUESTION_SYNC_TOKEN`; set `TKA_QUESTION_SYNC_URL` di server Grisan.
-3. Deploy endpoint, uji bearer token valid dan invalid, lalu jalankan sync manual dan cocokkan jumlah paket/soal.
-4. Setelah API stabil, konfigurasi OAuth Server TKA + asymmetric signing key dan Custom OIDC Provider Grisan, lalu uji dua akun sebelum membuka feature flag.
-5. Jangan mengaktifkan feature flag atau mengklaim SSO/sinkronisasi live sebelum seluruh gerbang tersebut lulus.
+1. Selesaikan PR perbaikan build dan pastikan pemeriksaan CI khusus integrasi lulus.
+2. Setelah merge, pastikan Vercel Production build TKA berstatus READY.
+3. Set secret acak yang sama pada TKA `GRISAN_QUESTION_SYNC_TOKEN` dan Grisan `TKA_QUESTION_SYNC_TOKEN`; set `TKA_QUESTION_SYNC_URL` di server Grisan.
+4. Uji bearer token valid dan invalid, lalu jalankan sync manual dan cocokkan jumlah paket/soal.
+5. Setelah API stabil, konfigurasi OAuth Server TKA + asymmetric signing key dan Custom OIDC Provider Grisan, lalu uji dua akun sebelum membuka feature flag.
+6. Jangan mengaktifkan feature flag atau mengklaim SSO/sinkronisasi live sebelum seluruh gerbang tersebut lulus.
