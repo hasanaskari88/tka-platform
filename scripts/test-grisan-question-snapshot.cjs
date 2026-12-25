@@ -30,10 +30,13 @@ async function main() {
   for (const fragment of ["timingSafeEqual", "GRISAN_QUESTION_SYNC_TOKEN", "createServiceRoleClient('prod')", "Cache-Control"]) {
     assert.ok(route.includes(fragment), "API security regression: " + fragment);
   }
-  process.stdout.write("Grisan question snapshot contract: 22 assertions passed.\n");
+  assert.ok(route.includes("await connection()"), "Cache Components request-time execution regression");
+  assert.equal(route.includes("export const runtime"), false, "Route runtime segment config is incompatible with Cache Components");
+  assert.equal(route.includes("export const dynamic"), false, "Route dynamic segment config is incompatible with Cache Components");
+  process.stdout.write("Grisan question snapshot contract: 25 assertions passed.\\n");
 }
 
 main().catch((error) => {
-  process.stderr.write(String(error?.stack || error) + "\n");
+  process.stderr.write(String(error?.stack || error) + "\\n");
   process.exitCode = 1;
 });
