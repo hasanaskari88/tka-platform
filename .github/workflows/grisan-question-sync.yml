@@ -1,0 +1,44 @@
+name: Grisan question sync API checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/api/integrations/grisan/**'
+      - 'lib/integrations/grisan-question-snapshot.*'
+      - 'scripts/test-grisan-question-snapshot.cjs'
+      - 'supabase/migrations/*grisan_question_sync_api.sql'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/grisan-question-sync.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'app/api/integrations/grisan/**'
+      - 'lib/integrations/grisan-question-snapshot.*'
+      - 'scripts/test-grisan-question-snapshot.cjs'
+      - 'supabase/migrations/*grisan_question_sync_api.sql'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/grisan-question-sync.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grisan-question-sync-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:grisan-question-sync
+      - run: npx tsc --noEmit
+      - run: npm run lint
