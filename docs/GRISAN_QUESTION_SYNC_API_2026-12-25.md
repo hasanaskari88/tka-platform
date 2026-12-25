@@ -52,19 +52,21 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe tanpa meng
 - Deployment Production lama `dpl_7TwBcnzXXyVvYyFX5nMX8zbfzBpH` gagal pada commit `e32f28268abe9cc51ec82085575d2ee3166d98f2` karena `runtime` dan `dynamic` tidak kompatibel dengan Cache Components.
 - Setelah perbaikan, Preview deployment commit PR `e121c0cd384663d7a3b53437baf23b0bb80954b1` berstatus READY; build selesai dan route `/api/integrations/grisan/questions` tercantum pada output Next.js.
 - Commit perbaikan sudah masuk `main` melalui PR #20.
-- Deployment Production commit `10c069c7e437795be1d2c4e49d3dc6f32e7566d2` sedang dibangun saat arsip ini diperbarui; ID `dpl_ASstzdGwQZ5cvRdJ2kLqDqowwBR3`. Jangan menganggap domain live sudah memakai commit ini sebelum status READY dan alias diperiksa.
+- Deployment Production commit `10c069c7e437795be1d2c4e49d3dc6f32e7566d2` berstatus READY; ID `dpl_ASstzdGwQZ5cvRdJ2kLqDqowwBR3`.
+- Alias Production yang dikonfirmasi pada deployment READY: `https://grisan.vercel.app` (juga `grisan-heins14.vercel.app`). Build berhasil; route `/api/integrations/grisan/questions` muncul pada daftar route Next.js.
+- Build log mencatat warning prerender `cookies()` pada route admin lama (`/admin/migrasi` dan `/api/admin/ai-usage`), tetapi tidak menggagalkan build. Dicatat sebagai temuan legacy terpisah, bukan perubahan PR #20.
 - Build log Preview juga mencatat warning prerender route admin lama; build tetap berhasil. Warning itu tidak berasal dari route integrasi ini dan tidak mengubah cakupan PR #20.
 
 ## Status aktivasi
-**Database Production siap pada tingkat SQL; API HTTP dan sinkronisasi end-to-end belum diverifikasi.**
-- Secret `GRISAN_QUESTION_SYNC_TOKEN` belum dipastikan tersedia pada hosting TKA.
-- `TKA_QUESTION_SYNC_URL` dan `TKA_QUESTION_SYNC_TOKEN` belum dipastikan tersedia pada server Grisan.
-- Endpoint belum diuji dengan HTTP token valid/tidak valid; sinkronisasi manual belum dijalankan.
+**Database Production dan deployment API siap; HTTP autentikasi dan sinkronisasi end-to-end belum diverifikasi.**
+- Environment variable `GRISAN_QUESTION_SYNC_TOKEN` belum ada pada daftar environment Production Vercel TKA.
+- `TKA_QUESTION_SYNC_URL` dan `TKA_QUESTION_SYNC_TOKEN` belum dikonfigurasi pada Supabase Edge Function Grisan; tool koneksi Supabase yang tersedia tidak menyediakan operasi pengelolaan secrets.
+- Uji HTTP tidak dapat diselesaikan dari lingkungan ini: akses URL publik melalui pemeriksa web gagal dan jaringan runtime tidak dapat menyelesaikan DNS. Karena itu belum ada klaim hasil 401/200; sinkronisasi manual belum dijalankan.
 - OAuth Server, signing key asimetris, dan OIDC client belum dikonfigurasi. SSO tetap fitur terpisah dan tidak diaktifkan.
 
 ## Gerbang berikutnya
-1. Pastikan deployment Production commit #20 berstatus READY dan alias `grisan.vercel.app` menunjuk ke deployment tersebut.
-2. Konfigurasikan secret acak yang sama sebagai TKA `GRISAN_QUESTION_SYNC_TOKEN` dan Grisan `TKA_QUESTION_SYNC_TOKEN`; set `TKA_QUESTION_SYNC_URL=https://grisan.vercel.app/api/integrations/grisan/questions` pada server Grisan.
+1. Deployment Production commit #20 sudah READY dan alias `grisan.vercel.app` sudah terpasang.
+2. Tambahkan secret acak yang sama sebagai TKA `GRISAN_QUESTION_SYNC_TOKEN` (Vercel Production) dan Grisan `TKA_QUESTION_SYNC_TOKEN` (Supabase Edge Function); set `TKA_QUESTION_SYNC_URL=https://grisan.vercel.app/api/integrations/grisan/questions` pada Edge Function Grisan.
 3. Uji HTTP tanpa token (harus 401), dengan token salah (harus 401), dan dengan token benar (harus 200 + versi 1).
 4. Jalankan sinkronisasi manual dari admin Grisan; cocokkan jumlah paket dan soal, pastikan cache lama tetap aman saat sumber gagal.
 5. Setelah API stabil, konfigurasi OAuth Server TKA + asymmetric signing key dan Custom OIDC Provider Grisan, lalu uji dua akun sebelum membuka feature flag.
