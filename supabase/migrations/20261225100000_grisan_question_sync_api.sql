@@ -57,7 +57,7 @@ begin
         'title', e.title,
         'subtest', e.subtest,
         'description', e.description,
-        'activity_type', 'exam',
+        'activity_type', e.activity_type,
         'target_mode', e.target_mode,
         'show_results', e.show_results,
         'published_at', e.created_at,
@@ -73,6 +73,7 @@ begin
     select jsonb_agg(
       (to_jsonb(q) - 'correct_option' - 'correct_answer' - 'correct_answers' - 'explanation')
       || jsonb_build_object(
+        'question_type', coalesce(q.question_type, 'multiple_choice'),
         'correct_option', k.correct_option,
         'correct_answer', k.correct_answer,
         'correct_answers', k.correct_answers,
