@@ -22,6 +22,6 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe. Tidak men
 
 ## Pengujian
 - `npm run test:grisan-question-sync` mencakup kontrak versi, root/paket/soal invalid, duplikasi, batas jumlah, dan batas ukuran.
-- CI TypeScript dan lint wajib lulus.
+- CI menjalankan TypeScript penuh dan ESLint pada seluruh file integrasi yang berubah. Lint seluruh repository belum dijadikan gate untuk batch ini karena saat ini masih memiliki ratusan pelanggaran lama di file yang tidak terkait; pelanggaran tersebut tidak disamarkan sebagai lulus.
 - Uji endpoint Production dengan token valid dan invalid serta sync manual Grisan dilakukan setelah migration dan secret tersedia.
 - Belum ada issuer OIDC pada batch ini; SSO tetap batch terpisah.
