@@ -71,3 +71,9 @@ Menyediakan endpoint read-only server-to-server untuk Grisan Universe tanpa meng
 4. Jalankan sinkronisasi manual dari admin Grisan; cocokkan jumlah paket dan soal, pastikan cache lama tetap aman saat sumber gagal.
 5. Setelah API stabil, konfigurasi OAuth Server TKA + asymmetric signing key dan Custom OIDC Provider Grisan, lalu uji dua akun sebelum membuka feature flag.
 6. Jangan mengaktifkan feature flag atau mengklaim SSO/sinkronisasi live sebelum seluruh gerbang tersebut lulus.
+
+
+## Pemeriksaan ulang alias Production — 25 Desember 2026
+- Pemeriksaan Vercel terbaru mengonfirmasi alias `https://grisan.vercel.app` berada pada deployment Production READY `dpl_7A5SFQmXNjLqFLUDg9V2o6HtWf6H`, source branch `main`, commit `3b35d7f6a7d873627f13c4d81ab916aeb4cc9d15`.
+- Deployment ini berada setelah merge PR #20 dan memuat route integrasi pada main; status READY/alias terpasang bukan pengganti pengujian HTTP autentikasi.
+- HTTP 401/200 dan sinkronisasi Grisan masih belum diverifikasi. Secret token belum dikonfirmasi terpasang. Jangan menandai integrasi live sebelum tiga uji HTTP dan sinkronisasi manual berhasil.
