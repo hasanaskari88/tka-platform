@@ -5,9 +5,12 @@ on:
     branches: [main]
     paths:
       - 'app/api/integrations/grisan/**'
+      - 'app/login/page.tsx'
+      - 'app/oauth/**'
       - 'lib/integrations/grisan-question-snapshot.*'
       - 'scripts/test-grisan-question-snapshot.cjs'
       - 'docs/GRISAN_QUESTION_SYNC_API_2026-12-25.md'
+      - 'docs/GRISAN_OAUTH_CONSENT_2026-12-25.md'
       - 'supabase/migrations/*grisan_question_sync_api.sql'
       - 'package.json'
       - 'package-lock.json'
@@ -34,7 +37,7 @@ jobs:
       - run: npx tsc --noEmit
       # The repository-wide lint currently reports hundreds of pre-existing
       # violations outside this integration. Gate this batch on its own files.
-      - run: npx eslint app/api/integrations/grisan/questions/route.ts lib/integrations/grisan-question-snapshot.mjs lib/integrations/grisan-question-snapshot.d.mts
+      - run: npx eslint app/api/integrations/grisan/questions/route.ts lib/integrations/grisan-question-snapshot.mjs lib/integrations/grisan-question-snapshot.d.mts app/login/page.tsx app/oauth/consent/page.tsx app/oauth/consent/consent-client.tsx
       - name: Create source archive
         run: |
           git archive --format=zip --output=tka-grisan-question-sync-source.zip HEAD

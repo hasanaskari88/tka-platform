@@ -78,7 +78,19 @@ export default function LoginPage() {
       if (error) {
         setErrorMsg('Username atau Password salah. Silakan periksa kembali.')
       } else {
-        router.push('/')
+        const requestedRedirect = new URLSearchParams(window.location.search).get('redirect')
+        let redirectTo = '/'
+        if (requestedRedirect) {
+          try {
+            const target = new URL(requestedRedirect, window.location.origin)
+            if (target.origin === window.location.origin) {
+              redirectTo = target.pathname + target.search + target.hash
+            }
+          } catch {
+            redirectTo = '/'
+          }
+        }
+        router.push(redirectTo)
         router.refresh()
       }
     }
