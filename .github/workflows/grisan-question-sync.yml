@@ -1,0 +1,49 @@
+name: Grisan question sync API checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/api/integrations/grisan/**'
+      - 'lib/integrations/grisan-question-snapshot.*'
+      - 'scripts/test-grisan-question-snapshot.cjs'
+      - 'docs/GRISAN_QUESTION_SYNC_API_2026-12-25.md'
+      - 'supabase/migrations/*grisan_question_sync_api.sql'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/grisan-question-sync.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grisan-question-sync-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:grisan-question-sync
+      - run: npx tsc --noEmit
+      # The repository-wide lint currently reports hundreds of pre-existing
+      # violations outside this integration. Gate this batch on its own files.
+      - run: npx eslint app/api/integrations/grisan/questions/route.ts lib/integrations/grisan-question-snapshot.mjs lib/integrations/grisan-question-snapshot.d.mts
+      - name: Create source archive
+        run: |
+          git archive --format=zip --output=tka-grisan-question-sync-source.zip HEAD
+          sha256sum tka-grisan-question-sync-source.zip | tee tka-grisan-question-sync-source.sha256
+          printf 'source_commit=%s\n' "$GITHUB_SHA" >> tka-grisan-question-sync-source.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tka-grisan-question-sync-${{ github.sha }}
+          path: |
+            tka-grisan-question-sync-source.zip
+            tka-grisan-question-sync-source.sha256
+          retention-days: 90

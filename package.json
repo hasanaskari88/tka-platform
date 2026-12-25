@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:visual-math": "node scripts/test-visual-math.cjs",
     "test:visual-math:v2": "node scripts/test-fraction-v2.cjs",
-    "test:ai-question-contract": "node scripts/test-ai-question-contract.cjs"
+    "test:ai-question-contract": "node scripts/test-ai-question-contract.cjs",
+    "test:grisan-question-sync": "node scripts/test-grisan-question-snapshot.cjs"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
