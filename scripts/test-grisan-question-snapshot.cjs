@@ -31,12 +31,13 @@ async function main() {
     assert.ok(route.includes(fragment), "API security regression: " + fragment);
   }
   assert.ok(route.includes("await connection()"), "Cache Components request-time execution regression");
+  assert.ok(route.includes("const match = /^Bearer\\s+(.+)$/i.exec(authorization)"), "Bearer token parsing regression");
   assert.equal(route.includes("export const runtime"), false, "Route runtime segment config is incompatible with Cache Components");
   assert.equal(route.includes("export const dynamic"), false, "Route dynamic segment config is incompatible with Cache Components");
-  process.stdout.write("Grisan question snapshot contract: 25 assertions passed.\\n");
+  process.stdout.write("Grisan question snapshot contract: 26 assertions passed.\n");
 }
 
 main().catch((error) => {
-  process.stderr.write(String(error?.stack || error) + "\\n");
+  process.stderr.write(String(error?.stack || error) + "\n");
   process.exitCode = 1;
 });
