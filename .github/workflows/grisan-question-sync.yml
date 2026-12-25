@@ -34,3 +34,15 @@ jobs:
       # The repository-wide lint currently reports hundreds of pre-existing
       # violations outside this integration. Gate this batch on its own files.
       - run: npx eslint app/api/integrations/grisan/questions/route.ts lib/integrations/grisan-question-snapshot.mjs lib/integrations/grisan-question-snapshot.d.mts
+      - name: Create source archive
+        run: |
+          git archive --format=zip --output=tka-grisan-question-sync-source.zip HEAD
+          sha256sum tka-grisan-question-sync-source.zip | tee tka-grisan-question-sync-source.sha256
+          printf 'source_commit=%s\n' "$GITHUB_SHA" >> tka-grisan-question-sync-source.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tka-grisan-question-sync-${{ github.sha }}
+          path: |
+            tka-grisan-question-sync-source.zip
+            tka-grisan-question-sync-source.sha256
+          retention-days: 90
