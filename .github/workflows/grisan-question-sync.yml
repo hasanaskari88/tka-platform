@@ -12,7 +12,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/grisan-question-sync.yml'
   push:
-    branches: [main]
+    branches: [main, feat/grisan-question-sync-api]
     paths:
       - 'app/api/integrations/grisan/**'
       - 'lib/integrations/grisan-question-snapshot.*'
