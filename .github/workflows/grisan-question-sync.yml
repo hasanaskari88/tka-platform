@@ -2,17 +2,7 @@ name: Grisan question sync API checks
 
 on:
   pull_request:
-    branches: [main, feat/grisan-question-sync-api]
-    paths:
-      - 'app/api/integrations/grisan/**'
-      - 'lib/integrations/grisan-question-snapshot.*'
-      - 'scripts/test-grisan-question-snapshot.cjs'
-      - 'supabase/migrations/*grisan_question_sync_api.sql'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/grisan-question-sync.yml'
-  push:
-    branches: [main, feat/grisan-question-sync-api]
+    branches: [main]
     paths:
       - 'app/api/integrations/grisan/**'
       - 'lib/integrations/grisan-question-snapshot.*'
@@ -26,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: grisan-question-sync-${{ github.ref }}
+  group: grisan-question-sync-pr-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
