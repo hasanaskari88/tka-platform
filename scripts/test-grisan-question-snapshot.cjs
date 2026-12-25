@@ -30,7 +30,7 @@ async function main() {
   for (const fragment of ["timingSafeEqual", "GRISAN_QUESTION_SYNC_TOKEN", "createServiceRoleClient('prod')", "Cache-Control"]) {
     assert.ok(route.includes(fragment), "API security regression: " + fragment);
   }
-  process.stdout.write("Grisan question snapshot contract: 19 assertions passed.\n");
+  process.stdout.write("Grisan question snapshot contract: 22 assertions passed.\n");
 }
 
 main().catch((error) => {
