@@ -10,6 +10,7 @@ declare
   v_package_count integer;
   v_question_count bigint;
   v_missing_keys bigint;
+  v_empty_packages bigint;
   v_packages jsonb;
 begin
   select count(*) into v_package_count
@@ -27,6 +28,15 @@ begin
 
   if v_question_count > 5000 then
     raise exception 'Jumlah soal terbit melebihi batas integrasi Grisan (5000)';
+  end if;
+
+  select count(*) into v_empty_packages
+  from public.exams e
+  where e.is_published is true
+    and not exists (select 1 from public.questions q where q.exam_id = e.id);
+
+  if v_empty_packages > 0 then
+    raise exception 'Ada paket terbit tanpa soal; snapshot tidak boleh parsial';
   end if;
 
   select count(*) into v_missing_keys
