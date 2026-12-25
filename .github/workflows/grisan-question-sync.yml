@@ -2,7 +2,7 @@ name: Grisan question sync API checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/grisan-question-sync-api]
     paths:
       - 'app/api/integrations/grisan/**'
       - 'lib/integrations/grisan-question-snapshot.*'
