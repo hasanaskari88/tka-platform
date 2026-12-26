@@ -60,7 +60,6 @@ export async function POST(req: Request) {
         ? body.classCode.trim().toUpperCase()
         : ''
     const password = typeof body.password === 'string' ? body.password : ''
-    const role = body.role
 
     if (!USERNAME_PATTERN.test(username)) {
       return NextResponse.json(
@@ -238,20 +237,6 @@ export async function PUT(req: Request) {
       )
     }
 
-    if (role !== 'student' && role !== 'admin' && role !== 'teacher') {
-      return NextResponse.json(
-        { error: 'Role pengguna tidak valid.' },
-        { status: 400 }
-      )
-    }
-
-    if (parseAllowedAdminIds().includes(userId) && role !== 'admin') {
-      return NextResponse.json(
-        { error: 'Role admin tepercaya tidak dapat diturunkan melalui halaman ini.' },
-        { status: 400 }
-      )
-    }
-
     if (newPassword && newPassword.trim().length < 6) {
       return NextResponse.json(
         { error: 'Password baru minimal 6 karakter.' },
@@ -262,12 +247,10 @@ export async function PUT(req: Request) {
     const updates: {
       full_name: string
       class_code: string
-      role: 'student' | 'admin' | 'teacher'
       plain_password?: string
     } = {
       full_name: fullName,
       class_code: classCode,
-      role,
     }
 
     if (newPassword) updates.plain_password = newPassword.trim()
