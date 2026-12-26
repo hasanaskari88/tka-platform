@@ -129,3 +129,12 @@ Supabase Production/Test tidak boleh dipakai sebagai target load test.
 - Perlu menjalankan workflow `CBT load-safety checks` secara manual dari tab Actions pada branch ini jika pemicu otomatis tidak berjalan, lalu memperbaiki setiap kegagalan sebelum Batch 1 dinyatakan lolos.
 
 Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domain, atau website live. Tidak ada merge/deployment.
+
+
+### Temuan CI pertama dan tindak lanjut
+
+- GitHub Actions run pertama (#13, commit `4b2e628`) berhasil menjalankan `npm ci` dan regression check CBT baru. Regression check **lulus**.
+- Langkah `npm run lint` gagal sebelum TypeScript dan test suite dijalankan. Log menunjukkan 888 error dan 163 warning pada keseluruhan repository; banyak temuan `no-explicit-any` dan aturan React Hooks yang sudah ada di banyak file, termasuk bagian lama `app/exam/[id]/page.tsx` (misalnya baris awal file, zoom, shuffle, dan autosave retry), bukan hanya blok polling yang diubah. File script `.cjs` juga terkena aturan `require`.
+- Tidak tepat memperbaiki ratusan temuan lint di seluruh website dalam batch pengurangan beban CBT. Itu akan memperlebar cakupan dan berisiko mengubah alur yang tidak terkait.
+- Workflow diperbaiki agar ESLint hanya memeriksa halaman CBT yang disentuh dan mengecualikan empat aturan baseline yang sudah menggagalkan file lama (`no-explicit-any`, `set-state-in-effect`, `purity`, `no-unused-vars`). Aturan ESLint lainnya tetap aktif pada file tersebut. TypeScript dan test suite tetap menjadi gate berikutnya.
+- Perubahan workflow ini belum menghasilkan run baru saat arsip diperbarui. Karena itu TypeScript, test suite, build, dan smoke test tetap berstatus belum terverifikasi.
