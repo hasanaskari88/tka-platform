@@ -148,3 +148,8 @@ Sandbox Vercel tidak berhasil dibuat (API menolak image yang dicoba dan kemudian
 Dua CI run untuk commit `12317dfd6e334da4dbf7f72dd3f4a6b0e52f005f` selesai dengan job `success`: instalasi dependensi, regression polling, ESLint target (0 error/10 warning), TypeScript, visual math, visual math V2, Grisan question sync (26 assertions), dan Next.js production build lulus. Test AI question contract tetap gagal pada assertion topik Grade 6 IPAS yang tidak berkaitan dengan perubahan CBT; langkah ini non-blocking tetapi kegagalannya dicatat secara eksplisit. Build sukses dengan peringatan prerender `cookies()` pada beberapa route admin dan deprecation `url.parse`. Belum ada browser E2E maupun uji beban Production.
 
 **Status Batch 1: lolos validasi kode/TypeScript/build, belum diuji browser nyata, belum merge/deploy.** Tetap menunggu pemeriksaan perilaku pada browser non-production sebelum dipertimbangkan untuk digabung.
+
+
+### Pembaruan status CI terbaru — run #37
+
+Pada commit arsip terbaru `313339cecd6fb2abb604f4c37d8f348105e2e518`, workflow run #37 (ID `51896084205`) selesai dengan job `success`. Regression check CBT, ESLint (0 error/10 warning), TypeScript, kedua test visual math, Grisan question sync (26 assertions), dan Next.js production build lulus. AI question contract tetap memiliki assertion failure baseline Grade 6 IPAS dan berstatus non-blocking, bukan lulus. Browser E2E dan uji beban Production belum dilakukan. Status Batch 1 tetap: lolos validasi kode/build, belum browser-tested, belum merge/deploy.
