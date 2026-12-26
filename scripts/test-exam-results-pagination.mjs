@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  buildAnswerImageCursorFilter,
   buildExamSessionCursorFilter,
+  fetchAllAnswerImagesByCursor,
   fetchAllByExamSessionCursor,
   fetchRowsInChunks,
 } from '../lib/exams/paginate-exam-results.ts'
@@ -146,5 +148,99 @@ test('builds the exact PostgREST keyset disjunction and omits it on the first pa
   assert.equal(
     buildExamSessionCursorFilter(cursor),
     'created_at.lt.2026-12-26T10:00:00.123+00:00,and(created_at.eq.2026-12-26T10:00:00.123+00:00,id.lt.123e4567-e89b-12d3-a456-426614174000)'
+  )
+})
+
+
+const imageRow = (id, created_at = '2026-12-26T10:00:00.000Z') => ({
+  id,
+  created_at,
+  session_id: 'session-1',
+  question_id: 'question-1',
+  storage_path: `photos/${id}.jpg`,
+})
+
+test('answer-image keyset pagination collects all rows across pages', async () => {
+  const pages = [
+    [imageRow('a'), imageRow('b')],
+    [imageRow('c'), imageRow('d')],
+    [imageRow('e')],
+  ]
+  const cursors = []
+  const result = await fetchAllAnswerImagesByCursor(async (cursor, limit) => {
+    cursors.push({ cursor, limit })
+    return { data: pages[cursors.length - 1] || [], error: null }
+  }, 2)
+
+  assert.deepEqual(result.map((item) => item.id), ['a', 'b', 'c', 'd', 'e'])
+  assert.deepEqual(cursors[1], {
+    cursor: { created_at: imageRow('b').created_at, id: 'b' },
+    limit: 2,
+  })
+})
+
+test('answer-image pagination uses ID tie-break for equal timestamps', async () => {
+  const timestamp = '2026-12-26T10:00:00.000Z'
+  const pages = [[imageRow('a', timestamp), imageRow('b', timestamp)], [imageRow('c', timestamp)]]
+  const cursors = []
+  const result = await fetchAllAnswerImagesByCursor(async (cursor) => {
+    cursors.push(cursor)
+    return { data: pages[cursors.length - 1] || [], error: null }
+  }, 2)
+
+  assert.deepEqual(result.map((item) => item.id), ['a', 'b', 'c'])
+  assert.deepEqual(cursors[1], { created_at: timestamp, id: 'b' })
+})
+
+test('answer-image pagination requests an empty final page for exact multiples', async () => {
+  let calls = 0
+  const result = await fetchAllAnswerImagesByCursor(async () => {
+    calls += 1
+    if (calls === 1) return { data: [imageRow('a'), imageRow('b')], error: null }
+    if (calls === 2) return { data: [imageRow('c'), imageRow('d')], error: null }
+    return { data: [], error: null }
+  }, 2)
+
+  assert.equal(result.length, 4)
+  assert.equal(calls, 3)
+})
+
+test('answer-image pagination fails closed on later page errors', async () => {
+  const failure = new Error('answer image query failed')
+  let calls = 0
+  await assert.rejects(
+    () => fetchAllAnswerImagesByCursor(async () => {
+      calls += 1
+      return calls === 1
+        ? { data: [imageRow('a'), imageRow('b')], error: null }
+        : { data: null, error: failure }
+    }, 2),
+    (error) => error === failure
+  )
+})
+
+test('answer-image pagination rejects missing cursors and invalid page sizes', async () => {
+  await assert.rejects(
+    () => fetchAllAnswerImagesByCursor(async () => ({
+      data: [{ id: 'x', created_at: null }],
+      error: null,
+    })),
+    /missing its pagination cursor/
+  )
+  await assert.rejects(
+    () => fetchAllAnswerImagesByCursor(async () => ({ data: [], error: null }), 0),
+    RangeError
+  )
+})
+
+test('builds exact ascending PostgREST answer-image cursor filter', () => {
+  const cursor = {
+    created_at: '2026-12-26T10:00:00.123+00:00',
+    id: '123e4567-e89b-12d3-a456-426614174000',
+  }
+  assert.equal(buildAnswerImageCursorFilter(null), null)
+  assert.equal(
+    buildAnswerImageCursorFilter(cursor),
+    'created_at.gt.2026-12-26T10:00:00.123+00:00,and(created_at.eq.2026-12-26T10:00:00.123+00:00,id.gt.123e4567-e89b-12d3-a456-426614174000)'
   )
 })
