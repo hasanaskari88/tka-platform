@@ -2176,7 +2176,7 @@ const handleSaveAllQuestionScores = async () => {
               <span>🎯 Analisis Soal Detail</span>
             </Link>
             <Link
-              href="/admin"
+              href="/admin/bank-soal"
               className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium rounded-lg transition-colors"
             >
               ← Kembali

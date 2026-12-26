@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Users, ClipboardList, BookOpen, Megaphone, FileText, BarChart3, GraduationCap, Dumbbell, Trophy, ClipboardCheck, ArrowUpRight, Layers3, Newspaper, LogOut, UserRound, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, Wrench } from 'lucide-react'
+import { Users, ClipboardList, BookOpen, Megaphone, FileText, BarChart3, GraduationCap, Dumbbell, Trophy, ClipboardCheck, ArrowUpRight, Layers3, Newspaper, LogOut, UserRound, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import PublicationNotifications from '@/components/history/PublicationNotifications'
 import { dedupeBrowserRequest, readMemoryCache, writeMemoryCache, deleteMemoryCachePrefix } from '@/lib/browser-cache'
@@ -324,7 +324,7 @@ export default function AdminDashboardPage() {
     if(!student||(rankClass!=='ALL'&&student.class_code!==rankClass))return false
     if(rankExam&&r.exam_id!==rankExam)return false
     if(rankType==='EXAM')return false
-    if(rankType==='PRACTICE'&&meta?.target_mode==='EXAM_ONLY')return false
+    if(rankType==='PRACTICE'&&(meta?.target_mode==='EXAM_ONLY'||meta?.target_mode==='CBT_ONLY'))return false
     if(['QUIZ','FLASHCARD','MAZE_GAME'].includes(rankType)&&meta?.activity_type!==rankType)return false
     return true
   })
@@ -337,7 +337,7 @@ export default function AdminDashboardPage() {
     if(rankExam&&r.exam_id!==rankExam)return false
     if(rankType==='QUIZ'||rankType==='FLASHCARD'||rankType==='MAZE_GAME')return false
     if(rankType==='EXAM'&&meta?.target_mode==='PRACTICE_ONLY')return false
-    if(rankType==='PRACTICE'&&meta?.target_mode==='EXAM_ONLY')return false
+    if(rankType==='PRACTICE'&&(meta?.target_mode==='EXAM_ONLY'||meta?.target_mode==='CBT_ONLY'))return false
     return true
   })
   const bestScores=new Map<string,number>()
@@ -388,7 +388,7 @@ export default function AdminDashboardPage() {
   // "Dimulai" berarti ada baris sesi/attempt, bukan sekadar halaman dibuka.
   const packageAnalytics=examMeta.map(meta=>{
     const examSessions=analyticsExamRows.filter(row=>row.exam_id===meta.id&&meta.target_mode!=='PRACTICE_ONLY')
-    const practiceAttempts=analyticsPracticeRows.filter(row=>row.exam_id===meta.id&&meta.target_mode!=='EXAM_ONLY')
+    const practiceAttempts=analyticsPracticeRows.filter(row=>row.exam_id===meta.id&&meta.target_mode!=='EXAM_ONLY'&&meta.target_mode!=='CBT_ONLY')
     const completedExam=examSessions.filter(row=>row.status==='completed')
     const completedPractice=practiceAttempts.filter(row=>row.status==='completed')
     const examStudents=new Set(examSessions.map(row=>row.user_id).filter(Boolean))
@@ -455,13 +455,13 @@ export default function AdminDashboardPage() {
           <p className="text-[10px] leading-relaxed text-indigo-100 md:text-[11px]">Satu tempat untuk mengelola soal, materi, peserta, dan hasil belajar.</p>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-5 md:p-4">
-        <Link href="/admin/bank-soal" className="group flex items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-3 text-xs font-bold text-indigo-800 transition hover:border-indigo-300 hover:bg-indigo-100"><span className="rounded-lg bg-white p-2 text-indigo-600 shadow-sm"><ClipboardList size={18}/></span><span>Bank Soal & Ujian<span className="block pt-1 text-[10px] font-medium text-indigo-600">Buat dan kelola soal</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
-        <Link href="/admin/raport" className="group flex items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"><span className="rounded-lg bg-white p-2 text-emerald-600 shadow-sm"><FileText size={18}/></span><span>Olah Nilai & Raport<span className="block pt-1 text-[10px] font-medium text-emerald-600">Raport & sertifikat</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
-        <Link href="/admin/rekap-nilai" className="group flex items-center gap-3 rounded-xl border border-cyan-100 bg-cyan-50 px-3 py-3 text-xs font-bold text-cyan-800 transition hover:border-cyan-300 hover:bg-cyan-100"><span className="rounded-lg bg-white p-2 text-cyan-600 shadow-sm"><BarChart3 size={18}/></span><span>Rekap Nilai<span className="block pt-1 text-[10px] font-medium text-cyan-700">Ujian & latihan per paket</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
-        <Link href="/admin/users" className="group flex items-center gap-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-800 transition hover:bg-amber-100"><span className="rounded-lg bg-white p-2 text-amber-600 shadow-sm"><Users size={18}/></span><span>Data Peserta<span className="block pt-1 text-[10px] font-medium text-amber-700">Kelola siswa</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
-        <Link href="/admin/konten" className="group flex items-center gap-3 rounded-xl border border-pink-100 bg-pink-50 px-3 py-3 text-xs font-bold text-pink-800 transition hover:bg-pink-100"><span className="rounded-lg bg-white p-2 text-pink-600 shadow-sm"><Newspaper size={18}/></span><span>Konten & Informasi<span className="block pt-1 text-[10px] font-medium text-pink-700">Materi, pengumuman</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
-        <Link href="/maintenance" className="group flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100"><span className="rounded-lg bg-white p-2 text-amber-700 shadow-sm"><Wrench size={18}/></span><span>Maintenance<span className="block pt-1 text-[10px] font-medium text-amber-700">Kontrol pemeliharaan</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+      <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-5 md:p-4">
+        <Link href="/admin/bank-soal" className="group flex min-h-[68px] min-w-0 items-center gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50 px-2.5 py-2.5 text-xs font-bold text-indigo-800 sm:gap-3 sm:px-3 transition hover:border-indigo-300 hover:bg-indigo-100"><span className="rounded-lg bg-white p-1.5 text-indigo-600 shadow-sm sm:p-2"><ClipboardList size={16}/></span><span className="min-w-0 flex-1">Bank Soal & Ujian<span className="block pt-1 text-[10px] font-medium text-indigo-600">Buat dan kelola soal</span></span><ArrowUpRight size={13} className="shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+        <Link href="/admin/raport" className="group flex min-h-[68px] min-w-0 items-center gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50 px-2.5 py-2.5 text-xs font-bold text-emerald-800 sm:gap-3 sm:px-3 transition hover:bg-emerald-100"><span className="rounded-lg bg-white p-1.5 text-emerald-600 shadow-sm sm:p-2"><FileText size={16}/></span><span className="min-w-0 flex-1">Olah Nilai & Raport<span className="block pt-1 text-[10px] font-medium text-emerald-600">Raport & sertifikat</span></span><ArrowUpRight size={13} className="shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+        <Link href="/admin/rekap-nilai" className="group flex min-h-[68px] min-w-0 items-center gap-2.5 rounded-xl border border-cyan-100 bg-cyan-50 px-2.5 py-2.5 text-xs font-bold text-cyan-800 sm:gap-3 sm:px-3 transition hover:border-cyan-300 hover:bg-cyan-100"><span className="rounded-lg bg-white p-1.5 text-cyan-600 shadow-sm sm:p-2"><BarChart3 size={16}/></span><span className="min-w-0 flex-1">Rekap Nilai<span className="block pt-1 text-[10px] font-medium text-cyan-700">Ujian & latihan per paket</span></span><ArrowUpRight size={13} className="shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+        <Link href="/admin/users" className="group flex min-h-[68px] min-w-0 items-center gap-2.5 rounded-xl border border-amber-100 bg-amber-50 px-2.5 py-2.5 text-xs font-bold text-amber-800 sm:gap-3 sm:px-3 transition hover:bg-amber-100"><span className="rounded-lg bg-white p-1.5 text-amber-600 shadow-sm sm:p-2"><Users size={16}/></span><span className="min-w-0 flex-1">Data Peserta<span className="block pt-1 text-[10px] font-medium text-amber-700">Kelola siswa</span></span><ArrowUpRight size={13} className="shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+        <Link href="/admin/konten" className="group flex min-h-[68px] min-w-0 items-center gap-2.5 rounded-xl border border-pink-100 bg-pink-50 px-2.5 py-2.5 text-xs font-bold text-pink-800 sm:gap-3 sm:px-3 transition hover:bg-pink-100"><span className="rounded-lg bg-white p-1.5 text-pink-600 shadow-sm sm:p-2"><Newspaper size={16}/></span><span className="min-w-0 flex-1">Konten & Informasi<span className="block pt-1 text-[10px] font-medium text-pink-700">Materi, pengumuman</span></span><ArrowUpRight size={13} className="shrink-0 opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+        
       </div>
     </header>
     {warning&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</div>}

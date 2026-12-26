@@ -1,0 +1,54 @@
+name: Navigation flow regression
+
+on:
+  push:
+    branches:
+      - fix/navigation-links-2026-12-26
+    paths:
+      - 'app/page.tsx'
+      - 'app/exam/[id]/page.tsx'
+      - 'app/exams/page.tsx'
+      - 'app/admin/page.tsx'
+      - 'app/admin/layout.tsx'
+      - 'components/admin/AdminSidebar.tsx'
+      - 'app/admin/exam/[id]/page.tsx'
+      - 'app/admin/rekap-nilai/page.tsx'
+      - 'app/api/admin/rekap-nilai/route.ts'
+      - 'app/admin/practice/page.tsx'
+      - 'app/admin/bank-soal/page.tsx'
+      - 'app/admin/exams/[id]/questions/page.tsx'
+      - 'app/admin/exam/[id]/results/page.tsx'
+      - 'app/admin/exam/[id]/monitor/page.tsx'
+      - 'scripts/test-admin-navigation.cjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'proxy.ts'
+      - '.github/workflows/navigation-flow-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: navigation-flow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:admin-navigation
+      - run: npx tsc --noEmit
+      - name: Lint changed navigation files
+        run: >-
+          npx eslint
+          app/exams/page.tsx
+          components/admin/AdminSidebar.tsx
+          scripts/test-admin-navigation.cjs
+      - run: npm run build

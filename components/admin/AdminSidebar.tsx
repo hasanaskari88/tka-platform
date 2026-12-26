@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ClipboardList, Megaphone, Users, Gamepad2, FileText, Settings2, ChevronLeft, Menu, ExternalLink, BarChart3, Sparkles, Images, BookOpen, Pin } from 'lucide-react'
+import { LayoutDashboard, ClipboardList, Megaphone, Users, Gamepad2, FileText, Settings2, ChevronLeft, Menu, ExternalLink, BarChart3, Sparkles, Images, BookOpen, Pin, Wrench } from 'lucide-react'
 
 const menuItems = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard', group: 'UTAMA' },
@@ -21,10 +21,12 @@ const menuItems = [
   { href: '/admin/pusat-layanan', icon: Images, label: 'Layanan AI & Media', group: 'PENGATURAN' },
 ]
 
-export default function AdminSidebar() {
+export default function AdminSidebar({ showOperatorTools = false }: { showOperatorTools?: boolean }) {
   const pathname = usePathname()
+  const visibleMenuItems = showOperatorTools
+    ? [...menuItems, { href: '/operator/maintenance', icon: Wrench, label: 'Pemeliharaan Sistem', group: 'OPERASIONAL' }]
+    : menuItems
   const [collapsed, setCollapsed] = useState(false)
-  let previousGroup = ''
 
   return (
     <aside className={`z-30 shrink-0 border-b border-slate-200 bg-white p-2 shadow-sm transition-[width] duration-200 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r md:p-2 ${collapsed ? 'md:w-16' : 'md:w-52'}`}>
@@ -38,10 +40,9 @@ export default function AdminSidebar() {
         </button>
       </div>
       <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-1">
-        {menuItems.map((item) => {
+        {visibleMenuItems.map((item, index) => {
           const active = item.href === '/admin' ? pathname === '/admin' : pathname === item.href || pathname.startsWith(item.href + '/')
-          const showGroup = item.group !== previousGroup
-          previousGroup = item.group
+          const showGroup = index === 0 || visibleMenuItems[index - 1]?.group !== item.group
           return <div key={item.href} className="min-w-0">
             {showGroup && <p className={`mb-1 mt-3 hidden px-2 text-[9px] font-black tracking-[0.12em] text-slate-400 md:block ${collapsed ? 'md:hidden' : ''}`}>{item.group}</p>}
             <Link href={item.href} title={item.label} aria-current={active ? 'page' : undefined} className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2.5 text-xs font-semibold transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'} ${collapsed ? 'md:justify-center md:px-1.5' : ''}`}>

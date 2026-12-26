@@ -143,7 +143,7 @@ function MonitorContent() {
       if (examError || !examData) {
         if (examError) console.error('Gagal memuat data ujian monitor:', examError)
         alert('Ujian tidak ditemukan atau tidak dapat diakses!')
-        router.push('/admin')
+        router.push('/admin/bank-soal')
         return
       }
 
@@ -368,7 +368,7 @@ function MonitorContent() {
   }, [examId])
 
   useEffect(() => {
-    if (!autoRefresh) return
+    if (!autoRefresh || realtimeStatus === 'connected') return
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') void fetchData(false)
     }
@@ -378,7 +378,7 @@ function MonitorContent() {
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', refreshIfVisible)
     }
-  }, [examId, autoRefresh])
+  }, [examId, autoRefresh, realtimeStatus])
 
   // Map Profile
   const profileMap = new Map()
@@ -1024,7 +1024,7 @@ function MonitorContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/admin" className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition-colors hover:bg-slate-700">← Dashboard</Link>
+            <Link href="/admin/bank-soal" className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition-colors hover:bg-slate-700">← Bank Soal & Ujian</Link>
             <button
               onClick={() => setAutoRefresh(!autoRefresh)}
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all border ${

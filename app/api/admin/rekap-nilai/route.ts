@@ -36,11 +36,9 @@ export async function GET() {
     const [students, exams, settings] = await Promise.all([
       fetchAll(() => adminClient.from('profiles')
         .select('id,full_name,username,class_code')
-        .eq('role', 'student')
-        .order('full_name')),
+        .eq('role', 'student')),
       fetchAll(() => adminClient.from('exams')
-        .select('id,title,subtest,target_mode,activity_type')
-        .order('title')),
+        .select('id,title,subtest,target_mode,activity_type')),
       adminClient.from('school_document_settings').select('kkm').eq('id', 'primary').maybeSingle(),
     ])
 
