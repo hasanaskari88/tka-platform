@@ -9,7 +9,7 @@ import RichTextEditor from '@/components/editor/RichTextEditor'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
 import { sendStudentPublications } from '@/lib/publications/service'
-import { fetchAllByExamSessionCursor, fetchRowsInChunks } from '@/lib/exams/paginate-exam-results'
+import { buildExamSessionCursorFilter, fetchAllByExamSessionCursor, fetchRowsInChunks } from '@/lib/exams/paginate-exam-results'
 
 // 🖼️ KOMPONEN SMART LOGO BERBASIS REACT STATE
 function SmartLogo({
@@ -438,11 +438,8 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
         .order('id', { ascending: false })
         .limit(pageSize)
 
-      if (cursor) {
-        query = query.or(
-          `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`
-        )
-      }
+      const cursorFilter = buildExamSessionCursorFilter(cursor)
+      if (cursorFilter) query = query.or(cursorFilter)
 
       return query
     }, 500).catch((error: unknown) => {
