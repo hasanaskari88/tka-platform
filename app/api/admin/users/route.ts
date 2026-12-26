@@ -60,6 +60,7 @@ export async function POST(req: Request) {
         ? body.classCode.trim().toUpperCase()
         : ''
     const password = typeof body.password === 'string' ? body.password : ''
+    const role = body.role
 
     if (!USERNAME_PATTERN.test(username)) {
       return NextResponse.json(
@@ -212,7 +213,6 @@ export async function PUT(req: Request) {
       typeof body.classCode === 'string'
         ? body.classCode.trim().toUpperCase()
         : ''
-    const role = body.role
     const newPassword =
       typeof body.newPassword === 'string' ? body.newPassword : ''
 
