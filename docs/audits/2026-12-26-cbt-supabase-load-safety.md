@@ -178,3 +178,8 @@ Commit yang diuji: `12317dfd6e334da4dbf7f72dd3f4a6b0e52f005f`. Dua workflow run 
 - `npm run build`: lulus, Next.js compiled successfully. Build mengeluarkan peringatan runtime prerender `cookies()` pada route admin dan deprecation warning `url.parse`; tidak ada kegagalan build. Peringatan ini berada di luar file perubahan Batch 1.
 
 Kesimpulan: validasi kode untuk perubahan Batch 1 lulus, TypeScript dan production build lulus. Test kurikulum yang tidak terkait tetap gagal dan dicatat. ESLint menyisakan 10 warning. Tidak ada browser end-to-end test atau uji beban ke Supabase Production. Tidak ada merge/deployment dan `main`/website live tetap tidak berubah.
+
+
+### Verifikasi ulang setelah arsip diperbarui — run #37
+
+Commit dokumentasi terbaru `313339cecd6fb2abb604f4c37d8f348105e2e518` memicu GitHub Actions run #37 (ID `51896084205`), job selesai dengan status `success`. Seluruh langkah blocking lulus: instalasi dependensi, regression check CBT, ESLint target (0 error/10 warning), TypeScript, visual math, visual math V2, Grisan question sync (26 assertions), dan Next.js production build. Langkah AI question contract tetap menghasilkan assertion failure Grade 6 IPAS, tetapi ditandai `continue-on-error`; tidak dihitung sebagai test lulus. Build menampilkan peringatan prerender `cookies()` pada route admin dan deprecation `punycode`, tanpa menggagalkan build. Ini mengonfirmasi ulang hasil validasi kode/build pada commit dokumentasi terbaru, bukan browser E2E atau uji beban.
