@@ -1,0 +1,57 @@
+name: Batch 27 exam results pagination QA
+
+on:
+  push:
+    branches:
+      - batch-27-exam-results-pagination
+    paths:
+      - 'app/admin/exam/[id]/results/page.tsx'
+      - 'lib/exams/paginate-exam-results.ts'
+      - 'scripts/test-exam-results-pagination.mjs'
+      - 'scripts/test-exam-results-pagination-contract.cjs'
+      - '.github/workflows/batch-27-qa.yml'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-27-exam-results-pagination-qa
+  cancel-in-progress: true
+
+jobs:
+  exam-results-pagination-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Batch 27
+        uses: actions/checkout@v4
+        with:
+          ref: batch-27-exam-results-pagination
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Exam results pagination source contract
+        run: node scripts/test-exam-results-pagination-contract.cjs
+      - name: Exam results pagination runtime tests
+        run: node --experimental-strip-types --test scripts/test-exam-results-pagination.mjs
+      - name: Lint new pagination helper
+        run: npx eslint lib/exams/paginate-exam-results.ts
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
+      - name: Production-mode build with isolated placeholder configuration
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: ci-placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-test-service-role-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
