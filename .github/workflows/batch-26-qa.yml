@@ -1,0 +1,57 @@
+name: Batch 26 report history pagination QA
+
+on:
+  push:
+    branches:
+      - batch-26-report-history-pagination
+    paths:
+      - 'app/admin/raport/page.tsx'
+      - 'lib/reports/fetch-all-pages.ts'
+      - 'scripts/test-report-pagination.mjs'
+      - 'scripts/test-report-pagination-contract.cjs'
+      - '.github/workflows/batch-26-qa.yml'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-26-report-pagination-qa
+  cancel-in-progress: true
+
+jobs:
+  report-pagination-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Batch 26
+        uses: actions/checkout@v4
+        with:
+          ref: batch-26-report-history-pagination
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Report pagination source contract
+        run: node scripts/test-report-pagination-contract.cjs
+      - name: Report pagination runtime tests
+        run: node --experimental-strip-types --test scripts/test-report-pagination.mjs
+      - name: Lint new pagination helper
+        run: npx eslint lib/reports/fetch-all-pages.ts
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
+      - name: Production-mode build with isolated placeholder configuration
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: ci-placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-test-service-role-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
