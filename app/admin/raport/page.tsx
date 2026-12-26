@@ -75,7 +75,10 @@ export default function AdminReportPage(){
     ])
     const teacherAccountsResult=await fetchAllPages((from,to)=>db.from('profiles').select('id,full_name,username').in('role',['teacher','admin']).order('full_name').order('id').range(from,to))
     if(!active)return
+    const addWarning=(message:string)=>setWarning(old=>old?old+' '+message:message)
     setTeacherAccounts((teacherAccountsResult.data||[]) as {id:string;full_name:string|null;username:string|null}[])
+    if(e.error)addWarning('Daftar paket ujian/latihan belum lengkap. Periksa akses data paket.')
+    if(teacherAccountsResult.error)addWarning('Daftar akun guru/admin belum lengkap. Periksa akses data penerima.')
     if(p.error)throw p.error
     // Kelas ampuan hanya menjadi filter awal. Coba baca penugasan yang
     // terhubung ke akun; jika kolom relasi belum tersedia, gunakan class_code profil.
@@ -95,8 +98,8 @@ export default function AdminReportPage(){
     setAssignedClassCodes(initialAssignedClasses)
     if(initialAssignedClasses.length===1)setClassFilter(initialAssignedClasses[0])
     else if(initialAssignedClasses.length>1)setClassFilter('ASSIGNED')
-    if(pr.error||es.error)setWarning('Sebagian riwayat belum dapat dimuat. Periksa detail akses dan kolom tabel di Supabase.')
-    if(people.error)setWarning(old=>old?old+' Daftar penandatangan menunggu migration Supabase.':'Daftar penandatangan belum tersedia. Migration tabel guru/kepala sekolah perlu diterapkan.')
+    if(pr.error||es.error)addWarning('Sebagian riwayat belum dapat dimuat. Periksa detail akses dan kolom tabel di Supabase.')
+    if(people.error)addWarning('Daftar penandatangan belum tersedia. Migration tabel guru/kepala sekolah perlu diterapkan.')
     const studentRows=(p.data||[]) as Student[]
     const examMap=new Map((e.data||[]).map((x:any)=>[x.id,x]))
     const best=new Map<string,ResultRow>()
