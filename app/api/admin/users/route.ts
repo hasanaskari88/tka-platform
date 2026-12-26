@@ -244,32 +244,9 @@ export async function PUT(req: Request) {
       )
     }
 
-    const { data: updatedProfile, error: profileError } = await authorization.auth.adminClient
-      .from('profiles')
-      .update({
-        full_name: fullName,
-        class_code: classCode,
-      })
-      .eq('id', userId)
-      .select('id')
-      .maybeSingle()
-
-    if (profileError) {
-      return NextResponse.json(
-        { error: profileError.message },
-        { status: 400 }
-      )
-    }
-
-    if (!updatedProfile) {
-      return NextResponse.json(
-        { error: 'Data profil pengguna tidak ditemukan.' },
-        { status: 404 }
-      )
-    }
+    const normalizedPassword = newPassword.trim()
 
     if (newPassword) {
-      const normalizedPassword = newPassword.trim()
       const { error: passwordError } =
         await authorization.auth.adminClient.auth.admin.updateUserById(userId, {
           password: normalizedPassword,
@@ -278,31 +255,56 @@ export async function PUT(req: Request) {
       if (passwordError) {
         return NextResponse.json(
           {
-            error: `Profil berhasil diperbarui, tetapi password login gagal diubah: ${passwordError.message}`,
+            error: `Password login gagal diubah: ${passwordError.message}. Data profil belum diubah.`,
           },
           { status: 400 }
         )
       }
+    }
 
-      const { data: credentialProfile, error: credentialSyncError } =
-        await authorization.auth.adminClient
-          .from('profiles')
-          .update({ plain_password: normalizedPassword })
-          .eq('id', userId)
-          .select('id')
-          .maybeSingle()
+    const updates: {
+      full_name: string
+      class_code: string
+      plain_password?: string
+    } = {
+      full_name: fullName,
+      class_code: classCode,
+    }
 
-      if (credentialSyncError || !credentialProfile) {
-        console.error('Admin password changed but card credential sync failed:', credentialSyncError)
+    if (newPassword) updates.plain_password = normalizedPassword
+
+    const { data: updatedProfile, error: profileError } =
+      await authorization.auth.adminClient
+        .from('profiles')
+        .update(updates)
+        .eq('id', userId)
+        .select('id')
+        .maybeSingle()
+
+    if (profileError || !updatedProfile) {
+      if (newPassword) {
+        console.error('Admin Auth password changed but profile sync failed:', profileError)
         return NextResponse.json(
           {
             error:
-              'Password login berhasil diubah, tetapi sinkronisasi kartu siswa belum berhasil. Ulangi penyimpanan password yang sama agar kartu siswa ikut diperbarui.',
+              'Password login berhasil diubah, tetapi data profil/kartu siswa belum tersinkron. Ulangi penyimpanan dengan password yang sama agar seluruh data ikut diperbarui.',
             partial: true,
           },
           { status: 503 }
         )
       }
+
+      if (profileError) {
+        return NextResponse.json(
+          { error: profileError.message },
+          { status: 400 }
+        )
+      }
+
+      return NextResponse.json(
+        { error: 'Data profil pengguna tidak ditemukan.' },
+        { status: 404 }
+      )
     }
 
     return NextResponse.json({
