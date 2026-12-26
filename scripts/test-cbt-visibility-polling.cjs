@@ -22,8 +22,10 @@ for (const [pattern, message] of [
   [/\.abortSignal\(controller\.signal\)/, 'status query must retain its abort timeout'],
   [/Math\.min\(retryDelayMs \* 2, 120000\)/, 'status query must retain bounded retry backoff'],
   [/sessionCompletedRef\.current = true/, 'completed-session handling must remain intact'],
+  [/if \(cancelled \|\| sessionCompletedRef\.current \|\| inFlight \|\| document\.visibilityState !== 'visible'\) return/, 'completed sessions must not start another status request'],
 ]) assert.match(statusBlock, pattern, message)
 assert.match(statusBlock, /refreshWhenIdle = false\s*if \(timer !== null\)/, 'status polling must clear stale refresh requests before starting a visible refresh')
+assert.match(statusBlock, /const handleVisibilityChange = \(\) => \{\s*if \(cancelled \|\| sessionCompletedRef\.current\) return/, 'completed sessions must ignore later visibility events')
 
 for (const [pattern, message] of [
   [/document\.visibilityState !== 'visible'/, 'proctor config must not query while hidden'],
