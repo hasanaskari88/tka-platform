@@ -34,7 +34,7 @@ function BankSoalManagementContent() {
   const [endTime, setEndTime] = useState('')
   const [useSchedule, setUseSchedule] = useState(false)
   const [isPublished, setIsPublished] = useState(true)
-  const [targetMode, setTargetMode] = useState<'BOTH' | 'EXAM_ONLY' | 'PRACTICE_ONLY'>('BOTH')
+  const [targetMode, setTargetMode] = useState<'BOTH' | 'CBT_ONLY' | 'PRACTICE_ONLY'>('BOTH')
 
   // State Toggle Pengaturan CBT
   const [shuffleQuestions, setShuffleQuestions] = useState(true)
@@ -346,7 +346,7 @@ function BankSoalManagementContent() {
     setDuration(exam.duration_minutes || 15)
     setExamToken(exam.token || exam.token_code || '')
     setIsPublished(exam.is_published ?? true)
-    setTargetMode(exam.show_results === false ? 'EXAM_ONLY' : (exam.target_mode || 'BOTH'))
+    setTargetMode(exam.target_mode === 'EXAM_ONLY' || exam.target_mode === 'CBT_ONLY' ? 'CBT_ONLY' : (exam.target_mode || 'BOTH'))
     setShuffleQuestions(exam.shuffle_questions ?? true)
     setShuffleOptions(exam.shuffle_options ?? true)
     setShowResults(exam.show_results ?? true)
@@ -397,7 +397,7 @@ function BankSoalManagementContent() {
       start_time: useSchedule ? jakartaDateTimeToIso(startTime) : null,
       end_time: useSchedule ? jakartaDateTimeToIso(endTime) : null,
       is_published: isPublished,
-      target_mode: showResults ? targetMode : 'EXAM_ONLY',
+      target_mode: targetMode,
       shuffle_questions: shuffleQuestions,
       shuffle_options: shuffleOptions,
       show_results: showResults,
@@ -552,7 +552,7 @@ const handleQuickExamAuthorSave = async (examId: string) => {
           shuffle_options: exam.shuffle_options ?? true,
           show_results: exam.show_results ?? true,
           show_explanations: exam.show_explanations ?? true,
-          target_mode: exam.show_results === false ? 'EXAM_ONLY' : (exam.target_mode || 'BOTH'),
+          target_mode: (exam.target_mode === 'EXAM_ONLY' || exam.target_mode === 'CBT_ONLY') ? 'CBT_ONLY' : (exam.target_mode || 'BOTH'),
           activity_type: exam.activity_type || 'QUIZ',
           created_by: user.id,
           author_display_name: exam.author_display_name || null,
@@ -938,19 +938,18 @@ const handleQuickExamAuthorSave = async (examId: string) => {
                     Mode Peruntukan
                   </label>
                   <select
-                    value={showResults ? targetMode : 'EXAM_ONLY'}
+                    value={targetMode}
                     onChange={(e: any) => setTargetMode(e.target.value)}
-                    disabled={!showResults}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-indigo-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600"
                     suppressHydrationWarning
                   >
                     <option value="BOTH">🌐 Keduanya (CBT & Latihan)</option>
-                    <option value="EXAM_ONLY">🎯 Hanya Ujian Resmi (CBT)</option>
+                    <option value="CBT_ONLY">🎯 Hanya Ujian Resmi (CBT)</option>
                     <option value="PRACTICE_ONLY">🎮 Hanya Latihan Mandiri</option>
                   </select>
                   {!showResults && (
                     <p className="mt-1 text-[10px] font-medium text-amber-700">
-                      Nilai disembunyikan: paket otomatis dikunci untuk CBT saja.
+                      Pengaturan mode tetap terpisah dari tampilan nilai.
                     </p>
                   )}
                 </div>
@@ -1083,7 +1082,6 @@ const handleQuickExamAuthorSave = async (examId: string) => {
                     onChange={(e) => {
                       const checked = e.target.checked
                       setShowResults(checked)
-                      if (!checked) setTargetMode('EXAM_ONLY')
                     }}
                     className="rounded text-indigo-600"
                     suppressHydrationWarning

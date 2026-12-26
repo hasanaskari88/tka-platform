@@ -324,7 +324,7 @@ export default function AdminDashboardPage() {
     if(!student||(rankClass!=='ALL'&&student.class_code!==rankClass))return false
     if(rankExam&&r.exam_id!==rankExam)return false
     if(rankType==='EXAM')return false
-    if(rankType==='PRACTICE'&&meta?.target_mode==='EXAM_ONLY')return false
+    if(rankType==='PRACTICE'&&(meta?.target_mode==='EXAM_ONLY'||meta?.target_mode==='CBT_ONLY'))return false
     if(['QUIZ','FLASHCARD','MAZE_GAME'].includes(rankType)&&meta?.activity_type!==rankType)return false
     return true
   })
@@ -337,7 +337,7 @@ export default function AdminDashboardPage() {
     if(rankExam&&r.exam_id!==rankExam)return false
     if(rankType==='QUIZ'||rankType==='FLASHCARD'||rankType==='MAZE_GAME')return false
     if(rankType==='EXAM'&&meta?.target_mode==='PRACTICE_ONLY')return false
-    if(rankType==='PRACTICE'&&meta?.target_mode==='EXAM_ONLY')return false
+    if(rankType==='PRACTICE'&&(meta?.target_mode==='EXAM_ONLY'||meta?.target_mode==='CBT_ONLY'))return false
     return true
   })
   const bestScores=new Map<string,number>()
@@ -388,7 +388,7 @@ export default function AdminDashboardPage() {
   // "Dimulai" berarti ada baris sesi/attempt, bukan sekadar halaman dibuka.
   const packageAnalytics=examMeta.map(meta=>{
     const examSessions=analyticsExamRows.filter(row=>row.exam_id===meta.id&&meta.target_mode!=='PRACTICE_ONLY')
-    const practiceAttempts=analyticsPracticeRows.filter(row=>row.exam_id===meta.id&&meta.target_mode!=='EXAM_ONLY')
+    const practiceAttempts=analyticsPracticeRows.filter(row=>row.exam_id===meta.id&&meta.target_mode!=='EXAM_ONLY'&&meta.target_mode!=='CBT_ONLY')
     const completedExam=examSessions.filter(row=>row.status==='completed')
     const completedPractice=practiceAttempts.filter(row=>row.status==='completed')
     const examStudents=new Set(examSessions.map(row=>row.user_id).filter(Boolean))
@@ -461,7 +461,7 @@ export default function AdminDashboardPage() {
         <Link href="/admin/rekap-nilai" className="group flex items-center gap-3 rounded-xl border border-cyan-100 bg-cyan-50 px-3 py-3 text-xs font-bold text-cyan-800 transition hover:border-cyan-300 hover:bg-cyan-100"><span className="rounded-lg bg-white p-2 text-cyan-600 shadow-sm"><BarChart3 size={18}/></span><span>Rekap Nilai<span className="block pt-1 text-[10px] font-medium text-cyan-700">Ujian & latihan per paket</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
         <Link href="/admin/users" className="group flex items-center gap-3 rounded-xl border border-amber-100 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-800 transition hover:bg-amber-100"><span className="rounded-lg bg-white p-2 text-amber-600 shadow-sm"><Users size={18}/></span><span>Data Peserta<span className="block pt-1 text-[10px] font-medium text-amber-700">Kelola siswa</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
         <Link href="/admin/konten" className="group flex items-center gap-3 rounded-xl border border-pink-100 bg-pink-50 px-3 py-3 text-xs font-bold text-pink-800 transition hover:bg-pink-100"><span className="rounded-lg bg-white p-2 text-pink-600 shadow-sm"><Newspaper size={18}/></span><span>Konten & Informasi<span className="block pt-1 text-[10px] font-medium text-pink-700">Materi, pengumuman</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
-        <Link href="/maintenance" className="group flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100"><span className="rounded-lg bg-white p-2 text-amber-700 shadow-sm"><Wrench size={18}/></span><span>Maintenance<span className="block pt-1 text-[10px] font-medium text-amber-700">Kontrol pemeliharaan</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
+        <Link href="/operator/maintenance" className="group flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-900 transition hover:border-amber-300 hover:bg-amber-100"><span className="rounded-lg bg-white p-2 text-amber-700 shadow-sm"><Wrench size={18}/></span><span>Maintenance<span className="block pt-1 text-[10px] font-medium text-amber-700">Kontrol pemeliharaan</span></span><ArrowUpRight size={14} className="ml-auto opacity-50 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"/></Link>
       </div>
     </header>
     {warning&&<div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</div>}

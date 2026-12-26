@@ -924,7 +924,7 @@ function AdminPracticeContent() {
         title: exam.title || '',
         subtest: exam.subtest || 'Matematika',
         description: exam.description || '',
-        target_mode: exam.target_mode || 'PRACTICE_ONLY',
+        target_mode: (exam.target_mode === 'EXAM_ONLY' ? 'CBT_ONLY' : exam.target_mode) || 'PRACTICE_ONLY',
         activity_type: exam.activity_type || 'QUIZ',
         is_published: exam.is_published ?? true,
       })
@@ -1163,7 +1163,7 @@ function AdminPracticeContent() {
                 label: '🎯 Khusus Latihan',
                 bg: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
               }
-              if (exam.target_mode === 'CBT_ONLY') {
+              if (exam.target_mode === 'CBT_ONLY' || exam.target_mode === 'EXAM_ONLY') {
                 targetBadge = {
                   label: '📝 Khusus Ujian CBT',
                   bg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
@@ -1377,8 +1377,8 @@ function AdminPracticeContent() {
                   onChange={(e) => setFormData({ ...formData, target_mode: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="PRACTICE_ONLY">🎯 Khusus Latihan Mandiri (/practice)</option>
-                  <option value="CBT_ONLY">📝 Khusus Ujian CBT (/)</option>
+                  <option value="PRACTICE_ONLY">🎯 Khusus Latihan Mandiri (/exams)</option>
+                  <option value="CBT_ONLY">📝 Khusus Ujian CBT (/exam)</option>
                   <option value="BOTH">🌐 Tampil di Kedua Halaman</option>
                 </select>
               </div>

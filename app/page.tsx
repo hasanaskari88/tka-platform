@@ -1012,7 +1012,7 @@ const filteredExams = useMemo(() => {
                 <span className="inline-flex rounded-full border-2 border-slate-900 bg-white/75 px-3 py-1 text-[10px] font-black tracking-widest">🎨 DUNIA CARTOON 3D PLAYFUL</span>
                 <h1 className="text-3xl font-black leading-tight sm:text-4xl">Petualangan Seru Belajar 3D TKA!</h1>
                 <p className="max-w-xl text-sm font-semibold leading-relaxed text-slate-800">Ayo belajar dengan gembira! Jelajahi materi, selesaikan tantangan, dan raih bintang prestasi.</p>
-                <Link href="/practice" className="cartoon3d-button inline-flex rounded-xl border-2 border-slate-900 bg-white px-4 py-2.5 text-xs font-black shadow-[0_5px_0_#172033] transition hover:-translate-y-1 hover:shadow-[0_8px_0_#172033] active:translate-y-1 active:shadow-[0_2px_0_#172033]">🚀 MULAI BELAJAR</Link>
+                <Link href="/exams" className="cartoon3d-button inline-flex rounded-xl border-2 border-slate-900 bg-white px-4 py-2.5 text-xs font-black shadow-[0_5px_0_#172033] transition hover:-translate-y-1 hover:shadow-[0_8px_0_#172033] active:translate-y-1 active:shadow-[0_2px_0_#172033]">🚀 MULAI BELAJAR</Link>
               </div>
               <div className="cartoon3d-stage relative mx-auto flex h-40 w-48 items-center justify-center sm:h-52 sm:w-60">
                 <div className="cartoon3d-cloud absolute right-1 top-1 text-5xl">☁️</div>
@@ -1029,7 +1029,7 @@ const filteredExams = useMemo(() => {
                 <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-extrabold uppercase tracking-wider ${themeDetails.badgeColor}`}>{themeDetails.badge}</span>
                 <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl lg:text-4xl">{themeDetails.title}</h1>
                 <p className={`max-w-xl text-sm leading-relaxed sm:text-base ${themeDetails.textMuted}`}>{themeDetails.subtitle}</p>
-                <Link href="/practice" className={`inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-black transition hover:-translate-y-1 active:translate-y-0.5 ${themeDetails.btnBg}`}>🚀 MULAI PETUALANGAN</Link>
+                <Link href="/exams" className={`inline-flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-black transition hover:-translate-y-1 active:translate-y-0.5 ${themeDetails.btnBg}`}>🚀 MULAI PETUALANGAN</Link>
               </div>
               <div className={`theme-story-art relative mx-auto flex h-36 w-36 items-center justify-center rounded-[2rem] border-4 text-7xl sm:h-44 sm:w-44 sm:text-8xl ${theme === 'space' ? 'border-indigo-950/30 bg-indigo-300/25 shadow-[0_10px_0_rgba(30,41,59,.3)]' : theme === 'jungle' ? 'border-emerald-950/30 bg-lime-300/30 shadow-[0_10px_0_rgba(20,83,45,.3)]' : theme === 'ocean' ? 'border-sky-950/30 bg-cyan-200/30 shadow-[0_10px_0_rgba(7,89,133,.3)]' : theme === 'disney' ? 'border-amber-200/50 bg-pink-300/20 shadow-[0_10px_0_rgba(88,28,135,.3)]' : 'border-sky-900/20 bg-sky-200/40 shadow-[0_10px_0_rgba(30,64,175,.2)]'}`}>
                 <span className="relative z-10 drop-shadow-[0_8px_5px_rgba(15,23,42,.2)]">{theme === 'space' ? '🚀' : theme === 'jungle' ? '🦁' : theme === 'ocean' ? '🐬' : theme === 'disney' ? '🏰' : '📚'}</span>
@@ -1092,7 +1092,7 @@ const filteredExams = useMemo(() => {
                 : 'Masuk ke akunmu untuk menyimpan XP, mengoleksi badge, dan ikut bersaing secara sehat.'}
             </p>
             <div className="mt-3 text-right">
-              <Link href="/practice" className="text-[10px] font-black text-cyan-200 underline decoration-cyan-300/50 underline-offset-4 hover:text-white">
+              <Link href="/exams" className="text-[10px] font-black text-cyan-200 underline decoration-cyan-300/50 underline-offset-4 hover:text-white">
                 Lihat papan peringkat lengkap →
               </Link>
             </div>
@@ -1118,7 +1118,7 @@ const filteredExams = useMemo(() => {
             <div className="mb-2 flex justify-end sm:hidden"><span className="rounded-lg border border-fuchsia-300/30 bg-fuchsia-400/10 px-2 py-1 text-[9px] font-black text-fuchsia-100">🏅 LEVEL {userProfile?.level || 1}</span></div>
             <div className="grid gap-2 sm:gap-4 md:grid-cols-3">
               {[
-                { icon: '🧠', title: 'Latihan Otak', tag: 'PUZZLE RUN', desc: 'Asah kemampuan lewat latihan mandiri dan kumpulkan XP dari jawabanmu.', href: '/practice', color: 'from-cyan-400 to-blue-600', shadow: '#075985' },
+                { icon: '🧠', title: 'Latihan Otak', tag: 'PUZZLE RUN', desc: 'Asah kemampuan lewat latihan mandiri dan kumpulkan XP dari jawabanmu.', href: '/exams', color: 'from-cyan-400 to-blue-600', shadow: '#075985' },
                 { icon: '📚', title: 'Jelajah Buku', tag: 'KNOWLEDGE QUEST', desc: 'Temukan sumber belajar baru dan siapkan strategi sebelum ujian.', href: '/materi', color: 'from-lime-300 to-emerald-600', shadow: '#166534' },
                 { icon: '🏆', title: 'Tantangan TKA', tag: 'CHAMPION STAGE', desc: 'Pilih ujian yang tersedia dan buktikan kemampuan terbaikmu.', href: '#ujian', color: 'from-amber-300 to-orange-600', shadow: '#9a3412' },
               ].map((mission, index) => (
@@ -1140,7 +1140,7 @@ const filteredExams = useMemo(() => {
                 <p className="mt-1 text-sm font-black text-white">{['Latihan Otak','Jelajah Buku','Tantangan TKA'][selectedArcadeMission]}</p>
                 <p className="mt-1 text-xs text-blue-100/70">{['Masuk ke ruang latihan untuk mencoba tantangan dan memperoleh XP.','Buka koleksi sumber belajar dan pilih bahan yang ingin kamu pelajari.','Lihat daftar ujian, pilih subtes, lalu kerjakan tantangan TKA.'][selectedArcadeMission]}</p>
               </div>
-              <Link href={['/practice','/materi','#ujian'][selectedArcadeMission]} className="arcade-3d-button shrink-0 rounded-xl border-2 border-cyan-100 bg-gradient-to-b from-cyan-300 to-blue-500 px-5 py-3 text-center text-xs font-black text-[#07172d] shadow-[0_5px_0_#075985] transition hover:-translate-y-1 hover:shadow-[0_8px_0_#075985] active:translate-y-1">MULAI MISI TERPILIH →</Link>
+              <Link href={['/exams','/materi','#ujian'][selectedArcadeMission]} className="arcade-3d-button shrink-0 rounded-xl border-2 border-cyan-100 bg-gradient-to-b from-cyan-300 to-blue-500 px-5 py-3 text-center text-xs font-black text-[#07172d] shadow-[0_5px_0_#075985] transition hover:-translate-y-1 hover:shadow-[0_8px_0_#075985] active:translate-y-1">MULAI MISI TERPILIH →</Link>
             </div>
             </div>
           </section>
@@ -1177,7 +1177,7 @@ const filteredExams = useMemo(() => {
               </p>
 
               <Link
-                href="/practice"
+                href="/exams"
                 className={`inline-block mt-2 rounded-xl px-4 py-2 text-xs font-black shadow-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg active:scale-[0.98] ${themeDetails.btnBg}`}
               >
                 🚀 Masuk Ruang Latihan Mandiri →
@@ -1286,7 +1286,7 @@ const filteredExams = useMemo(() => {
             </div>
 
             <Link
-              href="/practice"
+              href="/exams"
               className={`block w-full rounded-xl py-2 text-center text-xs font-bold transition-all duration-200 hover:-translate-y-0.5 ${themeDetails.btnBg}`}
             >
               Lihat Leaderboard →

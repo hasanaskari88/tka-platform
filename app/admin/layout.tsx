@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { invokeFallbackRead } from '@/lib/supabase/fallback-read'
 import AdminSidebar from '@/components/admin/AdminSidebar'
@@ -19,7 +19,6 @@ function AdminLoading() {
 
 function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter()
-  const pathname = usePathname()
   const [authorized, setAuthorized] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -36,28 +35,6 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
 
         if (!user) {
           router.replace('/login')
-          return
-        }
-
-        // Semua guru/admin terverifikasi boleh membuka Rekap Nilai.
-        // Penugasan kelas hanya menentukan filter awal, bukan hak akses.
-        const isRekapNilaiPath =
-          pathname === '/admin/rekap-nilai' ||
-          pathname.startsWith('/admin/rekap-nilai/')
-
-        if (isRekapNilaiPath) {
-          const response = await fetch('/api/admin/rekap-nilai/access', {
-            method: 'GET',
-            cache: 'no-store',
-          })
-
-          if (response.ok) {
-            setAuthorized(true)
-          } else {
-            const payload = await response.json().catch(() => null)
-            alert(payload?.error || 'Akses Rekap Nilai hanya untuk admin atau guru kelas yang memiliki penugasan aktif.')
-            router.replace('/')
-          }
           return
         }
 
@@ -95,7 +72,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
     }
 
     void checkAdminAccess()
-  }, [router, pathname])
+  }, [router]
 
   if (loading) return <AdminLoading />
   if (!authorized) return null

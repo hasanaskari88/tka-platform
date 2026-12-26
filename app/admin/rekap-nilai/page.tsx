@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
+import { createClient } from '@/lib/supabase/client'
 import {
   BarChart3, Download, RefreshCw, Search, Trash2, Users, Trophy,
   CheckCircle2, AlertCircle, ChevronDown, ChevronRight, Filter,
@@ -19,6 +20,19 @@ type Attempt = {
   status: string; score: number | null; date: string | null; attemptNumber: number | null
 }
 type PackageSummary = { key: string; title: string; subtest: string; kind: string; attempts: Attempt[]; best: number | null; latest: Attempt | null }
+
+type RekapPayload = {
+  students?: Student[]
+  exams?: Exam[]
+  examSessions?: RawSession[]
+  practiceAttempts?: RawPractice[]
+  assignedClassCodes?: string[]
+  isGlobalAdmin?: boolean
+  kkm?: number
+}
+const REKAP_CACHE_TTL_MS = 30_000
+const rekapMemoryCache = new Map<string, { expiresAt: number; payload: RekapPayload }>()
+
 
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 const scoreLabel = (value: number | null) => value === null || !Number.isFinite(value) ? '—' : Number(value).toLocaleString('id-ID', { maximumFractionDigits: 1 })
@@ -53,28 +67,59 @@ export default function RekapNilaiPage() {
     if (quiet) setRefreshing(true); else setLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/admin/rekap-nilai', { cache: 'no-store' })
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error || 'Data rekap gagal dimuat.')
-      setStudents(payload.students || [])
-      setExams(payload.exams || [])
-      setExamSessions(payload.examSessions || [])
-      setPracticeAttempts(payload.practiceAttempts || [])
-      setAssignedClasses(payload.assignedClassCodes || [])
-      setIsGlobalAdmin(Boolean(payload.isGlobalAdmin))
-      setKkm(Number(payload.kkm ?? 70))
-      // Sama seperti halaman penilaian manual: kelas ampuan hanya menjadi
-      // pilihan awal, bukan pembatasan data. Inisialisasi hanya sekali agar
-      // pilihan filter pengguna tidak tertimpa saat memuat ulang.
-      if (!classFilterInitializedRef.current) {
-        if (payload.assignedClassCodes?.length === 1) setClassFilter(payload.assignedClassCodes[0])
-        else if (payload.assignedClassCodes?.length > 1) setClassFilter('ASSIGNED')
-        classFilterInitializedRef.current = true
+      // getSession membaca sesi lokal untuk menentukan cache per pengguna;
+      // API tetap menjadi otoritas autentikasi dan akses data.
+      let cacheUserId: string | null = null
+      try {
+        const { data: { session } } = await createClient().auth.getSession()
+        cacheUserId = session?.user.id || null
+      } catch {
+        // Jika sesi lokal tidak tersedia, lewati cache dan biarkan API
+        // memberikan respons autentikasi yang sebenarnya.
       }
+
+      if (quiet && cacheUserId) rekapMemoryCache.delete(cacheUserId)
+      if (!quiet && cacheUserId) {
+        const cached = rekapMemoryCache.get(cacheUserId)
+        if (cached && cached.expiresAt > Date.now()) {
+          applyRekapPayload(cached.payload)
+          return
+        }
+        if (cached) rekapMemoryCache.delete(cacheUserId)
+      }
+
+      const response = await fetch('/api/admin/rekap-nilai', { cache: 'no-store' })
+      const payload: RekapPayload = await response.json()
+      if (!response.ok) throw new Error((payload as { error?: string }).error || 'Data rekap gagal dimuat.')
+      if (cacheUserId) {
+        rekapMemoryCache.set(cacheUserId, {
+          expiresAt: Date.now() + REKAP_CACHE_TTL_MS,
+          payload,
+        })
+      }
+      applyRekapPayload(payload)
     } catch (err: any) {
       setError(err.message || 'Terjadi kesalahan saat memuat data.')
     } finally {
       setLoading(false); setRefreshing(false)
+    }
+  }
+
+  const applyRekapPayload = (payload: RekapPayload) => {
+    setStudents(payload.students || [])
+    setExams(payload.exams || [])
+    setExamSessions(payload.examSessions || [])
+    setPracticeAttempts(payload.practiceAttempts || [])
+    setAssignedClasses(payload.assignedClassCodes || [])
+    setIsGlobalAdmin(Boolean(payload.isGlobalAdmin))
+    setKkm(Number(payload.kkm ?? 70))
+    // Sama seperti halaman penilaian manual: kelas ampuan hanya menjadi
+    // pilihan awal, bukan pembatasan data. Inisialisasi hanya sekali agar
+    // pilihan filter pengguna tidak tertimpa saat memuat ulang.
+    if (!classFilterInitializedRef.current) {
+      if (payload.assignedClassCodes?.length === 1) setClassFilter(payload.assignedClassCodes[0])
+      else if (payload.assignedClassCodes?.length > 1) setClassFilter('ASSIGNED')
+      classFilterInitializedRef.current = true
     }
   }
 
