@@ -83,3 +83,27 @@ Jika syarat tidak terpenuhi, tetap gunakan polling sadar visibilitas. Monitor gu
 ## Status saat ini
 
 Batch 0 selesai sebagai dokumentasi pada branch `audit/cbt-load-safety-2026-12-26`. Batch 1 belum diubah dan belum diuji. Branch ini tidak mengubah `main`, website live, database, atau deployment.
+
+
+## Progress 2026-12-26
+
+| Batch | Status | Catatan |
+|---|---|---|
+| Batch 0 — audit & arsip | Selesai | Arsip audit dan rencana batch tersimpan di branch kerja. |
+| Batch 1 — polling sadar-visibilitas | Implementasi di branch; pengujian menunggu | Polling status sesi dan konfigurasi proktor berhenti saat tab tersembunyi dan aktif kembali saat terlihat. Autosave tidak disentuh. |
+| Batch 2 — payload baca | Belum dimulai | Hanya dilakukan jika audit terukur menunjukkan kolom/relasi dapat dipersempit tanpa mengubah perilaku. |
+| Batch 3 — ketahanan autosave | Ditahan | Tidak mengubah autosave kecuali test menemukan bug nyata. |
+| Batch 4 — evaluasi Realtime | Ditahan | Tidak menambah subscription, channel, tabel, trigger, atau worker tanpa bukti pengurangan beban yang jelas. |
+
+### Gate Batch 1
+
+1. Jalankan workflow GitHub Actions `CBT load-safety checks` pada branch ini.
+2. Luluskan regression test, ESLint, TypeScript, dan seluruh test suite yang ada.
+3. Lakukan review diff untuk memastikan hanya dua polling yang berubah dan autosave/submit/scoring tidak berubah.
+4. Jalankan build Next.js dan smoke test pada lingkungan non-production yang memiliki environment variables valid.
+5. Perbarui arsip berdasarkan hasil aktual sebelum Batch 1 dinyatakan selesai.
+6. Setelah itu baru rencanakan Batch 2. Merge ke `main` dan deployment tetap memerlukan persetujuan eksplisit.
+
+### Batasan lingkungan
+
+Sandbox Vercel tidak berhasil dibuat (API menolak image yang dicoba dan kemudian mengembalikan bad request); sandbox Upstash juga tidak dapat dibuat karena paket yang terhubung memerlukan paid plan. Git clone langsung dari container tidak tersedia karena DNS/network tidak dapat menjangkau GitHub. Karena itu workflow GitHub Actions ditambahkan sebagai jalur pengujian terisolasi. Hingga workflow menghasilkan run, status pengujian tetap **menunggu**, bukan lulus.
