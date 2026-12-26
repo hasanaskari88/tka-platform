@@ -14,7 +14,7 @@ export type PagedRows<T> = {
  * the existing partial-data warning behavior instead of discarding good rows.
  */
 export async function fetchAllPages<T>(
-  fetchPage: (from: number, to: number) => Promise<PageResult<T>>,
+  fetchPage: (from: number, to: number) => PromiseLike<PageResult<T>>,
   pageSize = 1000
 ): Promise<PagedRows<T>> {
   if (!Number.isInteger(pageSize) || pageSize < 1) {
