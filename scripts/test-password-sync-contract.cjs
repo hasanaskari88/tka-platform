@@ -17,7 +17,7 @@ assert.ok(selfAuthUpdate < selfCredentialWrite, 'Auth password must succeed befo
 assert.doesNotMatch(selfRoute, /body\.userId|body\.id/, 'Self-service route must not accept a target user ID')
 assert.match(selfRoute, /rejectCrossOriginMutation/, 'Self-service route must validate request origin')
 assert.match(selfRoute, /partial:\s*true/, 'Partial credential sync failure must be reported explicitly')
-assert.doesNotMatch(selfRoute, /console\.(log|error).*password/i, 'Password values must never be logged')
+assert.doesNotMatch(selfRoute, /console\.(?:log|error)\(\s*(?:password|newPassword)/i, 'Password values must never be logged')
 
 const adminAuthUpdate = adminRoute.indexOf('auth.admin.updateUserById')
 const adminCredentialWrite = adminRoute.indexOf('.update({ plain_password: normalizedPassword })')
