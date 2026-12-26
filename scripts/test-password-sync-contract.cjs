@@ -30,4 +30,22 @@ assert.doesNotMatch(adminRoute, /role\s*:/, 'Batch 24 role edit protection must 
 assert.match(profilePage, /fetch\('\/api\/profile\/password'/, 'Profile form must use the session-bound password endpoint')
 assert.doesNotMatch(profilePage, /supabase\.auth\.updateUser/, 'Profile form must not bypass server-side credential sync')
 
+
+const selfProfileLookup = selfRoute.indexOf(".select('id')")
+const selfFailureGuard = selfRoute.indexOf('if (passwordError)')
+const selfPartialGuard = selfRoute.indexOf('if (profileUpdateError || !updatedProfile)')
+assert.ok(selfProfileLookup < selfAuthUpdate, 'Profile existence must be checked before Auth mutation')
+assert.ok(selfFailureGuard < selfCredentialWrite, 'Auth failure must return before plain_password write')
+assert.ok(selfCredentialWrite < selfPartialGuard, 'DB partial failure must be checked after credential write')
+assert.match(selfRoute, /createServiceRoleClient/, 'Credential write must use server-side service-role client')
+assert.match(selfRoute, /password\.length < 6/, 'Self-service password must retain the six-character minimum')
+
+const adminAuthFailure = adminRoute.indexOf('if (passwordError)')
+const adminPartialFailure = adminRoute.indexOf('if (credentialSyncError || !credentialProfile)')
+assert.ok(adminAuthFailure < adminCredentialWrite, 'Admin Auth failure must return before plain_password write')
+assert.ok(adminCredentialWrite < adminPartialFailure, 'Admin partial failure must be checked after credential write')
+assert.match(adminRoute, /authorizeMutation\(req\)/, 'Admin route must retain trusted-admin authorization')
+assert.match(adminRoute, /const role = body\.role/, 'Admin account creation must retain role selection')
+assert.doesNotMatch(adminRoute.slice(adminRoute.indexOf('export async function PUT')), /body\.role/, 'Admin edit PUT must not accept role changes')
+
 console.log('Batch 25 password synchronization contract: PASS')
