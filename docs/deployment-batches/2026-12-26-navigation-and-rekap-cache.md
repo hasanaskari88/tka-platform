@@ -1,10 +1,11 @@
 # Batch 2026-12-26 — Alur tautan dan pengurangan beban Rekap Nilai
 
-**Status:** kode berada di branch terpisah; pemeriksaan CI final masih berjalan. Belum dibuat PR, belum digabung ke `main`, dan belum dideploy.
+**Status:** batch berada di Draft PR #22 untuk review. CI batch dan workflow kontrak yang ikut terpicu sudah lulus. Vercel Preview otomatis berstatus READY. Belum digabung ke `main` dan belum dideploy ke Production.
 
 - Branch: `fix/navigation-links-2026-12-26`
 - Basis `main`: `48d4997c22d3790abe77d7b9a22955c94f058a99`
-- Commit batch: `070c742716435c81debf1345b3dc1956d6cd9933`
+- Commit kode yang lulus CI: `54cceddbd8ec9fa6bc04ece3021fcdfe4e0f101d`
+- Head branch saat PR dibuat: `3d5085625a60e223e7d96ea3535c72d121402432` (perubahan setelah commit kode berupa pembaruan arsip saja).
 - Jumlah perubahan: 15 file kode/tes/workflow ditambah arsip batch. Branch tetap terpisah dari `main` dan belum digabung.
 
 ## Tujuan dan batas
@@ -62,7 +63,12 @@ Percobaan CI awal:
 - Regresi navigasi versi awal: lulus.
 - TypeScript: lulus.
 - ESLint yang mencakup seluruh halaman lama gagal karena baseline lint lama yang luas (337 error dan 32 warning, termasuk error lama di beranda dan halaman admin). Tidak semua itu berasal dari batch ini. Karena itu lint gate dipersempit ke dua file baru, sementara halaman yang diubah tetap diperiksa oleh TypeScript, regresi, dan build.
-- Run final setelah perapian dan penggabungan perubahan menjadi satu commit: **menunggu hasil** — <https://github.com/hasanaskari88/tka-platform/actions/runs/51900888339>.
+- CI batch final: **lulus** — <https://github.com/hasanaskari88/tka-platform/actions/runs/51901314548>.
+  - `npm ci`, `npm run test:admin-navigation`, `npx tsc --noEmit`, ESLint untuk route alias dan script regresi, serta `npm run build`: seluruhnya lulus.
+  - Build berhasil mengompilasi aplikasi dan route manifest memuat `/exams`, `/exam/[id]`, `/practice`, `/maintenance`, `/operator/maintenance`, serta halaman admin terkait.
+- Workflow existing kontrak sinkronisasi Grisan yang ikut terpicu oleh PR juga **lulus** — <https://github.com/hasanaskari88/tka-platform/actions/runs/51901878314>. Tes sinkronisasi, TypeScript, ESLint, dan upload source archive lulus.
+- Vercel Preview otomatis dari Git PR: **READY** — <https://grisan-7e08dmv2m-heins14.vercel.app>.
+- HTTP smoke test langsung belum dapat dijalankan dari lingkungan kerja karena DNS eksternal tidak tersedia dan browser web tidak dapat membuka host preview. Status READY membuktikan build/deployment preview, bukan bukti seluruh halaman telah lolos uji browser. Tidak dilakukan bypass protection atau penggunaan kredensial pengguna.
 
 ## Arsip patch/checkpoint 25 Desember
 
@@ -72,7 +78,7 @@ Catatan lama menyebut patch `tka-system-flow-supabase-20261225.patch` dengan SHA
 
 - Branch terpisah: selesai.
 - Commit batch di branch: selesai.
-- Pengujian final: menunggu CI.
-- PR: belum dibuat.
-- Merge/deploy ke `main` dan Production: belum dilakukan.
+- Pengujian CI: lulus; HTTP smoke browser: belum dapat dilakukan dari lingkungan kerja.
+- Draft PR: <https://github.com/hasanaskari88/tka-platform/pull/22> (open, draft, mergeable; belum di-merge).
+- Merge/deploy ke `main` dan Production: belum dilakukan; tidak ada perubahan di Production.
 - Supabase, Worker, maintenance switch, dan data Production: tidak disentuh.
