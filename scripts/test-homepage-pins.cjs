@@ -19,7 +19,7 @@ assert.match(home, /function mergeUniqueRows/, 'base and supplemental rows must 
 assert.match(home, /setExams\(current => mergeUniqueRows/, 'exam state must preserve concurrent supplemental rows')
 assert.match(home, /setMaterials\(current => mergeUniqueRows/, 'material state must preserve concurrent supplemental rows')
 assert.match(home, /setAnnouncements\(current => mergeUniqueRows/, 'announcement state must preserve concurrent supplemental rows')
-assert.match(admin, /<fieldset disabled=\{saving\} aria-busy=\{saving\} className="contents">/, 'all editor controls must lock while saving')
+assert.match(admin, /<fieldset disabled=\{saving\} aria-busy=\{saving\} className="m-0 min-w-0 w-full border-0 p-0">/, 'all editor controls must lock while saving')
 assert.match(admin, /<\/fieldset>/, 'saving lock fieldset must be closed')
 
 console.log('Homepage pins regression: 13 assertions passed.')
