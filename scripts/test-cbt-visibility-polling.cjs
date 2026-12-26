@@ -23,7 +23,7 @@ for (const [pattern, message] of [
   [/Math\.min\(retryDelayMs \* 2, 120000\)/, 'status query must retain bounded retry backoff'],
   [/sessionCompletedRef\.current = true/, 'completed-session handling must remain intact'],
 ]) assert.match(statusBlock, pattern, message)
-assert.match(statusBlock, /refreshWhenIdle = false\s*if \\(timer !== null\\)/, 'status polling must clear stale refresh requests before starting a visible refresh')
+assert.match(statusBlock, /refreshWhenIdle = false\s*if \(timer !== null\)/, 'status polling must clear stale refresh requests before starting a visible refresh')
 
 for (const [pattern, message] of [
   [/document\.visibilityState !== 'visible'/, 'proctor config must not query while hidden'],
