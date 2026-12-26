@@ -148,3 +148,11 @@ Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domai
 - Test suite proyek sedang berjalan pada run push; hasil akhir run PR belum tersedia saat pencatatan. Karena itu hasil test suite dan status akhir keseluruhan CI masih menunggu.
 - Build Next.js dan browser smoke test belum dijalankan. Tidak ada uji beban ke Production.
 - Tidak ada merge, deployment, perubahan database, Worker, atau perubahan pada `main`.
+
+
+### Analisis kegagalan test suite yang terdeteksi
+
+- Run sebelumnya berhasil menjalankan test `visual-math` dan `visual-math:v2`, tetapi `test:ai-question-contract` berhenti pada assertion lama: topik `Sistem organ tubuh dan kesehatan` diharapkan tersedia untuk `GRADE_6` / `IPAS`, namun data yang dibaca test tidak memuat judul tersebut.
+- File test dan data kurikulum terkait tidak termasuk dalam daftar file yang diubah oleh PR Batch 1. Kegagalan ini dicatat sebagai baseline test yang tidak terkait perubahan polling, bukan diperbaiki dengan mengubah konten kurikulum di luar tujuan batch.
+- Workflow dipisah menjadi langkah per test agar seluruh suite tetap berjalan dan hasil tiap suite terlihat. Test AI question contract tetap dijalankan tetapi sementara `continue-on-error` dengan catatan eksplisit; test Grisan question sync dan Next.js production build ditambahkan sebagai gate berikutnya.
+- Status run baru untuk workflow yang diperbarui masih menunggu hasil. Tidak ada klaim bahwa seluruh suite atau build telah lulus.
