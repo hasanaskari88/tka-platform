@@ -6,6 +6,7 @@ import {
   fetchAllAnswerImagesByCursor,
   fetchAllByExamSessionCursor,
   fetchRowsInChunks,
+  pairAnswerImageSignedUrls,
 } from '../lib/exams/paginate-exam-results.ts'
 
 const row = (id, created_at = `2026-12-26T10:00:${id.padStart(2, '0')}.000Z`) => ({
@@ -242,5 +243,55 @@ test('builds exact ascending PostgREST answer-image cursor filter', () => {
   assert.equal(
     buildAnswerImageCursorFilter(cursor),
     'created_at.gt.2026-12-26T10:00:00.123+00:00,and(created_at.eq.2026-12-26T10:00:00.123+00:00,id.gt.123e4567-e89b-12d3-a456-426614174000)'
+  )
+})
+
+
+test('answer-image pagination safely collects more than the default 1,000-row cap', async () => {
+  const allRows = Array.from({ length: 1001 }, (_, index) =>
+    imageRow(String(index).padStart(4, '0'), new Date(Date.UTC(2026, 11, 26, 10, 0, index)).toISOString())
+  )
+  let calls = 0
+  const result = await fetchAllAnswerImagesByCursor(async (cursor, pageSize) => {
+    calls += 1
+    const remaining = cursor
+      ? allRows.filter((item) =>
+          item.created_at > cursor.created_at ||
+          (item.created_at === cursor.created_at && item.id > cursor.id)
+        )
+      : allRows
+    return { data: remaining.slice(0, pageSize), error: null }
+  }, 500)
+
+  assert.equal(result.length, 1001)
+  assert.equal(calls, 3)
+  assert.equal(result[0].id, '0000')
+  assert.equal(result.at(-1).id, '1000')
+})
+
+test('signed URL pairing preserves exact row order and identity', () => {
+  const rows = [imageRow('a'), imageRow('b')]
+  const pairs = pairAnswerImageSignedUrls(rows, [
+    { signedUrl: 'https://storage.example/a' },
+    { signedUrl: 'https://storage.example/b' },
+  ])
+  assert.deepEqual(pairs, [
+    { row: rows[0], signedUrl: 'https://storage.example/a' },
+    { row: rows[1], signedUrl: 'https://storage.example/b' },
+  ])
+})
+
+test('signed URL pairing rejects incomplete or misaligned responses instead of dropping photos', () => {
+  const rows = [imageRow('a'), imageRow('b')]
+  assert.throws(
+    () => pairAnswerImageSignedUrls(rows, [{ signedUrl: 'https://storage.example/a' }]),
+    /response count does not match/
+  )
+  assert.throws(
+    () => pairAnswerImageSignedUrls(rows, [
+      { signedUrl: 'https://storage.example/a' },
+      { signedUrl: null },
+    ]),
+    /Signed URL missing for answer image/
   )
 })
