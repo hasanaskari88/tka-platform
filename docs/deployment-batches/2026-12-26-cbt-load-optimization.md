@@ -15,7 +15,7 @@
 - Tidak ada perubahan kode atau database.
 - Dokumen: `docs/audits/2026-12-26-cbt-supabase-load-safety.md`.
 
-## Batch 1 — Polling sadar visibilitas (belum diimplementasikan)
+## Batch 1 — Polling sadar visibilitas (implementasi di branch; gate pengujian berjalan)
 
 Cakupan:
 - `app/exam/[id]/page.tsx`.
@@ -82,7 +82,7 @@ Jika syarat tidak terpenuhi, tetap gunakan polling sadar visibilitas. Monitor gu
 
 ## Status saat ini
 
-Batch 0 selesai sebagai dokumentasi pada branch `audit/cbt-load-safety-2026-12-26`. Batch 1 belum diubah dan belum diuji. Branch ini tidak mengubah `main`, website live, database, atau deployment.
+Batch 0 selesai sebagai dokumentasi. Batch 1 sudah diimplementasikan pada branch `audit/cbt-load-safety-2026-12-26`; belum boleh dinyatakan selesai sampai seluruh gate pengujian selesai. Branch ini tidak mengubah `main`, website live, database, atau deployment.
 
 
 ## Progress 2026-12-26
@@ -116,3 +116,13 @@ Sandbox Vercel tidak berhasil dibuat (API menolak image yang dicoba dan kemudian
 - Tidak tepat memperbaiki ratusan temuan lint di seluruh website dalam batch pengurangan beban CBT. Itu akan memperlebar cakupan dan berisiko mengubah alur yang tidak terkait.
 - Workflow diperbaiki agar ESLint hanya memeriksa halaman CBT yang disentuh dan mengecualikan empat aturan baseline yang sudah menggagalkan file lama (`no-explicit-any`, `set-state-in-effect`, `purity`, `no-unused-vars`). Aturan ESLint lainnya tetap aktif pada file tersebut. TypeScript dan test suite tetap menjadi gate berikutnya.
 - Perubahan workflow ini belum menghasilkan run baru saat arsip diperbarui. Karena itu TypeScript, test suite, build, dan smoke test tetap berstatus belum terverifikasi.
+
+
+### Status CI terkini — 26 Desember 2026
+
+- Run PR #19 (`51894970068`) dan run push #19 (`51894967277`) terdeteksi untuk commit `9a0408c0f2ec131b2914fb77e4ae52057542891a`.
+- Kedua run lulus `npm ci`, regression check CBT, dan ESLint pada halaman CBT yang diubah.
+- TypeScript sudah lulus pada run push; pada run PR masih berlangsung saat status ini dicatat.
+- Test suite proyek masih berjalan pada run push. Hasil akhir dan kesimpulan keseluruhan CI belum tersedia.
+- Next build dan browser smoke belum dilakukan. Tidak ada pengujian beban ke Supabase Production.
+- Batch 1 tetap berstatus **implementasi di branch / menunggu gate akhir**, bukan siap merge atau deploy.
