@@ -9,6 +9,7 @@ import RichTextEditor from '@/components/editor/RichTextEditor'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
 import { sendStudentPublications } from '@/lib/publications/service'
+import { buildExamSessionCursorFilter, fetchAllByExamSessionCursor, fetchRowsInChunks } from '@/lib/exams/paginate-exam-results'
 
 // 🖼️ KOMPONEN SMART LOGO BERBASIS REACT STATE
 function SmartLogo({
@@ -428,12 +429,23 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
     }
 
     // 3. Ambil Sesi Pengerjaan Siswa (Diurutkan dari siswa yang terbaru selesai)
-    const { data: sessionData, error: sessionError } = await supabase
-      .from('exam_sessions')
-      .select('id, user_id, status, score, start_time, end_time, submitted_at, completed_at, paused_at, paused_duration_seconds, bonus_points, score_override, sitting_label, recovery_review_required, created_at')
-      .eq('exam_id', examId)
-      .order('created_at', { ascending: false })
-    if (sessionError) throw new Error(`Gagal memuat sesi peserta: ${sessionError.message}`)
+    const sessionData = await fetchAllByExamSessionCursor(async (cursor, pageSize) => {
+      let query = supabase
+        .from('exam_sessions')
+        .select('id, user_id, status, score, start_time, end_time, submitted_at, completed_at, paused_at, paused_duration_seconds, bonus_points, score_override, sitting_label, recovery_review_required, created_at')
+        .eq('exam_id', examId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(pageSize)
+
+      const cursorFilter = buildExamSessionCursorFilter(cursor)
+      if (cursorFilter) query = query.or(cursorFilter)
+
+      return query
+    }, 500).catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new Error(`Gagal memuat sesi peserta: ${message}`)
+    })
 
     // Profil dibatasi hanya untuk peserta pada paket ujian ini, bukan seluruh tabel profiles.
     const sessionIds = (sessionData || []).map((s) => s.id)
@@ -447,12 +459,17 @@ const [isSavingQuestionScores, setIsSavingQuestionScores] = useState(false)
       : participantIds
     let profileData: any[] = []
     if (profileIdsToFetch.length > 0) {
-      const { data, error: profileError } = await supabase
-        .from('profiles')
-        .select('id, full_name, username, class_code')
-        .in('id', profileIdsToFetch)
-      if (profileError) throw new Error(`Gagal memuat profil peserta: ${profileError.message}`)
-      profileData = data || []
+      profileData = await fetchRowsInChunks(
+        profileIdsToFetch,
+        (profileChunk) => supabase
+          .from('profiles')
+          .select('id, full_name, username, class_code')
+          .in('id', profileChunk),
+        200
+      ).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(`Gagal memuat profil peserta: ${message}`)
+      })
     }
 
     // 5. Muat jawaban dengan batas halaman. Saat reload, ambil hanya baris baru/berubah
