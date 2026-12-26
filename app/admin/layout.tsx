@@ -72,7 +72,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
     }
 
     void checkAdminAccess()
-  }, [router]
+  }, [router])
 
   if (loading) return <AdminLoading />
   if (!authorized) return null
