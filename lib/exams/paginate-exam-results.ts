@@ -94,3 +94,73 @@ export async function fetchRowsInChunks<T>(
 
   return rows
 }
+
+
+export type AnswerImageCursor = {
+  created_at: string
+  id: string
+}
+
+/** Builds the PostgREST disjunction for the next ascending answer-image page. */
+export function buildAnswerImageCursorFilter(
+  cursor: AnswerImageCursor | null
+): string | null {
+  if (!cursor) return null
+  return `created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`
+}
+
+/**
+ * Stable keyset pagination for answer images. This prevents PostgREST's row
+ * cap from silently truncating a large session or an export batch.
+ */
+export async function fetchAllAnswerImagesByCursor<
+  T extends { created_at: string | null; id: string }
+>(
+  fetchPage: (
+    cursor: AnswerImageCursor | null,
+    pageSize: number
+  ) => PromiseLike<QueryPage<T>>,
+  pageSize = 500
+): Promise<T[]> {
+  if (!Number.isInteger(pageSize) || pageSize < 1) {
+    throw new RangeError('pageSize must be a positive integer')
+  }
+
+  const rows: T[] = []
+  const seenIds = new Set<string>()
+  let cursor: AnswerImageCursor | null = null
+
+  for (;;) {
+    const result = await fetchPage(cursor, pageSize)
+    if (result.error) throw result.error
+
+    const page = result.data || []
+    if (page.length > pageSize) {
+      throw new Error('Answer image page exceeded the requested page size')
+    }
+    if (page.length === 0) return rows
+
+    for (const row of page) {
+      if (!row.id || !row.created_at) {
+        throw new Error('Answer image is missing its pagination cursor')
+      }
+      if (!seenIds.has(row.id)) {
+        seenIds.add(row.id)
+        rows.push(row)
+      }
+    }
+
+    if (page.length < pageSize) return rows
+
+    const last = page[page.length - 1]
+    const nextCursor = { created_at: last.created_at as string, id: last.id }
+    if (
+      cursor &&
+      cursor.created_at === nextCursor.created_at &&
+      cursor.id === nextCursor.id
+    ) {
+      throw new Error('Answer image pagination did not advance')
+    }
+    cursor = nextCursor
+  }
+}
