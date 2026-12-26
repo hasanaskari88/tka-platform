@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
+import { syncPasswordAndCredential } from '@/lib/server/password-sync'
 
 function rejectCrossOriginMutation(request: Request) {
   const origin = request.headers.get('origin')
@@ -67,26 +68,32 @@ export async function POST(request: Request) {
       )
     }
 
-    const { error: passwordError } = await supabase.auth.updateUser({
+    const syncResult = await syncPasswordAndCredential({
       password,
+      updateAuthPassword: (nextPassword) =>
+        supabase.auth.updateUser({ password: nextPassword }),
+      updateProfilePassword: async (nextPassword) => {
+        const { data, error } = await adminClient
+          .from('profiles')
+          .update({ plain_password: nextPassword })
+          .eq('id', user.id)
+          .select('id')
+          .maybeSingle()
+        return { error, updated: Boolean(data) }
+      },
     })
 
-    if (passwordError) {
+    if (syncResult.stage === 'auth_failed') {
+      const message =
+        syncResult.error instanceof Error ? syncResult.error.message : 'Permintaan ditolak.'
       return NextResponse.json(
-        { error: `Gagal mengubah password login: ${passwordError.message}` },
+        { error: `Gagal mengubah password login: ${message}` },
         { status: 400 }
       )
     }
 
-    const { data: updatedProfile, error: profileUpdateError } = await adminClient
-      .from('profiles')
-      .update({ plain_password: password })
-      .eq('id', user.id)
-      .select('id')
-      .maybeSingle()
-
-    if (profileUpdateError || !updatedProfile) {
-      console.error('Password changed but profile credential sync failed:', profileUpdateError)
+    if (syncResult.stage === 'profile_partial') {
+      console.error('Password changed but profile credential sync failed:', syncResult.error)
       return NextResponse.json(
         {
           error:
