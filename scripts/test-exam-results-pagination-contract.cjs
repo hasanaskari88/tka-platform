@@ -32,5 +32,8 @@ assert.match(page, /for \(let offset = 0; offset < rows\.length; offset \+= 100\
 assert.match(page, /for \(let offset = 0; offset < photoRows\.length; offset \+= 100\)/, 'Export signed URLs must remain chunked')
 assert.match(helper, /created_at\.gt\.\$\{cursor\.created_at\},and\(created_at\.eq\.\$\{cursor\.created_at\},id\.gt\.\$\{cursor\.id\}\)/, 'Answer-image cursor must use ascending created_at and ID')
 assert.match(helper, /Answer image pagination did not advance/, 'Answer-image cursor must reject a non-advancing page')
+assert.match(page, /pairAnswerImageSignedUrls\(photoBatch, signedRows\)/, 'Detail and export must validate each signed URL response')
+assert.match(helper, /Signed URL response count does not match/, 'Signed URL response length must be validated')
+assert.match(helper, /Signed URL missing for answer image/, 'Missing signed URLs must fail visibly rather than silently dropping photos')
 
 console.log('Batch 27 exam results pagination source contract: PASS')
