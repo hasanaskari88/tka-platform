@@ -163,7 +163,7 @@ export default function HomepageSettingsPage() {
           </p>
         </header>
 
-        <fieldset disabled={saving} aria-busy={saving} className="contents">
+        <fieldset disabled={saving} aria-busy={saving} className="m-0 min-w-0 w-full border-0 p-0">
         <nav className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Jenis konten">
           {tabs.map((tab) => (
             <button
