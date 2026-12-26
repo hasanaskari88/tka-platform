@@ -244,21 +244,15 @@ export async function PUT(req: Request) {
       )
     }
 
-    const updates: {
-      full_name: string
-      class_code: string
-      plain_password?: string
-    } = {
-      full_name: fullName,
-      class_code: classCode,
-    }
-
-    if (newPassword) updates.plain_password = newPassword.trim()
-
-    const { error: profileError } = await authorization.auth.adminClient
+    const { data: updatedProfile, error: profileError } = await authorization.auth.adminClient
       .from('profiles')
-      .update(updates)
+      .update({
+        full_name: fullName,
+        class_code: classCode,
+      })
       .eq('id', userId)
+      .select('id')
+      .maybeSingle()
 
     if (profileError) {
       return NextResponse.json(
@@ -267,18 +261,46 @@ export async function PUT(req: Request) {
       )
     }
 
+    if (!updatedProfile) {
+      return NextResponse.json(
+        { error: 'Data profil pengguna tidak ditemukan.' },
+        { status: 404 }
+      )
+    }
+
     if (newPassword) {
+      const normalizedPassword = newPassword.trim()
       const { error: passwordError } =
         await authorization.auth.adminClient.auth.admin.updateUserById(userId, {
-          password: newPassword.trim(),
+          password: normalizedPassword,
         })
 
       if (passwordError) {
         return NextResponse.json(
           {
-            error: `Profil berhasil diperbarui, tetapi password gagal diubah: ${passwordError.message}`,
+            error: `Profil berhasil diperbarui, tetapi password login gagal diubah: ${passwordError.message}`,
           },
           { status: 400 }
+        )
+      }
+
+      const { data: credentialProfile, error: credentialSyncError } =
+        await authorization.auth.adminClient
+          .from('profiles')
+          .update({ plain_password: normalizedPassword })
+          .eq('id', userId)
+          .select('id')
+          .maybeSingle()
+
+      if (credentialSyncError || !credentialProfile) {
+        console.error('Admin password changed but card credential sync failed:', credentialSyncError)
+        return NextResponse.json(
+          {
+            error:
+              'Password login berhasil diubah, tetapi sinkronisasi kartu siswa belum berhasil. Ulangi penyimpanan password yang sama agar kartu siswa ikut diperbarui.',
+            partial: true,
+          },
+          { status: 503 }
         )
       }
     }
