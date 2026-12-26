@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LayoutDashboard, ClipboardList, Megaphone, Users, Gamepad2, FileText, Settings2, ChevronLeft, Menu, ExternalLink, BarChart3, Sparkles, Images, BookOpen, Pin } from 'lucide-react'
+import { LayoutDashboard, ClipboardList, Megaphone, Users, Gamepad2, FileText, Settings2, ChevronLeft, Menu, ExternalLink, BarChart3, Sparkles, Images, BookOpen, Pin, Wrench } from 'lucide-react'
 
 const menuItems = [
   { href: '/admin', icon: LayoutDashboard, label: 'Dashboard', group: 'UTAMA' },
@@ -21,8 +21,11 @@ const menuItems = [
   { href: '/admin/pusat-layanan', icon: Images, label: 'Layanan AI & Media', group: 'PENGATURAN' },
 ]
 
-export default function AdminSidebar() {
+export default function AdminSidebar({ showOperatorTools = false }: { showOperatorTools?: boolean }) {
   const pathname = usePathname()
+  const visibleMenuItems = showOperatorTools
+    ? [...menuItems, { href: '/operator/maintenance', icon: Wrench, label: 'Pemeliharaan Sistem', group: 'OPERASIONAL' }]
+    : menuItems
   const [collapsed, setCollapsed] = useState(false)
   let previousGroup = ''
 
@@ -38,7 +41,7 @@ export default function AdminSidebar() {
         </button>
       </div>
       <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-1">
-        {menuItems.map((item) => {
+        {visibleMenuItems.map((item) => {
           const active = item.href === '/admin' ? pathname === '/admin' : pathname === item.href || pathname.startsWith(item.href + '/')
           const showGroup = item.group !== previousGroup
           previousGroup = item.group
