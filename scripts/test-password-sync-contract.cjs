@@ -20,10 +20,11 @@ assert.match(selfRoute, /partial:\s*true/, 'Partial credential sync failure must
 assert.doesNotMatch(selfRoute, /console\.(?:log|error)\(\s*(?:password|newPassword)/i, 'Password values must never be logged')
 
 const adminAuthUpdate = adminRoute.indexOf('auth.admin.updateUserById')
-const adminCredentialWrite = adminRoute.indexOf('.update({ plain_password: normalizedPassword })')
+const adminCredentialWrite = adminRoute.indexOf('.update(updates)')
 assert.notEqual(adminAuthUpdate, -1, 'Admin route must retain Auth password update')
 assert.notEqual(adminCredentialWrite, -1, 'Admin route must sync student-card password')
-assert.ok(adminAuthUpdate < adminCredentialWrite, 'Admin Auth update must happen before plain_password update')
+assert.match(adminRoute, /if \(newPassword\) updates\.plain_password = normalizedPassword/, 'Admin profile update must include plain_password when password changes')
+assert.ok(adminAuthUpdate < adminCredentialWrite, 'Admin Auth update must happen before combined profile/card update')
 assert.match(adminRoute, /partial:\s*true/, 'Admin route must report partial sync failure')
 assert.doesNotMatch(adminRoute, /role\s*:/, 'Batch 24 role edit protection must remain intact')
 
@@ -41,7 +42,7 @@ assert.match(selfRoute, /createServiceRoleClient/, 'Credential write must use se
 assert.match(selfRoute, /password\.length < 6/, 'Self-service password must retain the six-character minimum')
 
 const adminAuthFailure = adminRoute.indexOf('if (passwordError)')
-const adminPartialFailure = adminRoute.indexOf('if (credentialSyncError || !credentialProfile)')
+const adminPartialFailure = adminRoute.indexOf('if (profileError || !updatedProfile)')
 assert.ok(adminAuthFailure < adminCredentialWrite, 'Admin Auth failure must return before plain_password write')
 assert.ok(adminCredentialWrite < adminPartialFailure, 'Admin partial failure must be checked after credential write')
 assert.match(adminRoute, /authorizeMutation\(req\)/, 'Admin route must retain trusted-admin authorization')
