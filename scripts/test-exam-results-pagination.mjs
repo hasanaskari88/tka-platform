@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  fetchAllByExamSessionCursor,
+  fetchRowsInChunks,
+} from '../lib/exams/paginate-exam-results.ts'
+
+const row = (id, created_at = `2026-12-26T10:00:${id.padStart(2, '0')}.000Z`) => ({
+  id,
+  created_at,
+})
+
+test('keyset pagination collects every page in descending cursor order', async () => {
+  const pages = [[row('09'), row('08')], [row('07'), row('06')], [row('05')]]
+  const cursors = []
+  const result = await fetchAllByExamSessionCursor(async (cursor, limit) => {
+    cursors.push({ cursor, limit })
+    return { data: pages[cursors.length - 1] || [], error: null }
+  }, 2)
+
+  assert.deepEqual(result.map((item) => item.id), ['09', '08', '07', '06', '05'])
+  assert.deepEqual(cursors, [
+    { cursor: null, limit: 2 },
+    { cursor: { created_at: row('08').created_at, id: '08' }, limit: 2 },
+    { cursor: { created_at: row('06').created_at, id: '06' }, limit: 2 },
+  ])
+})
+
+test('requests an empty final page when result count is an exact page multiple', async () => {
+  const calls = []
+  const result = await fetchAllByExamSessionCursor(async (cursor) => {
+    calls.push(cursor)
+    if (calls.length === 1) return { data: [row('04'), row('03')], error: null }
+    if (calls.length === 2) return { data: [row('02'), row('01')], error: null }
+    return { data: [], error: null }
+  }, 2)
+
+  assert.deepEqual(result.map((item) => item.id), ['04', '03', '02', '01'])
+  assert.equal(calls.length, 3)
+})
+
+test('new rows before the cursor do not shift or duplicate later pages', async () => {
+  const all = [row('09'), row('08'), row('07'), row('06'), row('05')]
+  let calls = 0
+  const result = await fetchAllByExamSessionCursor(async (cursor, limit) => {
+    calls += 1
+    if (calls === 2) all.unshift(row('10'))
+    const remaining = cursor
+      ? all.filter((item) =>
+          item.created_at < cursor.created_at ||
+          (item.created_at === cursor.created_at && item.id < cursor.id)
+        )
+      : all
+    return { data: remaining.slice(0, limit), error: null }
+  }, 2)
+
+  assert.deepEqual(result.map((item) => item.id), ['09', '08', '07', '06', '05'])
+  assert.equal(new Set(result.map((item) => item.id)).size, result.length)
+})
+
+test('fails closed on query errors instead of calculating partial exam results', async () => {
+  const failure = new Error('permission denied')
+  await assert.rejects(
+    () => fetchAllByExamSessionCursor(async () => ({ data: null, error: failure })),
+    (error) => error === failure
+  )
+})
+
+test('rejects rows without a usable cursor', async () => {
+  await assert.rejects(
+    () => fetchAllByExamSessionCursor(async () => ({
+      data: [{ id: 'x', created_at: null }],
+      error: null,
+    })),
+    /missing its pagination cursor/
+  )
+})
+
+test('rejects invalid pagination sizes', async () => {
+  await assert.rejects(
+    () => fetchAllByExamSessionCursor(async () => ({ data: [], error: null }), 0),
+    RangeError
+  )
+})
+
+test('profile IDs are deduplicated and fetched in bounded chunks', async () => {
+  const received = []
+  const ids = Array.from({ length: 405 }, (_, index) => `u${index}`)
+  ids.splice(10, 0, 'u0')
+  const result = await fetchRowsInChunks(ids, async (chunk) => {
+    received.push(chunk)
+    return { data: chunk.map((id) => ({ id })), error: null }
+  }, 200)
+
+  assert.deepEqual(received.map((chunk) => chunk.length), [200, 200, 5])
+  assert.equal(result.length, 405)
+  assert.equal(new Set(result.map((item) => item.id)).size, 405)
+})
+
+test('profile chunk errors reject without silently returning partial identities', async () => {
+  const failure = new Error('profile query failed')
+  let calls = 0
+  await assert.rejects(
+    () => fetchRowsInChunks(['a', 'b', 'c'], async () => {
+      calls += 1
+      if (calls === 1) return { data: [{ id: 'a' }], error: null }
+      return { data: null, error: failure }
+    }, 2),
+    (error) => error === failure
+  )
+})
+
+test('empty profile input does not issue a query', async () => {
+  let called = false
+  const result = await fetchRowsInChunks([], async () => {
+    called = true
+    return { data: [], error: null }
+  })
+  assert.deepEqual(result, [])
+  assert.equal(called, false)
+})
