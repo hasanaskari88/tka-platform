@@ -7,6 +7,7 @@ on:
     paths:
       - 'app/admin/users/page.tsx'
       - 'app/api/admin/users/route.ts'
+      - 'scripts/test-admin-user-role-boundary.cjs'
       - '.github/workflows/batch-24-qa.yml'
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  typecheck-and-lint:
+  typecheck-and-regression:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Batch 24
@@ -33,5 +34,9 @@ jobs:
         run: npm ci
       - name: TypeScript check
         run: npx tsc --noEmit
-      - name: Lint changed files
-        run: npx eslint app/admin/users/page.tsx app/api/admin/users/route.ts
+      - name: Role boundary regression
+        run: node scripts/test-admin-user-role-boundary.cjs
+      - name: Lint changed API route
+        run: npx eslint app/api/admin/users/route.ts
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
