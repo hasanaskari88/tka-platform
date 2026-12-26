@@ -9,7 +9,7 @@ import RichTextEditor from '@/components/editor/RichTextEditor'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
 import { sendStudentPublications } from '@/lib/publications/service'
-import { buildExamSessionCursorFilter, fetchAllByExamSessionCursor, fetchRowsInChunks } from '@/lib/exams/paginate-exam-results'
+import { buildAnswerImageCursorFilter, buildExamSessionCursorFilter, fetchAllAnswerImagesByCursor, fetchAllByExamSessionCursor, fetchRowsInChunks } from '@/lib/exams/paginate-exam-results'
 
 // 🖼️ KOMPONEN SMART LOGO BERBASIS REACT STATE
 function SmartLogo({
@@ -1030,32 +1030,37 @@ const getFilteredGradingQuestions = () => {
 
     try {
       const supabase = createClient()
-      const { data: imageRows, error: imageError } = await supabase
-        .from('answer_images')
-        .select('id, question_id, storage_path, created_at')
-        .eq('session_id', session.id)
-        .order('created_at', { ascending: true })
+      const rows = await fetchAllAnswerImagesByCursor(async (cursor, pageSize) => {
+        let query = supabase
+          .from('answer_images')
+          .select('id, question_id, storage_path, created_at')
+          .eq('session_id', session.id)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(pageSize)
 
-      if (imageError) throw imageError
-      if (answerPhotoLoadRef.current !== session.id) return
-
-      const rows = imageRows || []
-      const { data: signedRows, error: signedError } = rows.length
-        ? await supabase.storage.from('student-answer-photos').createSignedUrls(
-            rows.map((row: any) => row.storage_path),
-            60 * 60
-          )
-        : { data: [], error: null }
-      if (signedError) throw signedError
+        const cursorFilter = buildAnswerImageCursorFilter(cursor)
+        if (cursorFilter) query = query.or(cursorFilter)
+        return query
+      }, 500)
       if (answerPhotoLoadRef.current !== session.id) return
 
       const grouped: Record<string, { id: string; signedUrl: string; created_at: string }[]> = {}
-      rows.forEach((row: any, index: number) => {
-        const signedUrl = signedRows?.[index]?.signedUrl
-        if (!signedUrl) return
-        if (!grouped[row.question_id]) grouped[row.question_id] = []
-        grouped[row.question_id].push({ id: row.id, signedUrl, created_at: row.created_at })
-      })
+      for (let offset = 0; offset < rows.length; offset += 100) {
+        const photoBatch = rows.slice(offset, offset + 100)
+        const { data: signedRows, error: signedError } = await supabase.storage
+          .from('student-answer-photos')
+          .createSignedUrls(photoBatch.map((row: any) => row.storage_path), 60 * 60)
+        if (signedError) throw signedError
+        if (answerPhotoLoadRef.current !== session.id) return
+
+        photoBatch.forEach((row: any, index: number) => {
+          const signedUrl = signedRows?.[index]?.signedUrl
+          if (!signedUrl) return
+          if (!grouped[row.question_id]) grouped[row.question_id] = []
+          grouped[row.question_id].push({ id: row.id, signedUrl, created_at: row.created_at })
+        })
+      }
       setSessionAnswerPhotos(grouped)
 
       // Foto jawaban tanpa nilai guru tetap menunggu penilaian dan bernilai 0 sementara.
@@ -1792,13 +1797,20 @@ const handleSaveAllQuestionScores = async () => {
       const photoRows: any[] = []
       for (let offset = 0; offset < sessionIds.length; offset += 50) {
         const sessionBatch = sessionIds.slice(offset, offset + 50)
-        const { data, error } = await supabase
-          .from('answer_images')
-          .select('id, session_id, question_id, storage_path, created_at')
-          .in('session_id', sessionBatch)
-          .order('created_at', { ascending: true })
-        if (error) throw error
-        photoRows.push(...(data || []))
+        const data = await fetchAllAnswerImagesByCursor(async (cursor, pageSize) => {
+          let query = supabase
+            .from('answer_images')
+            .select('id, session_id, question_id, storage_path, created_at')
+            .in('session_id', sessionBatch)
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .limit(pageSize)
+
+          const cursorFilter = buildAnswerImageCursorFilter(cursor)
+          if (cursorFilter) query = query.or(cursorFilter)
+          return query
+        }, 500)
+        photoRows.push(...data)
       }
       for (let offset = 0; offset < photoRows.length; offset += 100) {
         const photoBatch = photoRows.slice(offset, offset + 100)
