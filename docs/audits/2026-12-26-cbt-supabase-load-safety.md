@@ -161,3 +161,20 @@ Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domai
 ### Koreksi review kode — status sesi selesai
 
 Review lanjutan menemukan satu edge case kecil: event `visibilitychange` masih dapat memanggil pemeriksaan status jika sesi sudah ditandai selesai tetapi komponen belum sempat dilepas. Guard `sessionCompletedRef.current` kini ditambahkan pada awal pemeriksaan status dan handler visibilitas. Regression check juga memastikan sesi selesai tidak memulai request baru setelah tab berubah visibilitas. Perubahan ini hanya mencegah pembacaan status yang tidak lagi diperlukan; tidak mengubah penyimpanan jawaban, submit, atau penilaian.
+
+
+### Hasil akhir CI Batch 1 — 26 Desember 2026
+
+Commit yang diuji: `12317dfd6e334da4dbf7f72dd3f4a6b0e52f005f`. Dua workflow run (PR #21 dan push) selesai dengan job keseluruhan `success`.
+
+- `npm ci`: lulus.
+- `scripts/test-cbt-visibility-polling.cjs`: lulus.
+- ESLint halaman CBT: 0 error, 10 warning; empat aturan baseline lama dikecualikan sesuai workflow.
+- `npx tsc --noEmit`: lulus.
+- `test:visual-math`: lulus.
+- `test:visual-math:v2`: lulus.
+- `test:grisan-question-sync`: lulus, 26 assertions.
+- `test:ai-question-contract`: gagal pada assertion lama di `scripts/test-ai-question-contract.cjs:54` terkait topik Grade 6 IPAS `Sistem organ tubuh dan kesehatan`. Langkah ini `continue-on-error` agar gate CBT lain tetap berjalan; kegagalan tetap tercatat, bukan dianggap lulus.
+- `npm run build`: lulus, Next.js compiled successfully. Build mengeluarkan peringatan runtime prerender `cookies()` pada route admin dan deprecation warning `url.parse`; tidak ada kegagalan build. Peringatan ini berada di luar file perubahan Batch 1.
+
+Kesimpulan: validasi kode untuk perubahan Batch 1 lulus, TypeScript dan production build lulus. Test kurikulum yang tidak terkait tetap gagal dan dicatat. ESLint menyisakan 10 warning. Tidak ada browser end-to-end test atau uji beban ke Supabase Production. Tidak ada merge/deployment dan `main`/website live tetap tidak berubah.
