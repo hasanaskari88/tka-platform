@@ -1188,6 +1188,7 @@ function ExamEngineContent() {
         refreshWhenIdle = true
         return
       }
+      refreshWhenIdle = false
       if (timer !== null) window.clearTimeout(timer)
       timer = null
       void checkSessionStatus()
@@ -1268,7 +1269,10 @@ function ExamEngineContent() {
         return
       }
       if (inFlight) refreshWhenIdle = true
-      else void checkProctorConfig()
+      else {
+        refreshWhenIdle = false
+        void checkProctorConfig()
+      }
       startConfigInterval()
     }
 
