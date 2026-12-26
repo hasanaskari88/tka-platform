@@ -12,6 +12,16 @@ import { getSummaryHtml } from '@/lib/content-summary'
 import Link from 'next/link'
 import { deleteBrowserCache, getCachedOrFetchBrowser } from '@/lib/browser-cache'
 
+function mergeUniqueRows<T extends { id: string | number }>(primary: T[], secondary: T[]): T[] {
+  const merged = new Map<string, T>()
+  for (const row of primary || []) merged.set(String(row.id), row)
+  for (const row of secondary || []) {
+    const id = String(row.id)
+    if (!merged.has(id)) merged.set(id, row)
+  }
+  return Array.from(merged.values())
+}
+
 function HomePageContent() {
   const { theme } = useTheme()
   const [exams, setExams] = useState<any[]>([])
@@ -81,7 +91,7 @@ function HomePageContent() {
             },
             (freshRows) => {
               if (!isMounted) return
-              setExams(freshRows.filter((exam: any) => exam.target_mode !== 'PRACTICE_ONLY'))
+              setExams(current => mergeUniqueRows(freshRows.filter((exam: any) => exam.target_mode !== 'PRACTICE_ONLY'), current))
               setError(null)
             }
           ),
@@ -98,7 +108,7 @@ function HomePageContent() {
         const filteredExams = (examRows || []).filter(
           (exam: any) => exam.target_mode !== 'PRACTICE_ONLY'
         )
-        setExams(filteredExams)
+        setExams(current => mergeUniqueRows(filteredExams, current))
         setError(null)
 
         // Beranda tidak menunggu permintaan sekunder.
@@ -135,7 +145,7 @@ function HomePageContent() {
                   if (error) throw error
                   return data || []
                 },
-                (rows) => { if (isMounted) setAnnouncements(rows) }
+                (rows) => { if (isMounted) setAnnouncements(current => mergeUniqueRows(rows, current)) }
               )
             } catch (cacheError) {
               console.error('Gagal memuat pengumuman:', cacheError)
@@ -157,7 +167,7 @@ function HomePageContent() {
                   if (error) throw error
                   return data || []
                 },
-                (rows) => { if (isMounted) setMaterials(rows) }
+                (rows) => { if (isMounted) setMaterials(current => mergeUniqueRows(rows, current)) }
               )
             } catch (cacheError) {
               console.error('Gagal memuat materi:', cacheError)
@@ -168,8 +178,9 @@ function HomePageContent() {
 
         if (!isMounted) return
 
-        setAnnouncements(announcementRows)
-        setMaterials(materialRows)
+        setAnnouncements(current => mergeUniqueRows(announcementRows, current))
+        setMaterials(current => mergeUniqueRows(materialRows, current))
+        void fetchHomepagePinOrders({ cbt: examRows, material: materialRows, announcement: announcementRows })
 
         const user = authResult.data?.user || null
         let currentProfile: any = null
@@ -322,7 +333,7 @@ function HomePageContent() {
       }
     }
 
-    async function fetchHomepagePinOrders() {
+    async function fetchHomepagePinOrders(baseRows: { cbt: any[]; material: any[]; announcement: any[] }) {
       const surfaces = ['cbt', 'material', 'announcement'] as const
       const applySurfacePins = (previous: typeof homePinOrder, surface: typeof surfaces[number], pins: any[]) => {
         const next = {
@@ -396,13 +407,65 @@ function HomePageContent() {
         }
 
         setHomePinOrder(nextOrder)
+
+        // The homepage's regular lists are intentionally capped for low query
+        // cost. Fetch only explicitly pinned rows as a small supplement so an
+        // older pin is still renderable without widening those regular queries.
+        const supabase = createClient()
+        await Promise.all(results.map(async ({ surface, pins }) => {
+          const existingIds = new Set((baseRows[surface] || []).map((row: any) => String(row.id)))
+          const ids = Array.from(new Set(
+            pins
+              .filter((pin: any) => pin?.scope === 'item' && typeof pin.id === 'string' && !existingIds.has(pin.id))
+              .map((pin: any) => pin.id as string)
+          ))
+          if (!ids.length) return
+
+          try {
+            const cacheKey = 'public:home:pinned-items:' + surface + ':' + ids.join(',') + ':v1'
+            const rows = await getCachedOrFetchBrowser<any[]>(
+              cacheKey,
+              10 * 60 * 1000,
+              async () => {
+                let query: any
+                if (surface === 'cbt') {
+                  query = supabase
+                    .from('exams')
+                    .select('*, author:profiles!exams_created_by_fkey(full_name)')
+                    .eq('is_published', true)
+                } else if (surface === 'material') {
+                  query = supabase
+                    .from('study_materials')
+                    .select('*, author:profiles!study_materials_created_by_fkey(full_name)')
+                    .eq('status', 'published')
+                } else {
+                  query = supabase
+                    .from('announcements')
+                    .select('*')
+                    .eq('is_active', true)
+                }
+                const { data, error } = await query.in('id', ids)
+                if (error) throw error
+                return (data || []).filter((row: any) =>
+                  surface !== 'cbt' || row.target_mode !== 'PRACTICE_ONLY'
+                )
+              }
+            )
+
+            if (!isMounted) return
+            if (surface === 'cbt') setExams(current => mergeUniqueRows(current, rows))
+            else if (surface === 'material') setMaterials(current => mergeUniqueRows(current, rows))
+            else setAnnouncements(current => mergeUniqueRows(current, rows))
+          } catch (supplementError) {
+            console.warn('Konten prioritas lama belum dapat dimuat:', surface, supplementError)
+          }
+        }))
       } catch (pinError) {
         console.warn('Prioritas beranda belum dapat dimuat:', pinError)
       }
     }
 
     fetchPrimaryExams()
-    void fetchHomepagePinOrders()
 
     return () => {
       isMounted = false
