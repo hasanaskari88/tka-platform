@@ -3,6 +3,14 @@ export type ExamSessionCursor = {
   id: string
 }
 
+/** Builds the PostgREST disjunction for the next descending keyset page. */
+export function buildExamSessionCursorFilter(
+  cursor: ExamSessionCursor | null
+): string | null {
+  if (!cursor) return null
+  return `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`
+}
+
 export type QueryPage<T> = {
   data: T[] | null
   error: unknown | null
