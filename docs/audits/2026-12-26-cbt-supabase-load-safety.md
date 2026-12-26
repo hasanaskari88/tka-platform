@@ -95,7 +95,7 @@ Perubahan visibilitas harus memastikan:
 
 ## Status pengujian dan perubahan
 
-Dokumen ini merupakan audit statis terhadap kode main. Belum ada perubahan kode pada batch ini. Belum dilakukan build, TypeScript, ESLint, browser test, ataupun pengujian beban untuk perubahan visibilitas karena lingkungan sandbox tidak berhasil dipulihkan pada sesi ini. Tidak ada klaim bahwa tes tersebut lulus.
+Audit awal dilakukan secara statis terhadap `main`. Setelah audit, implementasi Batch 1 dibuat terpisah pada branch `audit/cbt-load-safety-2026-12-26`; tidak ada perubahan pada `main`. Status tes terbaru dicatat pada bagian pembaruan di bawah dan harus dibaca sebagai sumber status yang berlaku, bukan pernyataan audit awal ini.
 
 ## Larangan deployment
 
@@ -124,9 +124,9 @@ Supabase Production/Test tidak boleh dipakai sebagai target load test.
 ### Status pengujian Batch 1
 
 - Pemeriksaan diff dan pembacaan kode dilakukan setelah implementasi, termasuk koreksi potensi pemeriksaan ganda saat tab berpindah ketika request masih berjalan.
-- GitHub Actions belum mengembalikan run untuk commit branch ini. Tidak ada klaim bahwa lint, TypeScript, atau test suite telah lulus.
-- Build Next.js dan smoke test browser belum dijalankan. Belum ada uji beban ke Supabase Production.
-- Perlu menjalankan workflow `CBT load-safety checks` secara manual dari tab Actions pada branch ini jika pemicu otomatis tidak berjalan, lalu memperbaiki setiap kegagalan sebelum Batch 1 dinyatakan lolos.
+- Pada pembaruan arsip awal, workflow belum mengembalikan run. Status terkini diperbarui pada bagian **Hasil CI terbaru** di bawah.
+- Build Next.js dan smoke test browser belum dijalankan. Tidak ada uji beban ke Supabase Production.
+- Batch 1 belum dinyatakan lolos sampai seluruh gate yang relevan selesai.
 
 Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domain, atau website live. Tidak ada merge/deployment.
 
@@ -138,3 +138,13 @@ Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domai
 - Tidak tepat memperbaiki ratusan temuan lint di seluruh website dalam batch pengurangan beban CBT. Itu akan memperlebar cakupan dan berisiko mengubah alur yang tidak terkait.
 - Workflow diperbaiki agar ESLint hanya memeriksa halaman CBT yang disentuh dan mengecualikan empat aturan baseline yang sudah menggagalkan file lama (`no-explicit-any`, `set-state-in-effect`, `purity`, `no-unused-vars`). Aturan ESLint lainnya tetap aktif pada file tersebut. TypeScript dan test suite tetap menjadi gate berikutnya.
 - Perubahan workflow ini belum menghasilkan run baru saat arsip diperbarui. Karena itu TypeScript, test suite, build, dan smoke test tetap berstatus belum terverifikasi.
+
+
+### Hasil CI terbaru — 26 Desember 2026
+
+- Dua run GitHub Actions terdeteksi untuk commit `9a0408c0f2ec131b2914fb77e4ae52057542891a`: run PR #19 (`51894970068`) dan run push #19 (`51894967277`).
+- Keduanya berhasil melewati `npm ci`, regression check CBT, dan ESLint terbatas pada `app/exam/[id]/page.tsx` dengan empat aturan baseline lama dikecualikan.
+- TypeScript `npx tsc --noEmit` telah lulus pada run push. Pada run PR, TypeScript masih berjalan saat pemeriksaan arsip ini dibuat.
+- Test suite proyek sedang berjalan pada run push; hasil akhir run PR belum tersedia saat pencatatan. Karena itu hasil test suite dan status akhir keseluruhan CI masih menunggu.
+- Build Next.js dan browser smoke test belum dijalankan. Tidak ada uji beban ke Production.
+- Tidak ada merge, deployment, perubahan database, Worker, atau perubahan pada `main`.
