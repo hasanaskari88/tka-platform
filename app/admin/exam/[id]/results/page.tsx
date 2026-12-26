@@ -9,7 +9,7 @@ import RichTextEditor from '@/components/editor/RichTextEditor'
 import Link from 'next/link'
 import * as XLSX from 'xlsx'
 import { sendStudentPublications } from '@/lib/publications/service'
-import { buildAnswerImageCursorFilter, buildExamSessionCursorFilter, fetchAllAnswerImagesByCursor, fetchAllByExamSessionCursor, fetchRowsInChunks } from '@/lib/exams/paginate-exam-results'
+import { buildAnswerImageCursorFilter, buildExamSessionCursorFilter, fetchAllAnswerImagesByCursor, fetchAllByExamSessionCursor, fetchRowsInChunks, pairAnswerImageSignedUrls } from '@/lib/exams/paginate-exam-results'
 
 // 🖼️ KOMPONEN SMART LOGO BERBASIS REACT STATE
 function SmartLogo({
@@ -1054,9 +1054,7 @@ const getFilteredGradingQuestions = () => {
         if (signedError) throw signedError
         if (answerPhotoLoadRef.current !== session.id) return
 
-        photoBatch.forEach((row: any, index: number) => {
-          const signedUrl = signedRows?.[index]?.signedUrl
-          if (!signedUrl) return
+        pairAnswerImageSignedUrls(photoBatch, signedRows).forEach(({ row, signedUrl }) => {
           if (!grouped[row.question_id]) grouped[row.question_id] = []
           grouped[row.question_id].push({ id: row.id, signedUrl, created_at: row.created_at })
         })
@@ -1818,11 +1816,9 @@ const handleSaveAllQuestionScores = async () => {
           .from('student-answer-photos')
           .createSignedUrls(photoBatch.map((photo) => photo.storage_path), 60 * 60)
         if (error) throw error
-        photoBatch.forEach((photo, index) => {
-          const url = signedRows?.[index]?.signedUrl
-          if (!url) return
+        pairAnswerImageSignedUrls(photoBatch, signedRows).forEach(({ row: photo, signedUrl }) => {
           const key = `${photo.session_id}:${photo.question_id}`
-          answerPhotoMap.set(key, [...(answerPhotoMap.get(key) || []), url])
+          answerPhotoMap.set(key, [...(answerPhotoMap.get(key) || []), signedUrl])
         })
       }
     } catch (photoError) {
