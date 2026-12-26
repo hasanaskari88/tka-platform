@@ -107,7 +107,8 @@ Pengguna menegaskan bahwa Preview Deployment tidak boleh digunakan karena mengur
 
 - Pemeriksaan statis pada source terbaru: tautan Maintenance tidak ada pada Dashboard; tautan operator hanya dibentuk pada cabang role admin di sidebar; panel operator tetap meminta token.
 - Regression script diperluas untuk memastikan lima pintasan Dashboard, tidak ada tautan Maintenance di area pintasan, ukuran kartu konsisten, dan role admin menjadi syarat menu operator.
-- **Status CI lanjutan:** belum ada hasil Actions untuk commit terakhir yang dapat diverifikasi pada saat catatan ini ditulis. Jangan menyebut batch lanjutan lulus sebelum workflow dijalankan dan hasilnya diperiksa.
+- **Status CI lanjutan:** workflow kontrak Grisan pada head arsip `ab926380a9740521e9239d218e2275123b397489` lulus — <https://github.com/hasanaskari88/tka-platform/actions/runs/51904029384> (npm ci, tes kontrak Grisan, TypeScript, ESLint integrasi, dan pembuatan/upload source archive). Workflow ini tidak menggantikan tes navigasi.
+- **Navigation flow regression:** run <https://github.com/hasanaskari88/tka-platform/actions/runs/51903956279> untuk commit kode `7f401f70e8a14c7391793ae3a1874cda58b43559` masih berstatus `pending` dan belum memiliki job yang dapat diperiksa. Jadi regression script, TypeScript, lint terarah, dan production build untuk batch lanjutan belum boleh dinyatakan lulus.
 - **Tidak ada Preview Deployment baru** untuk commit lanjutan yang tercatat dalam riwayat Vercel setelah pengaturan Preview dinonaktifkan.
 - Tidak ada perubahan pada `main`, deployment Production, domain live, Supabase, Worker, data siswa, CBT, autosave, timer, scoring, atau lifecycle sesi.
 
