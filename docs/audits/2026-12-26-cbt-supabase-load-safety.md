@@ -183,3 +183,12 @@ Kesimpulan: validasi kode untuk perubahan Batch 1 lulus, TypeScript dan producti
 ### Verifikasi ulang setelah arsip diperbarui — run #37
 
 Commit dokumentasi terbaru `313339cecd6fb2abb604f4c37d8f348105e2e518` memicu GitHub Actions run #37 (ID `51896084205`), job selesai dengan status `success`. Seluruh langkah blocking lulus: instalasi dependensi, regression check CBT, ESLint target (0 error/10 warning), TypeScript, visual math, visual math V2, Grisan question sync (26 assertions), dan Next.js production build. Langkah AI question contract tetap menghasilkan assertion failure Grade 6 IPAS, tetapi ditandai `continue-on-error`; tidak dihitung sebagai test lulus. Build menampilkan peringatan prerender `cookies()` pada route admin dan deprecation `punycode`, tanpa menggagalkan build. Ini mengonfirmasi ulang hasil validasi kode/build pada commit dokumentasi terbaru, bukan browser E2E atau uji beban.
+
+### Verifikasi CI lanjutan — run #40 (26 Desember 2026)
+
+- Branch `audit/cbt-load-safety-2026-12-26` berada pada commit `80d3fc5a409d0bed25db227d89bacdb907a7fa14` saat run #40 (ID `51896443795`) dijalankan.
+- Job selesai dengan status `success`. Langkah instalasi dependensi, regression check polling CBT, ESLint halaman CBT, TypeScript, visual math, visual math V2, Grisan question sync, dan Next.js production build semuanya berhasil.
+- Langkah AI question contract tetap menjalankan assertion yang gagal pada topik Grade 6 IPAS `Sistem organ tubuh dan kesehatan` (baris 54). Karena langkah workflow menggunakan `continue-on-error`, job keseluruhan tetap success; hasil tersebut bukan test lulus dan tidak terkait perubahan polling yang diaudit.
+- Build Next.js berhasil compile dalam 22,2 detik dan menyelesaikan TypeScript. Peringatan prerender `cookies()` pada route admin tetap muncul; tidak menggagalkan build.
+- Ini pengujian CI/kode dan build, bukan browser E2E atau pengujian beban. Browser smoke pada lingkungan non-production masih menjadi gate sebelum merge.
+- Tidak ada merge/deployment; `main`, website live, Supabase, Worker, dan domain tidak berubah.
