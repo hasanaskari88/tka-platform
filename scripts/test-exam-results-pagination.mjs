@@ -26,6 +26,22 @@ test('keyset pagination collects every page in descending cursor order', async (
   ])
 })
 
+test('uses ID as a deterministic tie-break when timestamps are identical', async () => {
+  const sameTime = '2026-12-26T10:00:00.000Z'
+  const pages = [
+    [row('c', sameTime), row('b', sameTime)],
+    [row('a', sameTime)],
+  ]
+  const cursors = []
+  const result = await fetchAllByExamSessionCursor(async (cursor) => {
+    cursors.push(cursor)
+    return { data: pages[cursors.length - 1] || [], error: null }
+  }, 2)
+
+  assert.deepEqual(result.map((item) => item.id), ['c', 'b', 'a'])
+  assert.deepEqual(cursors[1], { created_at: sameTime, id: 'b' })
+})
+
 test('requests an empty final page when result count is an exact page multiple', async () => {
   const calls = []
   const result = await fetchAllByExamSessionCursor(async (cursor) => {
