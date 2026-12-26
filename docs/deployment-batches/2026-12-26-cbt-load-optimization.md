@@ -107,3 +107,12 @@ Batch 0 selesai sebagai dokumentasi pada branch `audit/cbt-load-safety-2026-12-2
 ### Batasan lingkungan
 
 Sandbox Vercel tidak berhasil dibuat (API menolak image yang dicoba dan kemudian mengembalikan bad request); sandbox Upstash juga tidak dapat dibuat karena paket yang terhubung memerlukan paid plan. Git clone langsung dari container tidak tersedia karena DNS/network tidak dapat menjangkau GitHub. Karena itu workflow GitHub Actions ditambahkan sebagai jalur pengujian terisolasi. Hingga workflow menghasilkan run, status pengujian tetap **menunggu**, bukan lulus.
+
+
+### Temuan CI pertama dan tindak lanjut
+
+- GitHub Actions run pertama (#13, commit `4b2e628`) berhasil menjalankan `npm ci` dan regression check CBT baru. Regression check **lulus**.
+- Langkah `npm run lint` gagal sebelum TypeScript dan test suite dijalankan. Log menunjukkan 888 error dan 163 warning pada keseluruhan repository; banyak temuan `no-explicit-any` dan aturan React Hooks yang sudah ada di banyak file, termasuk bagian lama `app/exam/[id]/page.tsx` (misalnya baris awal file, zoom, shuffle, dan autosave retry), bukan hanya blok polling yang diubah. File script `.cjs` juga terkena aturan `require`.
+- Tidak tepat memperbaiki ratusan temuan lint di seluruh website dalam batch pengurangan beban CBT. Itu akan memperlebar cakupan dan berisiko mengubah alur yang tidak terkait.
+- Workflow diperbaiki agar ESLint hanya memeriksa halaman CBT yang disentuh dan mengecualikan empat aturan baseline yang sudah menggagalkan file lama (`no-explicit-any`, `set-state-in-effect`, `purity`, `no-unused-vars`). Aturan ESLint lainnya tetap aktif pada file tersebut. TypeScript dan test suite tetap menjadi gate berikutnya.
+- Perubahan workflow ini belum menghasilkan run baru saat arsip diperbarui. Karena itu TypeScript, test suite, build, dan smoke test tetap berstatus belum terverifikasi.
