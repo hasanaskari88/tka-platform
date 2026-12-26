@@ -110,15 +110,16 @@ export default function RekapNilaiPage() {
     setExams(payload.exams || [])
     setExamSessions(payload.examSessions || [])
     setPracticeAttempts(payload.practiceAttempts || [])
-    setAssignedClasses(payload.assignedClassCodes || [])
+    const assignedClassCodes = payload.assignedClassCodes || []
+    setAssignedClasses(assignedClassCodes)
     setIsGlobalAdmin(Boolean(payload.isGlobalAdmin))
     setKkm(Number(payload.kkm ?? 70))
     // Sama seperti halaman penilaian manual: kelas ampuan hanya menjadi
     // pilihan awal, bukan pembatasan data. Inisialisasi hanya sekali agar
     // pilihan filter pengguna tidak tertimpa saat memuat ulang.
     if (!classFilterInitializedRef.current) {
-      if (payload.assignedClassCodes?.length === 1) setClassFilter(payload.assignedClassCodes[0])
-      else if (payload.assignedClassCodes?.length > 1) setClassFilter('ASSIGNED')
+      if (assignedClassCodes.length === 1) setClassFilter(assignedClassCodes[0])
+      else if (assignedClassCodes.length > 1) setClassFilter('ASSIGNED')
       classFilterInitializedRef.current = true
     }
   }
