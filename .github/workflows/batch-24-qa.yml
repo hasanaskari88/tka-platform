@@ -41,3 +41,13 @@ jobs:
         run: npx eslint app/api/admin/users/route.ts
       - name: Check patch whitespace
         run: git diff --check origin/main...HEAD
+      - name: Production-mode build with isolated placeholder configuration
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: ci-placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-test-service-role-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
