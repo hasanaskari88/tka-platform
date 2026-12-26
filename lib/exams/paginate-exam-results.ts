@@ -164,3 +164,22 @@ export async function fetchAllAnswerImagesByCursor<
     cursor = nextCursor
   }
 }
+
+
+/** Validates and preserves row-to-URL alignment for a signed URL batch. */
+export function pairAnswerImageSignedUrls<T extends { storage_path: string }>(
+  rows: T[],
+  signedRows: Array<{ signedUrl?: string | null }> | null
+): Array<{ row: T; signedUrl: string }> {
+  if (!signedRows || signedRows.length !== rows.length) {
+    throw new Error('Signed URL response count does not match the answer image batch')
+  }
+
+  return rows.map((row, index) => {
+    const signedUrl = signedRows[index]?.signedUrl
+    if (!signedUrl) {
+      throw new Error(`Signed URL missing for answer image: ${row.storage_path}`)
+    }
+    return { row, signedUrl }
+  })
+}
