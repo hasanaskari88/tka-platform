@@ -155,8 +155,11 @@ export default function ProfilePage() {
         const passwordResult = await passwordResponse.json()
 
         if (!passwordResponse.ok) {
+          const passwordError = passwordResult.partial
+            ? 'Profil berhasil disimpan dan password login sudah berubah, tetapi kartu siswa belum tersinkron. Simpan ulang password yang sama untuk menyelesaikan sinkronisasi.'
+            : 'Profil berhasil disimpan, tetapi password login belum berubah.'
           throw new Error(
-            passwordResult.error || 'Gagal menyinkronkan password login dan kartu siswa.'
+            `${passwordError} ${passwordResult.error || 'Silakan coba kembali.'}`
           )
         }
       }
