@@ -6,6 +6,7 @@ on:
       - fix/navigation-links-2026-12-26
     paths:
       - 'app/page.tsx'
+      - 'app/exam/[id]/page.tsx'
       - 'app/exams/page.tsx'
       - 'app/admin/page.tsx'
       - 'app/admin/layout.tsx'
