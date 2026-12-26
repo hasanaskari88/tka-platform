@@ -9,6 +9,8 @@ on:
       - 'app/api/profile/password/route.ts'
       - 'app/api/admin/users/route.ts'
       - 'scripts/test-password-sync-contract.cjs'
+      - 'scripts/test-password-sync-runtime.mjs'
+      - 'lib/server/password-sync.ts'
       - '.github/workflows/batch-25-qa.yml'
 
 permissions:
@@ -38,6 +40,8 @@ jobs:
         run: npx tsc --noEmit
       - name: Password synchronization contract
         run: node scripts/test-password-sync-contract.cjs
+      - name: Password synchronization runtime tests (isolated mocks)
+        run: node --experimental-strip-types --test scripts/test-password-sync-runtime.mjs
       - name: Lint changed API routes
         run: npx eslint app/api/profile/password/route.ts app/api/admin/users/route.ts
       - name: Check patch whitespace
