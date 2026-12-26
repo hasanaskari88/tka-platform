@@ -11,6 +11,7 @@ import type { PreparedStudentDocument } from '@/lib/publications/types'
 import { resolvePublicationAssets, type ResolvedPublicationAssets } from '@/lib/publications/assets'
 import { getPublicationAssetPlacement } from '@/lib/publications/layout'
 import ReportScoreTable from '@/components/publications/ReportScoreTable'
+import { fetchAllPages } from '@/lib/reports/fetch-all-pages'
 
 type Student={id:string;full_name:string|null;username:string|null;class_code:string|null}
 type ResultRow={key:string;user_id:string;exam_id:string;title:string;subtest:string;kind:'Latihan'|'Ujian';score:number;date:string;xp:number;attempt:number}
@@ -65,14 +66,14 @@ export default function AdminReportPage(){
    try{
     const [auth,p,e,pr,es,people,doc]=await Promise.all([
      db.auth.getUser(),
-     db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name'),
-     db.from('exams').select('id,title,subtest,target_mode,activity_type'),
-     db.from('practice_attempts').select('*').eq('status','completed').order('completed_at',{ascending:false}),
-     db.from('exam_sessions').select('*').eq('status','completed').order('completed_at',{ascending:false}),
-     db.from('teacher_signatories').select('id,full_name,position,class_code,nip').eq('is_active',true),
+     fetchAllPages((from,to)=>db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name').order('id').range(from,to)),
+     fetchAllPages((from,to)=>db.from('exams').select('id,title,subtest').order('id').range(from,to)),
+     fetchAllPages((from,to)=>db.from('practice_attempts').select('user_id,exam_id,score,total_xp,attempt_number,completed_at,created_at').eq('status','completed').order('completed_at',{ascending:false}).order('id').range(from,to)),
+     fetchAllPages((from,to)=>db.from('exam_sessions').select('user_id,exam_id,score,score_override,completed_at,submitted_at,created_at').eq('status','completed').order('completed_at',{ascending:false}).order('id').range(from,to)),
+     fetchAllPages((from,to)=>db.from('teacher_signatories').select('id,full_name,position,class_code,nip').eq('is_active',true).order('id').range(from,to)),
      db.rpc('get_school_document_settings')
     ])
-    const teacherAccountsResult=await db.from('profiles').select('id,full_name,username').in('role',['teacher','admin']).order('full_name')
+    const teacherAccountsResult=await fetchAllPages((from,to)=>db.from('profiles').select('id,full_name,username').in('role',['teacher','admin']).order('full_name').order('id').range(from,to))
     if(!active)return
     setTeacherAccounts((teacherAccountsResult.data||[]) as {id:string;full_name:string|null;username:string|null}[])
     if(p.error)throw p.error
@@ -81,7 +82,7 @@ export default function AdminReportPage(){
     let initialAssignedClasses:string[]=[]
     const currentUser=auth.data?.user
     if(currentUser){
-     const assignmentResult=await db.from('teacher_signatories').select('class_code').eq('user_id',currentUser.id).eq('position','class_teacher').eq('is_active',true)
+     const assignmentResult=await fetchAllPages((from,to)=>db.from('teacher_signatories').select('class_code').eq('user_id',currentUser.id).eq('position','class_teacher').eq('is_active',true).order('id').range(from,to))
      if(!assignmentResult.error){
       initialAssignedClasses=[...new Set((assignmentResult.data||[]).map((x:any)=>String(x.class_code||'').trim()).filter(Boolean))]
      }
