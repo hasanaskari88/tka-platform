@@ -134,3 +134,10 @@ Sandbox Vercel tidak berhasil dibuat (API menolak image yang dicoba dan kemudian
 - `test:ai-question-contract` gagal pada assertion topik kurikulum Grade 6 IPAS (`Sistem organ tubuh dan kesehatan`). Karena test/data tersebut tidak diubah oleh PR CBT, kegagalan tidak diperbaiki dalam batch ini agar cakupan tetap fokus.
 - Workflow kini menjalankan tiap test sebagai langkah terpisah. AI question contract tetap dijalankan dan kegagalannya ditandai non-blocking sementara; test Grisan question sync tetap menjadi langkah blocking.
 - Ditambahkan Next.js production build sebagai gate. Hasil run setelah perubahan workflow harus diperiksa sebelum status Batch 1 dinaikkan.
+
+
+### Review tambahan sebelum gate akhir
+
+- Ditambahkan guard agar perubahan visibilitas tab tidak memicu query status baru setelah sesi sudah berstatus selesai, termasuk saat komponen masih dalam proses navigasi keluar.
+- Regression check diperluas untuk menjaga guard tersebut tetap ada.
+- Perubahan kode dan test ini berada dalam Batch 1 dan tidak menyentuh autosave, submit, penilaian, atau data kurikulum.
