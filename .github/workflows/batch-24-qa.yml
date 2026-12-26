@@ -1,0 +1,37 @@
+name: Batch 24 role edit guard
+
+on:
+  push:
+    branches:
+      - batch-24-hide-role-edit
+    paths:
+      - 'app/admin/users/page.tsx'
+      - 'app/api/admin/users/route.ts'
+      - '.github/workflows/batch-24-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-24-role-edit-qa
+  cancel-in-progress: true
+
+jobs:
+  typecheck-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Batch 24
+        uses: actions/checkout@v4
+        with:
+          ref: batch-24-hide-role-edit
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Lint changed files
+        run: npx eslint app/admin/users/page.tsx app/api/admin/users/route.ts
