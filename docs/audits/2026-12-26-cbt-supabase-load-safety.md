@@ -156,3 +156,8 @@ Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domai
 - File test dan data kurikulum terkait tidak termasuk dalam daftar file yang diubah oleh PR Batch 1. Kegagalan ini dicatat sebagai baseline test yang tidak terkait perubahan polling, bukan diperbaiki dengan mengubah konten kurikulum di luar tujuan batch.
 - Workflow dipisah menjadi langkah per test agar seluruh suite tetap berjalan dan hasil tiap suite terlihat. Test AI question contract tetap dijalankan tetapi sementara `continue-on-error` dengan catatan eksplisit; test Grisan question sync dan Next.js production build ditambahkan sebagai gate berikutnya.
 - Status run baru untuk workflow yang diperbarui masih menunggu hasil. Tidak ada klaim bahwa seluruh suite atau build telah lulus.
+
+
+### Koreksi review kode — status sesi selesai
+
+Review lanjutan menemukan satu edge case kecil: event `visibilitychange` masih dapat memanggil pemeriksaan status jika sesi sudah ditandai selesai tetapi komponen belum sempat dilepas. Guard `sessionCompletedRef.current` kini ditambahkan pada awal pemeriksaan status dan handler visibilitas. Regression check juga memastikan sesi selesai tidak memulai request baru setelah tab berubah visibilitas. Perubahan ini hanya mencegah pembacaan status yang tidak lagi diperlukan; tidak mengubah penyimpanan jawaban, submit, atau penilaian.
