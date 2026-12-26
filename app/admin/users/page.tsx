@@ -50,7 +50,6 @@ function AdminUsersContent() {
   const [editingUser, setEditingUser] = useState<any | null>(null)
   const [editFullName, setEditFullName] = useState('')
   const [editClassCode, setEditClassCode] = useState('')
-  const [editRole, setEditRole] = useState<'student' | 'admin' | 'teacher'>('student')
   const [editPassword, setEditPassword] = useState('')
   const [confirmEditPassword, setConfirmEditPassword] = useState('')
   const [showEditPassword, setShowEditPassword] = useState(false)
@@ -152,7 +151,6 @@ function AdminUsersContent() {
     setEditingUser(user)
     setEditFullName(user.full_name || '')
     setEditClassCode(user.class_code || '')
-    setEditRole(user.role || 'student')
     setEditPassword('')
     setConfirmEditPassword('')
     setShowEditPassword(false)
@@ -187,7 +185,6 @@ function AdminUsersContent() {
           userId: editingUser.id,
           fullName: editFullName.trim(),
           classCode: editClassCode.trim().toUpperCase(),
-          role: editRole,
           newPassword: editPassword.trim() || undefined,
         }),
       })
@@ -867,20 +864,6 @@ function AdminUsersContent() {
                     className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-600 focus:outline-none"
                     suppressHydrationWarning
                   />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Peran Akses (Role)</label>
-                  <select
-                    value={editRole}
-                    onChange={(e: any) => setEditRole(e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-600 focus:outline-none"
-                    suppressHydrationWarning
-                  >
-                    <option value="student">STUDENT (Siswa)</option>
-                    <option value="admin">ADMIN (Pengelola Utama)</option>
-                    <option value="teacher">TEACHER (Guru — Akses Global)</option>
-                  </select>
                 </div>
 
                 <div className="pt-2 border-t space-y-2">
