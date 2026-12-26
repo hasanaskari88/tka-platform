@@ -19,6 +19,7 @@ const proxy = read('proxy.ts')
 const layout = read('app/admin/layout.tsx')
 const rekapPage = read('app/admin/rekap-nilai/page.tsx')
 const rekapApi = read('app/api/admin/rekap-nilai/route.ts')
+const studentExam = read('app/exam/[id]/page.tsx')
 
 assert.match(practiceRoute, /export \{ default \} from ['"]\.\.\/practice\/page['"]/)
 assert.match(home, /href=["']\/exams["']/)
@@ -36,6 +37,8 @@ assert.doesNotMatch(bank, /target_mode: exam\.show_results === false/)
 assert.doesNotMatch(bank, /if \(!checked\) setTargetMode/)
 assert.match(bank, /value=\{targetMode\}/)
 assert.match(bank, /option value="CBT_ONLY"/)
+assert.ok(bank.includes('option value="BOTH"'))
+assert.ok(bank.includes('option value="PRACTICE_ONLY"'))
 assert.match(bank, /exam\.target_mode === 'EXAM_ONLY' \|\| exam\.target_mode === 'CBT_ONLY'/)
 
 assert.match(admin, /href="\/admin\/bank-soal"/)
@@ -67,5 +70,12 @@ assert.ok(rekapPage.includes('if (quiet && cacheUserId) rekapMemoryCache.delete(
 assert.match(rekapApi, /select\('id,user_id,exam_id,status,score,score_override,bonus_points,start_time,end_time,submitted_at,completed_at'\)/)
 assert.match(rekapApi, /select\('id,user_id,exam_id,attempt_number,status,score,started_at,completed_at,created_at'\)/)
 assert.doesNotMatch(rekapApi, /\.order\('full_name'\)|\.order\('title'\)/)
+
+// Keep the existing student CBT timing and answer-persistence contract untouched.
+assert.ok(studentExam.includes('scheduleNext(15000)'))
+assert.ok(studentExam.includes('checkProctorConfig() }, 60000)'))
+assert.ok(studentExam.includes('}, 800)'))
+assert.ok(studentExam.includes('Math.ceil(patches.length / 50)'))
+assert.ok(studentExam.includes('proctorQueueRef.current.length >= 50'))
 
 console.log('Admin navigation and Supabase-load regression checks passed.')
