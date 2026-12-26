@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireTrustedAdmin } from '@/lib/supabase/trusted-admin'
+import { syncPasswordAndCredential } from '@/lib/server/password-sync'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -244,6 +245,8 @@ export async function PUT(req: Request) {
       )
     }
 
+    const normalizedPassword = newPassword.trim()
+
     const updates: {
       full_name: string
       class_code: string
@@ -253,32 +256,66 @@ export async function PUT(req: Request) {
       class_code: classCode,
     }
 
-    if (newPassword) updates.plain_password = newPassword.trim()
+    if (newPassword) updates.plain_password = normalizedPassword
 
-    const { error: profileError } = await authorization.auth.adminClient
-      .from('profiles')
-      .update(updates)
-      .eq('id', userId)
-
-    if (profileError) {
-      return NextResponse.json(
-        { error: profileError.message },
-        { status: 400 }
-      )
+    const writeProfile = async () => {
+      return authorization.auth.adminClient
+        .from('profiles')
+        .update(updates)
+        .eq('id', userId)
+        .select('id')
+        .maybeSingle()
     }
 
     if (newPassword) {
-      const { error: passwordError } =
-        await authorization.auth.adminClient.auth.admin.updateUserById(userId, {
-          password: newPassword.trim(),
-        })
+      const syncResult = await syncPasswordAndCredential({
+        password: normalizedPassword,
+        updateAuthPassword: (nextPassword) =>
+          authorization.auth.adminClient.auth.admin.updateUserById(userId, {
+            password: nextPassword,
+          }),
+        updateProfilePassword: async () => {
+          const { data, error } = await writeProfile()
+          return { error, updated: Boolean(data) }
+        },
+      })
 
-      if (passwordError) {
+      if (syncResult.stage === 'auth_failed') {
+        const message =
+          syncResult.error instanceof Error ? syncResult.error.message : 'Permintaan ditolak.'
         return NextResponse.json(
           {
-            error: `Profil berhasil diperbarui, tetapi password gagal diubah: ${passwordError.message}`,
+            error: `Password login gagal diubah: ${message}. Data profil belum diubah.`,
           },
           { status: 400 }
+        )
+      }
+
+      if (syncResult.stage === 'profile_partial') {
+        console.error('Admin Auth password changed but profile sync failed:', syncResult.error)
+        return NextResponse.json(
+          {
+            error:
+              'Password login berhasil diubah, tetapi data profil/kartu siswa belum tersinkron. Ulangi penyimpanan dengan password yang sama agar seluruh data ikut diperbarui.',
+            partial: true,
+          },
+          { status: 503 }
+        )
+      }
+    } else {
+      const { data: updatedProfile, error: profileError } = await writeProfile()
+
+      if (profileError) {
+        return NextResponse.json(
+          { error: profileError.message },
+          { status: 400 }
+        )
+      }
+
+      if (!updatedProfile) {
+        return NextResponse.json(
+          { error: 'Data profil pengguna tidak ditemukan.' },
+          { status: 404 }
         )
       }
     }

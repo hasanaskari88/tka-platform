@@ -1,0 +1,58 @@
+name: Batch 25 password synchronization QA
+
+on:
+  push:
+    branches:
+      - batch-25-password-sync
+    paths:
+      - 'app/profile/page.tsx'
+      - 'app/api/profile/password/route.ts'
+      - 'app/api/admin/users/route.ts'
+      - 'scripts/test-password-sync-contract.cjs'
+      - 'scripts/test-password-sync-runtime.mjs'
+      - 'lib/server/password-sync.ts'
+      - '.github/workflows/batch-25-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-25-password-sync-qa
+  cancel-in-progress: true
+
+jobs:
+  password-sync-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Batch 25
+        uses: actions/checkout@v4
+        with:
+          ref: batch-25-password-sync
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Password synchronization contract
+        run: node scripts/test-password-sync-contract.cjs
+      - name: Password synchronization runtime tests (isolated mocks)
+        run: node --experimental-strip-types --test scripts/test-password-sync-runtime.mjs
+      - name: Lint changed API routes
+        run: npx eslint app/api/profile/password/route.ts app/api/admin/users/route.ts
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
+      - name: Production-mode build with isolated placeholder configuration
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: ci-placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-test-service-role-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
