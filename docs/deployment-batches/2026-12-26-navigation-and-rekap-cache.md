@@ -1,6 +1,6 @@
 # Batch 2026-12-26 — Alur tautan dan pengurangan beban Rekap Nilai
 
-**Status:** batch berada di Draft PR #22 untuk review. CI batch dan workflow kontrak yang ikut terpicu sudah lulus. Vercel Preview otomatis berstatus READY. Belum digabung ke `main` dan belum dideploy ke Production.
+**Status:** batch berada di Draft PR #22 untuk review. CI Batch 1 lulus. Atas arahan pengguna, Preview Deployment Vercel project `grisan` telah dinonaktifkan agar commit lanjutan tidak menghabiskan kuota deployment. Belum digabung ke `main` dan belum dideploy ke Production.
 
 - Branch: `fix/navigation-links-2026-12-26`
 - Basis `main`: `48d4997c22d3790abe77d7b9a22955c94f058a99`
@@ -82,3 +82,35 @@ Catatan lama menyebut patch `tka-system-flow-supabase-20261225.patch` dengan SHA
 - Draft PR: <https://github.com/hasanaskari88/tka-platform/pull/22> (open, draft, mergeable; belum di-merge).
 - Merge/deploy ke `main` dan Production: belum dilakukan; tidak ada perubahan di Production.
 - Supabase, Worker, maintenance switch, dan data Production: tidak disentuh.
+
+
+## Batch lanjutan — akses panel operator dan perapian tombol cepat (26 Desember 2026)
+
+### Arahan dan perubahan
+
+Pengguna menegaskan bahwa Preview Deployment tidak boleh digunakan karena mengurangi kuota deployment yang juga dipakai jalur utama Grisan. Pengaturan project Vercel `grisan` diperbarui dengan `previewDeploymentsDisabled: true`. Riwayat deployment diperiksa setelah perubahan kode: tidak ditemukan deployment baru untuk commit lanjutan batch ini; deployment Preview lama dicatat sebagai riwayat dan tidak dipakai untuk pengujian.
+
+1. **Tombol Maintenance di Dashboard dihapus.** Tautan `/operator/maintenance` tidak lagi berada di area tombol cepat.
+2. **Akses panel operator dipindahkan ke sidebar.** Item sidebar berlabel “Pemeliharaan Sistem” berada dalam grup “OPERASIONAL” dan hanya ditampilkan ketika role profil yang sudah dibaca oleh Admin Layout adalah `admin`. Guru tidak menerima item ini. Tidak ada query Supabase tambahan untuk menampilkan menu.
+3. **Token operator tetap menjadi pengaman panel.** Pemindahan tautan tidak melewati atau menggantikan verifikasi token yang sudah ada pada `MaintenanceConsole`; akses langsung ke URL tetap memerlukan token operator.
+4. **Tombol cepat dirapikan.** Tersisa lima pintasan kerja: Bank Soal & Ujian, Olah Nilai & Raport, Rekap Nilai, Data Peserta, serta Konten & Informasi. Kartu diseragamkan dengan tinggi minimum 68 px, ikon lebih ringkas, dan grid responsif: dua kolom pada layar kecil, tiga kolom pada ukuran menengah, lima kolom pada layar ekstra lebar.
+
+### File lanjutan
+
+- `app/admin/layout.tsx` — meneruskan role yang sudah diambil ke sidebar.
+- `components/admin/AdminSidebar.tsx` — tautan Pemeliharaan Sistem khusus role admin.
+- `app/admin/page.tsx` — menghapus tombol Maintenance dan menyeragamkan lima kartu pintasan.
+- `scripts/test-admin-navigation.cjs` — pemeriksaan regresi visibilitas menu operator dan jumlah/isi pintasan.
+- `.github/workflows/navigation-flow-check.yml` — memasukkan sidebar dalam cakupan perubahan dan lint terarah.
+
+### Pemeriksaan
+
+- Pemeriksaan statis pada source terbaru: tautan Maintenance tidak ada pada Dashboard; tautan operator hanya dibentuk pada cabang role admin di sidebar; panel operator tetap meminta token.
+- Regression script diperluas untuk memastikan lima pintasan Dashboard, tidak ada tautan Maintenance di area pintasan, ukuran kartu konsisten, dan role admin menjadi syarat menu operator.
+- **Status CI lanjutan:** belum ada hasil Actions untuk commit terakhir yang dapat diverifikasi pada saat catatan ini ditulis. Jangan menyebut batch lanjutan lulus sebelum workflow dijalankan dan hasilnya diperiksa.
+- **Tidak ada Preview Deployment baru** untuk commit lanjutan yang tercatat dalam riwayat Vercel setelah pengaturan Preview dinonaktifkan.
+- Tidak ada perubahan pada `main`, deployment Production, domain live, Supabase, Worker, data siswa, CBT, autosave, timer, scoring, atau lifecycle sesi.
+
+### Batas penyelesaian
+
+Batch lanjutan masih menunggu validasi otomatis penuh. Deployment Production tetap menunggu persetujuan pengguna. Tidak perlu meminta pengguna membuka Preview dan tidak boleh membuat Preview baru.
