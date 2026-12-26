@@ -1,0 +1,85 @@
+# Rencana Batch Deployment — Optimasi Beban CBT (26 Desember 2026)
+
+## Prinsip
+
+- Mulai dari kode `main`; satu batch kecil, mudah ditinjau dan mudah dibatalkan.
+- Fokus pada pengurangan request yang tidak diperlukan tanpa menambah beban Realtime, tabel, trigger, worker, endpoint, atau log.
+- Tidak mengubah alur ujian, autosave, penilaian, atau perilaku submit.
+- Tidak menguji beban di Supabase Production.
+- Setiap batch harus punya hasil tes kode dan arsip sebelum batch berikutnya dimulai.
+
+## Batch 0 — Audit dasar (selesai sebagai dokumentasi)
+
+- Membaca polling status peserta, polling konfigurasi proctor, subscription monitor guru, dan autosave.
+- Mengarsipkan kondisi Supabase historis serta estimasi request.
+- Tidak ada perubahan kode atau database.
+- Dokumen: `docs/audits/2026-12-26-cbt-supabase-load-safety.md`.
+
+## Batch 1 — Polling sadar visibilitas (belum diimplementasikan)
+
+Cakupan:
+- `app/exam/[id]/page.tsx`.
+- Hentikan timer polling status peserta dan konfigurasi proctor ketika tab tersembunyi.
+- Saat tab kembali terlihat, jalankan satu pemeriksaan segera untuk status sesi dan konfigurasi yang relevan.
+- Pertahankan interval normal 15 detik untuk status dan 60 detik untuk konfigurasi saat terlihat.
+- Pertahankan timeout, single-flight, backoff, dan pemulihan yang sudah ada.
+- Jangan menambahkan channel Realtime baru atau mengubah autosave.
+
+Alasan:
+- Mengurangi pembacaan ketika siswa meninggalkan tab ujian.
+- Tidak menambah koneksi/pesan Realtime atau query baru.
+- Tidak mengubah latensi pemeriksaan saat tab aktif.
+
+Syarat selesai:
+- Tes memastikan timer dibersihkan ketika hidden.
+- Kembali visible hanya memicu satu request per pemeriksaan.
+- Tidak ada request overlap.
+- Backoff dan timeout tetap berfungsi.
+- Sesi selesai tidak memulai polling lagi.
+- Autosave dan submit akhir tidak berubah.
+
+## Batch 2 — Optimasi payload dan pembacaan (menunggu pengukuran)
+
+Cakupan:
+- Audit query yang masih memakai `select('*')` pada halaman monitor dan alur CBT.
+- Hanya ubah query yang kolomnya benar-benar dapat dibatasi berdasarkan seluruh pemakaian objek.
+- Ukur ukuran respons dan jumlah request sebelum/sesudah menggunakan fixture atau staging disposable.
+
+Larangan:
+- Jangan mengurangi data yang diperlukan UI/penilaian.
+- Jangan melakukan query tambahan untuk mengganti kolom yang dihilangkan.
+- Jangan mengubah RLS atau indeks tanpa audit terpisah.
+
+## Batch 3 — Ketahanan autosave (hanya bila tes menemukan celah)
+
+Cakupan:
+- Uji timeout, 504, offline, reconnect, konflik, dan reload dengan antrean lokal.
+- Perbaiki hanya bug yang terbukti.
+- Pertahankan RPC `save_exam_answer_patches`, batch maksimum 50, baseline konflik, dan cadangan lokal.
+- Jangan menambah retry agresif. Backoff harus tetap membatasi request.
+
+## Batch 4 — Evaluasi Realtime (opsional, bukan prasyarat)
+
+Realtime siswa hanya dipertimbangkan jika:
+- pengukuran membuktikan polling aktif masih menjadi beban yang bermakna;
+- event status berasal dari sumber yang sama dan mencakup semua perubahan;
+- fanout dan jumlah pesan dihitung;
+- ada resync aman setelah reconnect/visibility;
+- implementasi lebih ringan dan lebih sederhana daripada polling sadar visibilitas.
+
+Jika syarat tidak terpenuhi, tetap gunakan polling sadar visibilitas. Monitor guru tetap memakai subscription yang sudah ada.
+
+## Gate pengujian setiap batch
+
+1. Tes regresi terkait perilaku.
+2. ESLint untuk file berubah.
+3. TypeScript `tsc --noEmit`.
+4. Next build.
+5. Browser smoke untuk skenario yang terpengaruh.
+6. Periksa diff dan `git diff --check`.
+7. Perbarui audit, changelog, dan dokumen batch.
+8. Review branch/PR sebelum merge. Deployment hanya setelah persetujuan.
+
+## Status saat ini
+
+Batch 0 selesai sebagai dokumentasi pada branch `audit/cbt-load-safety-2026-12-26`. Batch 1 belum diubah dan belum diuji. Branch ini tidak mengubah `main`, website live, database, atau deployment.
