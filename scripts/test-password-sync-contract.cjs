@@ -54,5 +54,8 @@ assert.doesNotMatch(adminRoute.slice(adminRoute.indexOf('export async function P
 
 assert.match(profilePage, /fetch\('\/api\/profile\/password'/, 'Profile form must use the session-bound password endpoint')
 assert.doesNotMatch(profilePage, /supabase\.auth\.updateUser/, 'Profile form must not bypass server-side credential sync')
+assert.match(profilePage, /passwordResult\.partial/, 'Profile form must distinguish a partial password/card sync failure')
+assert.match(profilePage, /Profil berhasil disimpan dan password login sudah berubah/, 'Partial sync feedback must explain that the profile and Auth password were saved')
+assert.match(profilePage, /Profil berhasil disimpan, tetapi password login belum berubah/, 'Auth failure feedback must explain that identity fields were already saved')
 
 console.log('Batch 25 password synchronization route contract: PASS')
