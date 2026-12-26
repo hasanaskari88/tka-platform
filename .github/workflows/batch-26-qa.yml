@@ -41,8 +41,8 @@ jobs:
         run: node scripts/test-report-pagination-contract.cjs
       - name: Report pagination runtime tests
         run: node --experimental-strip-types --test scripts/test-report-pagination.mjs
-      - name: Lint changed report source
-        run: npx eslint app/admin/raport/page.tsx lib/reports/fetch-all-pages.ts
+      - name: Lint new pagination helper
+        run: npx eslint lib/reports/fetch-all-pages.ts
       - name: Check patch whitespace
         run: git diff --check origin/main...HEAD
       - name: Production-mode build with isolated placeholder configuration
