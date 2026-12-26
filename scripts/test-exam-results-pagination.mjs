@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  buildExamSessionCursorFilter,
   fetchAllByExamSessionCursor,
   fetchRowsInChunks,
 } from '../lib/exams/paginate-exam-results.ts'
@@ -134,4 +135,16 @@ test('empty profile input does not issue a query', async () => {
   })
   assert.deepEqual(result, [])
   assert.equal(called, false)
+})
+
+test('builds the exact PostgREST keyset disjunction and omits it on the first page', () => {
+  const cursor = {
+    created_at: '2026-12-26T10:00:00.123+00:00',
+    id: '123e4567-e89b-12d3-a456-426614174000',
+  }
+  assert.equal(buildExamSessionCursorFilter(null), null)
+  assert.equal(
+    buildExamSessionCursorFilter(cursor),
+    'created_at.lt.2026-12-26T10:00:00.123+00:00,and(created_at.eq.2026-12-26T10:00:00.123+00:00,id.lt.123e4567-e89b-12d3-a456-426614174000)'
+  )
 })
