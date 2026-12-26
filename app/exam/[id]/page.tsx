@@ -1100,7 +1100,7 @@ function ExamEngineContent() {
     }
 
     const checkSessionStatus = async () => {
-      if (cancelled || inFlight || document.visibilityState !== 'visible') return
+      if (cancelled || sessionCompletedRef.current || inFlight || document.visibilityState !== 'visible') return
       const currentId = sessionIdRef.current
       const currentUserId = userIdRef.current
       if (!currentId || !currentUserId) {
@@ -1179,6 +1179,7 @@ function ExamEngineContent() {
     }
 
     const handleVisibilityChange = () => {
+      if (cancelled || sessionCompletedRef.current) return
       if (document.visibilityState !== 'visible') {
         if (timer !== null) window.clearTimeout(timer)
         timer = null
