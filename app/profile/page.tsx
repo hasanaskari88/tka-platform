@@ -145,14 +145,19 @@ export default function ProfilePage() {
         throw new Error(profileErr.message)
       }
 
-      // B. Update Password di Supabase Auth (Jika Diisi)
+      // B. Update Auth dan plain_password melalui endpoint server yang terikat ke sesi sendiri.
       if (newPassword.trim()) {
-        const { error: pwdErr } = await supabase.auth.updateUser({
-          password: newPassword.trim(),
+        const passwordResponse = await fetch('/api/profile/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: newPassword.trim() }),
         })
+        const passwordResult = await passwordResponse.json()
 
-        if (pwdErr) {
-          throw new Error(`Gagal mengubah password: ${pwdErr.message}`)
+        if (!passwordResponse.ok) {
+          throw new Error(
+            passwordResult.error || 'Gagal menyinkronkan password login dan kartu siswa.'
+          )
         }
       }
 
