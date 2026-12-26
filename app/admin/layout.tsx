@@ -20,6 +20,7 @@ function AdminLoading() {
 function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [authorized, setAuthorized] = useState(false)
+  const [userRole, setUserRole] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -57,6 +58,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
         }
 
         if (profile && (profile.role === 'admin' || profile.role === 'teacher')) {
+          setUserRole(profile.role)
           setAuthorized(true)
         } else {
           alert('Akses Ditolak: Halaman ini khusus untuk Guru / Admin!')
@@ -80,7 +82,7 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen w-full bg-slate-50 md:flex">
       <Suspense fallback={<div className="hidden shrink-0 md:block md:w-64" />}>
-        <AdminSidebar />
+        <AdminSidebar showOperatorTools={userRole === 'admin'} />
       </Suspense>
       <main className="min-h-screen min-w-0 flex-1">{children}</main>
     </div>
