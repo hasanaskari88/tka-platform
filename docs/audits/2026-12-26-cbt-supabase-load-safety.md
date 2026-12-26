@@ -108,3 +108,24 @@ Jangan merge atau deploy perubahan kode yang belum melewati pemeriksaan:
 6. verifikasi bahwa tidak ada request polling ketika tab tersembunyi dan hanya satu request saat kembali terlihat.
 
 Supabase Production/Test tidak boleh dipakai sebagai target load test.
+
+
+## Pembaruan implementasi 2026-12-26 — Batch 1
+
+- Implementasi dilakukan pada branch `audit/cbt-load-safety-2026-12-26`, bukan pada `main`.
+- Polling status sesi peserta kini hanya berjalan ketika tab terlihat. Ketika tab disembunyikan, timer berikutnya dibersihkan; ketika tab kembali terlihat, dilakukan satu pemeriksaan segera.
+- Jika tab kembali terlihat ketika permintaan status masih berlangsung, satu pemeriksaan susulan dijadwalkan setelah permintaan aktif selesai. Penanda pemeriksaan susulan dibersihkan pada jalur yang tidak sedang memiliki permintaan agar tidak terjadi pembacaan ganda.
+- Polling konfigurasi proktor mengikuti aturan serupa: tidak membaca saat tab tersembunyi, interval 60 detik hanya aktif saat terlihat, dan listener dibersihkan ketika efek dilepas.
+- Timeout status 10 detik, retry backoff 15–120 detik, selector kolom, penanganan sesi selesai/hilang, dan rekonsiliasi `proctor_settings_version` dipertahankan.
+- Jalur autosave jawaban dan catatan siswa tidak diubah. Pemeriksaan regresi secara eksplisit menjaga debounce jawaban 800 ms, debounce catatan 700 ms, dan timeout penyimpanan 15 detik.
+- Ditambahkan `scripts/test-cbt-visibility-polling.cjs` untuk memeriksa kontrak polling dan menjaga bagian autosave yang tidak boleh berubah.
+- Ditambahkan `.github/workflows/cbt-load-safety.yml` untuk menjalankan pemeriksaan regresi, ESLint, TypeScript, dan empat test suite yang sudah tersedia. Workflow menyediakan `workflow_dispatch` untuk pemicu manual.
+
+### Status pengujian Batch 1
+
+- Pemeriksaan diff dan pembacaan kode dilakukan setelah implementasi, termasuk koreksi potensi pemeriksaan ganda saat tab berpindah ketika request masih berjalan.
+- GitHub Actions belum mengembalikan run untuk commit branch ini. Tidak ada klaim bahwa lint, TypeScript, atau test suite telah lulus.
+- Build Next.js dan smoke test browser belum dijalankan. Belum ada uji beban ke Supabase Production.
+- Perlu menjalankan workflow `CBT load-safety checks` secara manual dari tab Actions pada branch ini jika pemicu otomatis tidak berjalan, lalu memperbaiki setiap kegagalan sebelum Batch 1 dinyatakan lolos.
+
+Tidak ada perubahan pada database, konfigurasi Supabase, Realtime, Worker, domain, atau website live. Tidak ada merge/deployment.
