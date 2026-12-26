@@ -180,6 +180,7 @@ function HomePageContent() {
 
         setAnnouncements(current => mergeUniqueRows(announcementRows, current))
         setMaterials(current => mergeUniqueRows(materialRows, current))
+        void fetchHomepagePinOrders({ cbt: examRows, material: materialRows, announcement: announcementRows })
 
         const user = authResult.data?.user || null
         let currentProfile: any = null
@@ -332,7 +333,7 @@ function HomePageContent() {
       }
     }
 
-    async function fetchHomepagePinOrders() {
+    async function fetchHomepagePinOrders(baseRows: { cbt: any[]; material: any[]; announcement: any[] }) {
       const surfaces = ['cbt', 'material', 'announcement'] as const
       const applySurfacePins = (previous: typeof homePinOrder, surface: typeof surfaces[number], pins: any[]) => {
         const next = {
@@ -412,9 +413,10 @@ function HomePageContent() {
         // older pin is still renderable without widening those regular queries.
         const supabase = createClient()
         await Promise.all(results.map(async ({ surface, pins }) => {
+          const existingIds = new Set((baseRows[surface] || []).map((row: any) => String(row.id)))
           const ids = Array.from(new Set(
             pins
-              .filter((pin: any) => pin?.scope === 'item' && typeof pin.id === 'string')
+              .filter((pin: any) => pin?.scope === 'item' && typeof pin.id === 'string' && !existingIds.has(pin.id))
               .map((pin: any) => pin.id as string)
           ))
           if (!ids.length) return
@@ -464,7 +466,6 @@ function HomePageContent() {
     }
 
     fetchPrimaryExams()
-    void fetchHomepagePinOrders()
 
     return () => {
       isMounted = false
