@@ -23,3 +23,17 @@ export function requirePublicationBulkMutation<T extends PublicationMutationRow>
   }
   return affected
 }
+
+
+export function requirePublicationInsert<T extends PublicationMutationRow>(
+  rows: T[] | null,
+  expectedCount: number,
+): T[] {
+  const inserted = Array.isArray(rows) ? rows : []
+  if (!Number.isInteger(expectedCount) || expectedCount < 1 || inserted.length !== expectedCount) {
+    throw new Error(
+      `Pengiriman dokumen hanya berhasil pada ${inserted.length} dari ${expectedCount} penerima. Periksa daftar dokumen sebelum mencoba kembali.`,
+    )
+  }
+  return inserted
+}

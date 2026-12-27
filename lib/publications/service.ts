@@ -1,5 +1,5 @@
 import type { VisualPreset } from '@/components/admin/DocumentVisualSettings'
-import { requirePublicationMutation, requirePublicationBulkMutation } from './mutation-result'
+import { requirePublicationInsert, requirePublicationMutation, requirePublicationBulkMutation } from './mutation-result'
 import { createClient } from '@/lib/supabase/client'
 import {
   prepareStudentPublication,
@@ -57,7 +57,7 @@ export async function sendStudentPublications(
     .select('id,student_id,type,title,document_data,published_by,published_at,read_at,updated_at,withdrawn_at')
 
   if (error) throw error
-  return (data || []) as StudentPublicationRecord[]
+  return requirePublicationInsert(data, insertRows.length) as StudentPublicationRecord[]
 }
 
 export async function updateStudentPublication(
