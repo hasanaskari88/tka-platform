@@ -1,5 +1,5 @@
-import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
 
 const route = readFileSync('app/api/profile/username/route.ts', 'utf8')
 const page = readFileSync('app/profile/page.tsx', 'utf8')
