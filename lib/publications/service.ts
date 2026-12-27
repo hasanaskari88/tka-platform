@@ -1,4 +1,5 @@
 import type { VisualPreset } from '@/components/admin/DocumentVisualSettings'
+import { requirePublicationMutation, requirePublicationBulkMutation } from './mutation-result'
 import { createClient } from '@/lib/supabase/client'
 import {
   prepareStudentPublication,
@@ -64,7 +65,7 @@ export async function updateStudentPublication(
   snapshot: StudentPublicationSnapshot,
 ): Promise<void> {
   const db = createClient()
-  const { error } = await db
+  const { data, error } = await db
     .from('student_publications')
     .update({
       title: snapshot.title,
@@ -73,29 +74,38 @@ export async function updateStudentPublication(
     })
     .eq('id', publicationId)
     .is('withdrawn_at', null)
+    .select('id')
+    .maybeSingle()
 
   if (error) throw error
+  requirePublicationMutation(data, 'diperbarui')
 }
 
 export async function withdrawStudentPublication(publicationId: string): Promise<void> {
   const db = createClient()
-  const { error } = await db
+  const { data, error } = await db
     .from('student_publications')
     .update({ withdrawn_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', publicationId)
     .is('withdrawn_at', null)
+    .select('id')
+    .maybeSingle()
 
   if (error) throw error
+  requirePublicationMutation(data, 'ditarik')
 }
 
 export async function deleteStudentPublication(publicationId: string): Promise<void> {
   const db = createClient()
-  const { error } = await db
+  const { data, error } = await db
     .from('student_publications')
     .delete()
     .eq('id', publicationId)
+    .select('id')
+    .maybeSingle()
 
   if (error) throw error
+  requirePublicationMutation(data, 'dihapus')
 }
 
 /** Operasi massal menggunakan tabel publikasi yang sama, tanpa tabel/RPC tambahan. */
@@ -103,18 +113,20 @@ export async function withdrawStudentPublications(publicationIds: string[]): Pro
   const ids = [...new Set(publicationIds.filter(Boolean))]
   if (!ids.length) return
   const db = createClient()
-  const { error } = await db.from('student_publications')
+  const { data, error } = await db.from('student_publications')
     .update({ withdrawn_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .in('id', ids).is('withdrawn_at', null)
+    .in('id', ids).is('withdrawn_at', null).select('id')
   if (error) throw error
+  requirePublicationBulkMutation(data, ids.length, 'ditarik')
 }
 
 export async function deleteStudentPublications(publicationIds: string[]): Promise<void> {
   const ids = [...new Set(publicationIds.filter(Boolean))]
   if (!ids.length) return
   const db = createClient()
-  const { error } = await db.from('student_publications').delete().in('id', ids)
+  const { data, error } = await db.from('student_publications').delete().in('id', ids).select('id')
   if (error) throw error
+  requirePublicationBulkMutation(data, ids.length, 'dihapus')
 }
 
 /**
