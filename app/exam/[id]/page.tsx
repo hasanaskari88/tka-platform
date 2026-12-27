@@ -1078,18 +1078,20 @@ function ExamEngineContent() {
     loadExamData()
   }, [examId, explicitStart])
 
-  // Pemeriksaan status tetap cepat saat koneksi sehat, tetapi memakai backoff
-  // dan satu permintaan aktif agar gangguan Supabase tidak membuat request menumpuk.
+  // Polling status dan konfigurasi dihentikan saat tab tersembunyi agar
+  // halaman CBT yang tidak sedang dilihat tidak terus membaca Supabase.
+  // Autosave dan antrean jawaban tetap berjalan dengan alur yang sudah ada.
   useEffect(() => {
     if (!examId || loading) return
 
     let cancelled = false
     let inFlight = false
+    let refreshWhenIdle = false
     let timer: number | null = null
     let retryDelayMs = 15000
 
     const scheduleNext = (delay: number) => {
-      if (cancelled) return
+      if (cancelled || document.visibilityState !== 'visible') return
       if (timer !== null) window.clearTimeout(timer)
       timer = window.setTimeout(() => {
         timer = null
@@ -1098,7 +1100,7 @@ function ExamEngineContent() {
     }
 
     const checkSessionStatus = async () => {
-      if (cancelled || inFlight) return
+      if (cancelled || sessionCompletedRef.current || inFlight || document.visibilityState !== 'visible') return
       const currentId = sessionIdRef.current
       const currentUserId = userIdRef.current
       if (!currentId || !currentUserId) {
@@ -1165,13 +1167,39 @@ function ExamEngineContent() {
       } finally {
         window.clearTimeout(timeoutId)
         inFlight = false
-        if (!cancelled && !sessionCompletedRef.current) scheduleNext(nextDelay)
+        if (!cancelled && !sessionCompletedRef.current) {
+          if (refreshWhenIdle && document.visibilityState === 'visible') {
+            refreshWhenIdle = false
+            scheduleNext(0)
+          } else {
+            scheduleNext(nextDelay)
+          }
+        }
       }
     }
 
-    void checkSessionStatus()
+    const handleVisibilityChange = () => {
+      if (cancelled || sessionCompletedRef.current) return
+      if (document.visibilityState !== 'visible') {
+        if (timer !== null) window.clearTimeout(timer)
+        timer = null
+        return
+      }
+      if (inFlight) {
+        refreshWhenIdle = true
+        return
+      }
+      refreshWhenIdle = false
+      if (timer !== null) window.clearTimeout(timer)
+      timer = null
+      void checkSessionStatus()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    if (document.visibilityState === 'visible') void checkSessionStatus()
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       if (timer !== null) window.clearTimeout(timer)
     }
   }, [examId, loading, sessionId, router, exam])
@@ -1183,9 +1211,11 @@ function ExamEngineContent() {
 
     let inFlight = false
     let cancelled = false
+    let refreshWhenIdle = false
+    let configInterval: number | null = null
 
     const checkProctorConfig = async () => {
-      if (inFlight || cancelled || !navigator.onLine) return
+      if (inFlight || cancelled || !navigator.onLine || document.visibilityState !== 'visible') return
       const currentId = sessionIdRef.current
       if (!currentId || currentId !== sessionId) return
 
@@ -1220,14 +1250,42 @@ function ExamEngineContent() {
         if (!cancelled) console.warn('Pembaruan pengawasan belum dapat diperiksa langsung:', error)
       } finally {
         inFlight = false
+        if (refreshWhenIdle && !cancelled && document.visibilityState === 'visible') {
+          refreshWhenIdle = false
+          void checkProctorConfig()
+        }
       }
     }
 
-    void checkProctorConfig()
-    const configInterval = window.setInterval(() => { void checkProctorConfig() }, 60000)
+    const startConfigInterval = () => {
+      if (configInterval === null) {
+        configInterval = window.setInterval(() => { void checkProctorConfig() }, 60000)
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        if (configInterval !== null) window.clearInterval(configInterval)
+        configInterval = null
+        return
+      }
+      if (inFlight) refreshWhenIdle = true
+      else {
+        refreshWhenIdle = false
+        void checkProctorConfig()
+      }
+      startConfigInterval()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    if (document.visibilityState === 'visible') {
+      void checkProctorConfig()
+      startConfigInterval()
+    }
     return () => {
       cancelled = true
-      window.clearInterval(configInterval)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      if (configInterval !== null) window.clearInterval(configInterval)
     }
   }, [examId, loading, sessionId, sessionStatus])
 

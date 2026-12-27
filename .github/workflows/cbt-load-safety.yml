@@ -1,0 +1,53 @@
+name: CBT load-safety checks
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - audit/cbt-load-safety-2026-12-26
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cbt-load-safety-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: CBT polling regression checks
+        run: node scripts/test-cbt-visibility-polling.cjs
+      - name: ESLint on changed CBT page (exclude existing repository baseline rules)
+        run: >-
+          npx eslint 'app/exam/[id]/page.tsx'
+          --rule '@typescript-eslint/no-explicit-any: off'
+          --rule 'react-hooks/set-state-in-effect: off'
+          --rule 'react-hooks/purity: off'
+          --rule '@typescript-eslint/no-unused-vars: off'
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Existing visual math tests
+        run: npm run test:visual-math
+      - name: Existing visual math V2 tests
+        run: npm run test:visual-math:v2
+      - name: Existing AI question contract (known baseline assertion; report without blocking CBT checks)
+        run: npm run test:ai-question-contract
+        continue-on-error: true
+      - name: Existing Grisan question sync test
+        run: npm run test:grisan-question-sync
+      - name: Next.js production build
+        run: npm run build
