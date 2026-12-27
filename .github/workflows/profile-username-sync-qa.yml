@@ -1,0 +1,44 @@
+name: Profile username/Auth synchronization QA
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/api/profile/username/route.ts'
+      - 'app/profile/page.tsx'
+      - 'lib/server/username-sync.ts'
+      - 'scripts/test-username-sync*'
+      - 'package.json'
+      - '.github/workflows/profile-username-sync-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profile-username-sync-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run test:username-sync
+      - run: node scripts/test-username-sync-contract.cjs
+      - run: npx eslint app/api/profile/username/route.ts app/profile/page.tsx lib/server/username-sync.ts
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: placeholder-test-service-role-key
+        run: npm run build
