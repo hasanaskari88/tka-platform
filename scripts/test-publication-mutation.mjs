@@ -32,3 +32,16 @@ test('publication insert rejects empty, partial, or invalid result counts', () =
   assert.throws(() => requirePublicationInsert([{ id: 'a' }], 2), /1 dari 2/)
   assert.throws(() => requirePublicationInsert([], 0), /0 dari 0/)
 })
+
+import { getSafePublicationPage } from '../lib/publications/pagination.ts'
+
+test('document pagination moves back to the last existing page after rows are removed', () => {
+  assert.equal(getSafePublicationPage(4, 30, 10), 3)
+  assert.equal(getSafePublicationPage(3, 20, 10), 2)
+})
+
+test('document pagination keeps valid pages and returns page one for an empty list', () => {
+  assert.equal(getSafePublicationPage(2, 25, 10), 2)
+  assert.equal(getSafePublicationPage(3, 0, 10), 1)
+  assert.equal(getSafePublicationPage(0, 10, 10), 1)
+})

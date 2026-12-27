@@ -9,6 +9,7 @@ import RichTextEditor from '@/components/editor/RichTextEditor'
 import PublicationDocument from '@/components/publications/PublicationDocument'
 import { printStudentPublication } from '@/lib/publications/print'
 import { formatLocalDateInputValue } from '@/lib/reports/local-date'
+import { getSafePublicationPage } from '@/lib/publications/pagination'
 const fallbackPreset:VisualPreset={leftLogo:'/Logo-kab-smg.png',rightLogo:'/logo-sd-getasan.png',theme:'candy',themeEnabled:false,pattern:'cartoon3d-dot',patternEnabled:false,patternOpacity:12,watermark:{enabled:true,opacity:.2,size:60}}
 const formatDate=(v:string)=>new Date(v).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'})
 const statusOf=(x:StudentPublicationRecord)=>x.withdrawn_at?'Ditarik':x.read_at?'Dibaca':'Terkirim'
@@ -45,7 +46,7 @@ export default function KelolaDokumenPage(){
   if(sentDestinationFilter==='teacher')publicationQuery=publicationQuery.in('student_id',teacherIds)
   if(sentDestinationFilter==='all'&&roleResult.error)setMessage(roleResult.error.message)
   const [pub,student,schoolResult,signatoryResult,visual]=await Promise.all([publicationQuery.range((page-1)*PAGE_SIZE,page*PAGE_SIZE-1),db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name'),db.from('school_document_settings').select('*').limit(1).maybeSingle(),db.from('teacher_signatories').select('*'),db.rpc('get_school_document_visual_settings')])
-  if(pub.error)setMessage(pub.error.message);else{setItems((pub.data||[]) as StudentPublicationRecord[]);setTotalCount(pub.count||0)}
+  if(pub.error)setMessage(pub.error.message);else{const nextTotal=pub.count||0;const safePage=getSafePublicationPage(page,nextTotal,PAGE_SIZE);setTotalCount(nextTotal);if(safePage!==page){setPage(safePage);setItems([])}else setItems((pub.data||[]) as StudentPublicationRecord[])}
   if(!student.error)setStudents(student.data||[])
   const teacherAccountsResult=await db.from('profiles').select('id,full_name,username').in('role',['teacher','admin']).order('full_name')
   setTeacherAccounts(teacherAccountsResult.data||[])
