@@ -192,7 +192,7 @@ export function validateGeneratedAssessmentQuestion(
   } else if (question.questionType === 'true_false_matrix') {
     const statements = question.statements
     if (!Array.isArray(statements) || statements.length < 3 || statements.length > 4 ||
-      statements.some((item) => !isRecord(item) || typeof item.id !== 'string' || !item.id.trim() ||
+      statements.some((item) => !isRecord(item) || typeof item.id !== 'string' || !['1', '2', '3', '4'].includes(item.id) ||
         typeof item.text !== 'string' || !item.text.trim() || !['Benar', 'Salah'].includes(String(item.answer))) ||
       new Set(statements.filter(isRecord).map((item) => item.id)).size !== statements.length) {
       add('STATEMENTS_INVALID', 'Matriks harus memiliki 3–4 pernyataan unik dengan kunci Benar/Salah.', 'statements')
