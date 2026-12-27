@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireTrustedAdmin } from '@/lib/supabase/trusted-admin'
 import { syncPasswordAndCredential } from '@/lib/server/password-sync'
+import { rollbackAuthUser } from '@/lib/server/auth-user-rollback'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -133,9 +134,24 @@ export async function POST(req: Request) {
       )
 
     if (profileError) {
-      await authorization.auth.adminClient.auth.admin.deleteUser(created.user.id)
+      const rollback = await rollbackAuthUser(() =>
+        authorization.auth.adminClient.auth.admin.deleteUser(created.user.id)
+      )
+
+      if (!rollback.rolledBack) {
+        console.error('Auth account rollback failed after profile creation error:', rollback.error)
+        return NextResponse.json(
+          {
+            error: 'Profil gagal disimpan dan akun Auth juga belum berhasil dibatalkan. Jangan ulangi pembuatan akun ini sebelum admin memeriksa statusnya.',
+            partial: true,
+            userId: created.user.id,
+          },
+          { status: 503 }
+        )
+      }
+
       return NextResponse.json(
-        { error: `Akun Auth berhasil dibuat tetapi profil gagal disimpan: ${profileError.message}. Akun Auth sudah dibatalkan.` },
+        { error: `Akun Auth berhasil dibuat tetapi profil gagal disimpan: ${profileError.message}. Akun Auth sudah berhasil dibatalkan.` },
         { status: 400 }
       )
     }

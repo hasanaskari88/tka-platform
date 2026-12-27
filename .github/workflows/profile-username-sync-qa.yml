@@ -1,0 +1,66 @@
+name: Profile username/Auth synchronization QA
+
+on:
+  push:
+    branches:
+      - fix/profile-username-auth-sync
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/api/profile/username/route.ts'
+      - 'app/api/admin/users/route.ts'
+      - 'app/profile/page.tsx'
+      - 'lib/server/username-sync.ts'
+      - 'lib/server/auth-user-rollback.ts'
+      - 'scripts/test-username-sync*'
+      - 'scripts/test-auth-user-rollback.mjs'
+      - 'package.json'
+      - '.github/workflows/profile-username-sync-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profile-username-sync-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Existing navigation and homepage regression tests
+        run: |
+          npm run test:admin-navigation
+          npm run test:homepage-pins
+          node scripts/test-admin-user-role-boundary.cjs
+      - name: Existing password, report and exam regression tests
+        run: |
+          node scripts/test-password-sync-contract.cjs
+          node --experimental-strip-types --test scripts/test-password-sync-runtime.mjs
+          node scripts/test-report-pagination-contract.cjs
+          npm run test:report-pagination
+          node scripts/test-exam-results-pagination-contract.cjs
+          node --experimental-strip-types --test scripts/test-exam-results-pagination.mjs
+      - run: npx tsc --noEmit
+      - name: Username and Auth rollback runtime tests
+        run: |
+          npm run test:username-sync
+          npm run test:auth-user-rollback
+      - run: node scripts/test-username-sync-contract.cjs
+      - run: npx eslint app/api/profile/username/route.ts app/api/admin/users/route.ts app/profile/page.tsx lib/server/username-sync.ts lib/server/auth-user-rollback.ts
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: placeholder-test-service-role-key
+        run: npm run build

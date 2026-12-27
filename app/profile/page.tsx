@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import type { User } from '@supabase/supabase-js'
 import { invokeFallbackRead } from '@/lib/supabase/fallback-read'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
@@ -29,7 +30,7 @@ const AVATAR_TEMPLATES = [
 
 export default function ProfilePage() {
   const router = useRouter()
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
 
@@ -91,7 +92,7 @@ export default function ProfilePage() {
           setFullName(user.email?.split('@')[0] || 'Siswa')
           setUsername(user.email?.split('@')[0] || 'siswa')
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Gagal memuat profil:', err)
         setMessage({ type: 'error', text: 'Gagal memuat data profil Anda.' })
       } finally {
@@ -112,6 +113,11 @@ export default function ProfilePage() {
       return
     }
 
+    if (!user?.id) {
+      setMessage({ type: 'error', text: 'Sesi akun tidak valid. Silakan login kembali.' })
+      return
+    }
+
     // Validasi Ubah Password (Jika Diisi)
     if (newPassword.trim()) {
       if (newPassword.length < 6) {
@@ -129,13 +135,17 @@ export default function ProfilePage() {
     try {
       const supabase = createClient()
 
-      // A. Update Tabel Profiles di Database (Termasuk avatar_url)
       const cleanUsername = username.trim().toLowerCase().replace(/\s+/g, '')
+      if (!/^[a-z0-9._-]{2,40}$/.test(cleanUsername)) {
+        throw new Error('Username 2–40 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.')
+      }
+
+      // A. Simpan data profil biasa. Username disinkronkan melalui endpoint server
+      // agar email Auth yang dipakai login tidak tertinggal dari profiles.username.
       const { error: profileErr } = await supabase
         .from('profiles')
         .update({
           full_name: fullName.trim(),
-          username: cleanUsername,
           class_code: classCode.trim().toUpperCase(),
           avatar_url: selectedAvatar,
         })
@@ -143,6 +153,31 @@ export default function ProfilePage() {
 
       if (profileErr) {
         throw new Error(profileErr.message)
+      }
+
+      const usernameResponse = await fetch('/api/profile/username', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUsername }),
+      })
+      const usernameResult = await usernameResponse.json()
+
+      if (!usernameResponse.ok) {
+        const usernameError = usernameResult.partial
+          ? 'Profil tersimpan dan email login sudah berubah, tetapi username profil belum tersinkron. Simpan ulang username yang sama untuk menyelesaikan sinkronisasi.'
+          : 'Profil tersimpan, tetapi username/login belum berubah.'
+        const pendingPasswordMessage = newPassword.trim()
+          ? ' Password baru belum diproses; simpan ulang setelah username berhasil disinkronkan.'
+          : ''
+        throw new Error(`${usernameError} ${usernameResult.error || 'Silakan coba kembali.'}${pendingPasswordMessage}`)
+      }
+
+      // Sinkronkan data sesi browser setelah email Auth diperbarui oleh server.
+      try {
+        const { data: refreshed } = await supabase.auth.refreshSession()
+        if (refreshed.user) setUser(refreshed.user)
+      } catch (refreshError) {
+        console.warn('Session refresh after username update failed:', refreshError)
       }
 
       // B. Update Auth dan plain_password melalui endpoint server yang terikat ke sesi sendiri.
@@ -174,10 +209,10 @@ export default function ProfilePage() {
       setTimeout(() => {
         router.refresh()
       }, 1000)
-    } catch (err: any) {
+    } catch (err: unknown) {
       setMessage({
         type: 'error',
-        text: err.message || 'Terjadi kesalahan saat menyimpan profil.',
+        text: err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan profil.',
       })
     } finally {
       setIsSaving(false)
