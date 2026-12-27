@@ -48,7 +48,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run test:username-sync
       - run: node scripts/test-username-sync-contract.cjs
-      - run: npx eslint app/api/profile/username/route.ts lib/server/username-sync.ts
+      - run: npx eslint app/api/profile/username/route.ts app/profile/page.tsx lib/server/username-sync.ts
       - name: Production build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
