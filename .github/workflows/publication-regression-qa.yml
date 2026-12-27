@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - 'app/admin/dokumen/page.tsx'
+      - 'components/history/**'
       - 'lib/publications/**'
       - 'scripts/test-publication-mutation*'
       - '.github/workflows/publication-regression-qa.yml'
