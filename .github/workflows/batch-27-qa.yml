@@ -1,0 +1,126 @@
+name: Batch 27 exam results pagination QA
+
+on:
+  push:
+    branches:
+      - batch-27-exam-results-pagination
+    paths:
+      - 'app/admin/exam/[id]/results/page.tsx'
+      - 'lib/exams/paginate-exam-results.ts'
+      - 'scripts/test-exam-results-pagination.mjs'
+      - 'scripts/test-exam-results-pagination-contract.cjs'
+      - '.github/workflows/batch-27-qa.yml'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: batch-27-exam-results-pagination-qa
+  cancel-in-progress: true
+
+jobs:
+  exam-results-pagination-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Batch 27
+        uses: actions/checkout@v4
+        with:
+          ref: batch-27-exam-results-pagination
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Exam results pagination source contract
+        run: node scripts/test-exam-results-pagination-contract.cjs
+      - name: Exam results pagination runtime tests
+        run: node --experimental-strip-types --test scripts/test-exam-results-pagination.mjs
+      - name: Lint new pagination helper
+        run: npx eslint lib/exams/paginate-exam-results.ts
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
+      - name: Production-mode build with isolated placeholder configuration
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: ci-placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-test-service-role-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+  combined-batch-integration:
+    name: Combined #24–#27 integration (temporary CI tree)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Main baseline
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch the four reviewed batch heads
+        run: |
+          git fetch origin \
+            '+refs/heads/main:refs/remotes/origin/main' \
+            '+refs/heads/batch-25-password-sync:refs/remotes/origin/batch-25-password-sync' \
+            '+refs/heads/batch-26-report-history-pagination:refs/remotes/origin/batch-26-report-history-pagination' \
+            '+refs/heads/batch-27-exam-results-pagination:refs/remotes/origin/batch-27-exam-results-pagination'
+      - name: Assemble temporary integration tree
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --detach origin/main
+          # Batch 25 already contains Batch 24 as its base; do not merge Batch 24 twice.
+          git merge --no-edit --no-ff origin/batch-25-password-sync
+          git merge --no-edit --no-ff origin/batch-26-report-history-pagination
+          git merge --no-edit --no-ff origin/batch-27-exam-results-pagination
+          git diff --check origin/main...HEAD
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install combined locked dependencies
+        run: npm ci
+      - name: Combined TypeScript check
+        run: npx tsc --noEmit
+      - name: Batch 24 role boundary regression
+        run: node scripts/test-admin-user-role-boundary.cjs
+      - name: Batch 25 password synchronization contract
+        run: node scripts/test-password-sync-contract.cjs
+      - name: Batch 25 password synchronization runtime tests
+        run: node --experimental-strip-types --test scripts/test-password-sync-runtime.mjs
+      - name: Batch 26 report pagination contract
+        run: node scripts/test-report-pagination-contract.cjs
+      - name: Batch 26 report pagination runtime tests
+        run: node --experimental-strip-types --test scripts/test-report-pagination.mjs
+      - name: Batch 27 exam results pagination contract
+        run: node scripts/test-exam-results-pagination-contract.cjs
+      - name: Batch 27 exam results pagination runtime tests
+        run: node --experimental-strip-types --test scripts/test-exam-results-pagination.mjs
+      - name: Lint combined changed server and pagination files
+        run: >-
+          npx eslint
+          app/api/admin/users/route.ts
+          app/api/profile/password/route.ts
+          lib/server/password-sync.ts
+          lib/reports/fetch-all-pages.ts
+          lib/exams/paginate-exam-results.ts
+      - name: Combined production-mode build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: ci-placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-test-service-role-key
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
