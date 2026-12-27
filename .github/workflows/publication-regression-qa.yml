@@ -1,0 +1,49 @@
+name: Publication workflow regression QA
+
+on:
+  push:
+    branches:
+      - fix/publication-mutation-feedback-and-local-date
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/admin/dokumen/page.tsx'
+      - 'lib/publications/**'
+      - 'scripts/test-publication-mutation*'
+      - '.github/workflows/publication-regression-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publication-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Publication and date regression
+        run: |
+          TZ=Asia/Jakarta node --experimental-strip-types --test scripts/test-publication-mutation.mjs
+          node scripts/test-publication-mutation-contract.cjs
+      - run: npx tsc --noEmit
+      - run: npx eslint lib/publications/mutation-result.ts lib/publications/service.ts
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: placeholder-test-service-role-key
+        run: npm run build
