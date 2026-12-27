@@ -1,6 +1,9 @@
 name: Profile username/Auth synchronization QA
 
 on:
+  push:
+    branches:
+      - fix/profile-username-auth-sync
   pull_request:
     branches:
       - main
