@@ -21,3 +21,8 @@ assert.ok(page.includes("catch(e:any){setSelectedDocumentIds([]);await load().ca
 assert.ok(page.includes("catch(e:any){setSelectedDocumentIds([]);await load().catch(()=>undefined);setMessage(e?.message||'Gagal menghapus dokumen terpilih.')}"))
 
 console.log('Publication mutation and local-date source contract: PASS')
+
+const pagination = readFileSync('lib/publications/pagination.ts', 'utf8')
+assert.match(page, /getSafePublicationPage\(page,nextTotal,PAGE_SIZE\)/)
+assert.match(page, /if\(safePage!==page\)\{setPage\(safePage\);setItems\(\[\]\)\}/)
+assert.match(pagination, /Math\.ceil\(validTotal \/ validPageSize\)/)
