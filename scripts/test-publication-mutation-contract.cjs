@@ -16,7 +16,8 @@ assert.match(service, /requirePublicationMutation\(data, 'dihapus'\)/)
 assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'ditarik'\)/)
 assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'dihapus'\)/)
 
-assert.match(page, /catch\\(e:any\\)\\{setSelectedDocumentIds\\(\\[\\]\\);await load\\(\\)\\.catch\\(\\(\\)=>undefined\\);setMessage\\(e\\?\\.message\\|\\|'Gagal menarik dokumen terpilih\\.'\\)\\}/)
-assert.match(page, /catch\\(e:any\\)\\{setSelectedDocumentIds\\(\\[\\]\\);await load\\(\\)\\.catch\\(\\(\\)=>undefined\\);setMessage\\(e\\?\\.message\\|\\|'Gagal menghapus dokumen terpilih\\.'\\)\\}/)
+
+assert.ok(page.includes("catch(e:any){setSelectedDocumentIds([]);await load().catch(()=>undefined);setMessage(e?.message||'Gagal menarik dokumen terpilih.')}"))
+assert.ok(page.includes("catch(e:any){setSelectedDocumentIds([]);await load().catch(()=>undefined);setMessage(e?.message||'Gagal menghapus dokumen terpilih.')}"))
 
 console.log('Publication mutation and local-date source contract: PASS')
