@@ -113,6 +113,11 @@ export default function ProfilePage() {
       return
     }
 
+    if (!user?.id) {
+      setMessage({ type: 'error', text: 'Sesi akun tidak valid. Silakan login kembali.' })
+      return
+    }
+
     // Validasi Ubah Password (Jika Diisi)
     if (newPassword.trim()) {
       if (newPassword.length < 6) {
