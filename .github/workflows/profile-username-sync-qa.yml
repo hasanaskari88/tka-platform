@@ -32,6 +32,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Existing navigation and homepage regression tests
+        run: |
+          npm run test:admin-navigation
+          npm run test:homepage-pins
+          node scripts/test-admin-user-role-boundary.cjs
+      - name: Existing password, report and exam regression tests
+        run: |
+          node scripts/test-password-sync-contract.cjs
+          node --experimental-strip-types --test scripts/test-password-sync-runtime.mjs
+          node scripts/test-report-pagination-contract.cjs
+          npm run test:report-pagination
+          node scripts/test-exam-results-pagination-contract.cjs
+          node --experimental-strip-types --test scripts/test-exam-results-pagination.mjs
       - run: npx tsc --noEmit
       - run: npm run test:username-sync
       - run: node scripts/test-username-sync-contract.cjs
