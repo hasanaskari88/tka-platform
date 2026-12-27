@@ -9,9 +9,12 @@ on:
       - main
     paths:
       - 'app/api/profile/username/route.ts'
+      - 'app/api/admin/users/route.ts'
       - 'app/profile/page.tsx'
       - 'lib/server/username-sync.ts'
+      - 'lib/server/auth-user-rollback.ts'
       - 'scripts/test-username-sync*'
+      - 'scripts/test-auth-user-rollback.mjs'
       - 'package.json'
       - '.github/workflows/profile-username-sync-qa.yml'
 
@@ -46,7 +49,9 @@ jobs:
           node scripts/test-exam-results-pagination-contract.cjs
           node --experimental-strip-types --test scripts/test-exam-results-pagination.mjs
       - run: npx tsc --noEmit
-      - run: npm run test:username-sync
+      - name: Username and Auth rollback runtime tests
+        run: |
+          npm run test:username-sync
           npm run test:auth-user-rollback
       - run: node scripts/test-username-sync-contract.cjs
       - run: npx eslint app/api/profile/username/route.ts app/api/admin/users/route.ts app/profile/page.tsx lib/server/username-sync.ts lib/server/auth-user-rollback.ts
