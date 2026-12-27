@@ -9,7 +9,7 @@ assert.match(page, /issue_date\|\|formatLocalDateInputValue\(new Date\(\)\)/)
 assert.doesNotMatch(page, /new Date\(\)\.toISOString\(\)\.slice\(0,10\)/)
 
 assert.equal((service.match(/\.select\('id'\)/g) || []).length >= 5, true)
-assert.match(service, /requirePublicationMutation\(data, 'diperbarui'\)/)
+assert.match(service, /requirePublicationInsert\(data, insertRows\.length\)/)\nassert.match(service, /requirePublicationMutation\(data, 'diperbarui'\)/)
 assert.match(service, /requirePublicationMutation\(data, 'ditarik'\)/)
 assert.match(service, /requirePublicationMutation\(data, 'dihapus'\)/)
 assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'ditarik'\)/)
