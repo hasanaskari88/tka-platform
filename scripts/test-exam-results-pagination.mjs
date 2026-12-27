@@ -295,3 +295,50 @@ test('signed URL pairing rejects incomplete or misaligned responses instead of d
     /Signed URL missing for answer image/
   )
 })
+
+
+test('exam-session pagination rejects a repeated full page that cannot advance the cursor', async () => {
+  const repeated = [row('09'), row('08')]
+  let calls = 0
+  await assert.rejects(
+    () => fetchAllByExamSessionCursor(async () => {
+      calls += 1
+      return { data: repeated, error: null }
+    }, 2),
+    /pagination did not advance/
+  )
+  assert.equal(calls, 2)
+})
+
+test('exam-session pagination rejects a response larger than the requested page size', async () => {
+  await assert.rejects(
+    () => fetchAllByExamSessionCursor(async () => ({
+      data: [row('09'), row('08'), row('07')],
+      error: null,
+    }), 2),
+    /page exceeded the requested page size/
+  )
+})
+
+test('answer-image pagination rejects a repeated full page that cannot advance the cursor', async () => {
+  const repeated = [imageRow('a'), imageRow('b')]
+  let calls = 0
+  await assert.rejects(
+    () => fetchAllAnswerImagesByCursor(async () => {
+      calls += 1
+      return { data: repeated, error: null }
+    }, 2),
+    /pagination did not advance/
+  )
+  assert.equal(calls, 2)
+})
+
+test('answer-image pagination rejects a response larger than the requested page size', async () => {
+  await assert.rejects(
+    () => fetchAllAnswerImagesByCursor(async () => ({
+      data: [imageRow('a'), imageRow('b'), imageRow('c')],
+      error: null,
+    }), 2),
+    /page exceeded the requested page size/
+  )
+})
