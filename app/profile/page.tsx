@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import type { User } from '@supabase/supabase-js'
 import { invokeFallbackRead } from '@/lib/supabase/fallback-read'
 import Navbar from '@/components/Navbar'
 import Link from 'next/link'
@@ -29,7 +30,7 @@ const AVATAR_TEMPLATES = [
 
 export default function ProfilePage() {
   const router = useRouter()
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
 
@@ -91,7 +92,7 @@ export default function ProfilePage() {
           setFullName(user.email?.split('@')[0] || 'Siswa')
           setUsername(user.email?.split('@')[0] || 'siswa')
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Gagal memuat profil:', err)
         setMessage({ type: 'error', text: 'Gagal memuat data profil Anda.' })
       } finally {
@@ -200,10 +201,10 @@ export default function ProfilePage() {
       setTimeout(() => {
         router.refresh()
       }, 1000)
-    } catch (err: any) {
+    } catch (err: unknown) {
       setMessage({
         type: 'error',
-        text: err.message || 'Terjadi kesalahan saat menyimpan profil.',
+        text: err instanceof Error ? err.message : 'Terjadi kesalahan saat menyimpan profil.',
       })
     } finally {
       setIsSaving(false)
