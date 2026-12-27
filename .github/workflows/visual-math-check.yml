@@ -31,7 +31,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: visual-math-checks-main
+  group: visual-math-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,10 +39,10 @@ jobs:
     name: Unit tests and lint
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout main
+      - name: Checkout source under test
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
