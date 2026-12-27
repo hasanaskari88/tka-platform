@@ -5,6 +5,7 @@ import { markStudentPublicationRead } from '@/lib/publications/service'
 import type { StudentPublicationRecord } from '@/lib/publications/types'
 import PublicationDocument from '@/components/publications/PublicationDocument'
 import { printStudentPublication } from '@/lib/publications/print'
+import { getSafePublicationPage } from '@/lib/publications/pagination'
 const PAGE_SIZE=10
 const dateLabel=(v:string)=>new Date(v).toLocaleDateString('id-ID',{dateStyle:'long'})
 export default function StudentPublications(){
@@ -12,17 +13,40 @@ export default function StudentPublications(){
  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[unread,setUnread]=useState(0),[loading,setLoading]=useState(true)
  const pageCount=Math.max(1,Math.ceil(total/PAGE_SIZE))
  const load=useCallback(async()=>{
-  setLoading(true);const db=createClient();const {data:{user},error:authError}=await db.auth.getUser()
-  if(authError||!user){setMessage('Sesi berakhir. Silakan masuk kembali.');setLoading(false);return}
-  const [list,unreadResult]=await Promise.all([
-   db.from('student_publications').select('*',{count:'exact'}).eq('student_id',user.id).is('withdrawn_at',null).order('published_at',{ascending:false}).range((page-1)*PAGE_SIZE,page*PAGE_SIZE-1),
-   db.from('student_publications').select('id',{count:'exact',head:true}).eq('student_id',user.id).is('withdrawn_at',null).is('read_at',null),
-  ])
-  if(list.error){setMessage(list.error.message);setItems([]);setTotal(0)}else{setMessage('');setItems((list.data||[]) as StudentPublicationRecord[]);setTotal(list.count||0)}
-  if(!unreadResult.error)setUnread(unreadResult.count||0);setLoading(false)
+  setLoading(true)
+  let pageAdjusted=false
+  try{
+   const db=createClient()
+   const {data:{user},error:authError}=await db.auth.getUser()
+   if(authError||!user){setMessage('Sesi berakhir. Silakan masuk kembali.');setItems([]);setTotal(0);setUnread(0);return}
+   const [list,unreadResult]=await Promise.all([
+    db.from('student_publications').select('*',{count:'exact'}).eq('student_id',user.id).is('withdrawn_at',null).order('published_at',{ascending:false}).range((page-1)*PAGE_SIZE,page*PAGE_SIZE-1),
+    db.from('student_publications').select('id',{count:'exact',head:true}).eq('student_id',user.id).is('withdrawn_at',null).is('read_at',null),
+   ])
+   if(list.error){setMessage(list.error.message);setItems([]);setTotal(0)}
+   else{
+    const nextTotal=list.count||0
+    const safePage=getSafePublicationPage(page,nextTotal,PAGE_SIZE)
+    setTotal(nextTotal)
+    if(safePage!==page){pageAdjusted=true;setPage(safePage);setItems([])}
+    else{setMessage('');setItems((list.data||[]) as StudentPublicationRecord[])}
+   }
+   if(unreadResult.error){setUnread(0);setMessage(old=>old||'Jumlah dokumen belum dibaca belum dapat diperbarui.')}
+   else setUnread(unreadResult.count||0)
+  }catch(e:unknown){
+   setMessage(e instanceof Error?e.message:'Riwayat dokumen belum dapat dimuat. Periksa koneksi lalu coba kembali.')
+   setItems([]);setTotal(0)
+  }finally{
+   if(!pageAdjusted)setLoading(false)
+  }
  },[page])
- useEffect(()=>{void load()},[load])
- const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(!x.read_at){try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:any){setMessage(e?.message||'Status baca belum dapat diperbarui.')}}}
+ useEffect(()=>{
+  const initialRefresh=window.setTimeout(()=>void load(),0)
+  const onFocus=()=>void load()
+  window.addEventListener('focus',onFocus)
+  return()=>{window.clearTimeout(initialRefresh);window.removeEventListener('focus',onFocus)}
+ },[load])
+ const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(!x.read_at){try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:unknown){setMessage(e instanceof Error?e.message:'Status baca belum dapat diperbarui.')}}}
  return <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">
   <div className="flex items-center justify-between gap-2"><div><h2 className="text-lg font-black text-slate-900">Publikasi & Riwayat Dokumen</h2><p className="text-xs text-slate-500">Dokumen yang dikirim ke akun Anda.</p></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">{unread} belum dibaca</span></div>
   {message&&<p className="mt-2 text-xs text-amber-700">{message}</p>}

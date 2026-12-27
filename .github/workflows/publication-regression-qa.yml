@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - 'app/admin/dokumen/page.tsx'
+      - 'components/history/**'
       - 'lib/publications/**'
       - 'scripts/test-publication-mutation*'
       - '.github/workflows/publication-regression-qa.yml'
@@ -37,7 +38,7 @@ jobs:
           TZ=Asia/Jakarta node --experimental-strip-types --test scripts/test-publication-mutation.mjs
           node scripts/test-publication-mutation-contract.cjs
       - run: npx tsc --noEmit
-      - run: npx eslint lib/publications/mutation-result.ts lib/publications/service.ts lib/publications/pagination.ts
+      - run: npx eslint lib/publications/mutation-result.ts lib/publications/service.ts lib/publications/pagination.ts components/history/StudentPublications.tsx
       - name: Production build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
