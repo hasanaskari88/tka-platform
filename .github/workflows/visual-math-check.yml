@@ -92,3 +92,12 @@ jobs:
           lib/visual-math/index.ts
           scripts/test-visual-math.cjs
           scripts/test-fraction-v2.cjs
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: placeholder-test-service-role-key
+        run: npm run build
