@@ -45,3 +45,5 @@ test('document pagination keeps valid pages and returns page one for an empty li
   assert.equal(getSafePublicationPage(3, 0, 10), 1)
   assert.equal(getSafePublicationPage(0, 10, 10), 1)
 })
+
+test('student history pagination recovers when active documents are withdrawn', () => {\n  assert.equal(getSafePublicationPage(2, 9, 10), 1)\n  assert.equal(getSafePublicationPage(2, 10, 10), 1)\n})\n
