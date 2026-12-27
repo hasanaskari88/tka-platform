@@ -161,7 +161,10 @@ export default function ProfilePage() {
         const usernameError = usernameResult.partial
           ? 'Profil tersimpan dan email login sudah berubah, tetapi username profil belum tersinkron. Simpan ulang username yang sama untuk menyelesaikan sinkronisasi.'
           : 'Profil tersimpan, tetapi username/login belum berubah.'
-        throw new Error(`${usernameError} ${usernameResult.error || 'Silakan coba kembali.'}`)
+        const pendingPasswordMessage = newPassword.trim()
+          ? ' Password baru belum diproses; simpan ulang setelah username berhasil disinkronkan.'
+          : ''
+        throw new Error(`${usernameError} ${usernameResult.error || 'Silakan coba kembali.'}${pendingPasswordMessage}`)
       }
 
       // Sinkronkan data sesi browser setelah email Auth diperbarui oleh server.
