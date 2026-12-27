@@ -1,0 +1,18 @@
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+
+const page = readFileSync('app/admin/dokumen/page.tsx', 'utf8')
+const service = readFileSync('lib/publications/service.ts', 'utf8')
+
+assert.match(page, /useState\(formatLocalDateInputValue\(new Date\(\)\)\)/)
+assert.match(page, /issue_date\|\|formatLocalDateInputValue\(new Date\(\)\)/)
+assert.doesNotMatch(page, /new Date\(\)\.toISOString\(\)\.slice\(0,10\)/)
+
+assert.equal((service.match(/\.select\('id'\)/g) || []).length >= 5, true)
+assert.match(service, /requirePublicationMutation\(data, 'diperbarui'\)/)
+assert.match(service, /requirePublicationMutation\(data, 'ditarik'\)/)
+assert.match(service, /requirePublicationMutation\(data, 'dihapus'\)/)
+assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'ditarik'\)/)
+assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'dihapus'\)/)
+
+console.log('Publication mutation and local-date source contract: PASS')
