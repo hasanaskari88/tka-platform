@@ -1,8 +1,11 @@
-import { NextResponse } from 'next/server'
+import { connection, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/supabase/admin'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
 export async function GET() {
+  // This endpoint is authenticated and user-specific; never prerender it at build time.
+  await connection()
+
   const admin = await requireAdmin()
   if (!admin.authorized) return NextResponse.json({ error: admin.error }, { status: admin.status })
   try {

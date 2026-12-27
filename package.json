@@ -12,7 +12,8 @@
     "test:ai-question-contract": "node scripts/test-ai-question-contract.cjs",
     "test:grisan-question-sync": "node scripts/test-grisan-question-snapshot.cjs",
     "test:admin-navigation": "node scripts/test-admin-navigation.cjs",
-    "test:homepage-pins": "node scripts/test-homepage-pins.cjs"
+    "test:homepage-pins": "node scripts/test-homepage-pins.cjs",
+    "test:report-pagination": "node --experimental-strip-types --test scripts/test-report-pagination.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",

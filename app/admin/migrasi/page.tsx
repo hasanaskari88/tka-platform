@@ -1,8 +1,13 @@
+import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
 import { requireTrustedAdmin } from '@/lib/supabase/trusted-admin'
 import MigrationDashboard from '@/components/admin/MigrationDashboard'
 
 export default async function MigrationDashboardPage() {
+  // This dashboard is user-specific and reads live maintenance/control state.
+  // Defer authentication and database access until an actual request exists.
+  await connection()
+
   const access = await requireTrustedAdmin()
   if (!access.authorized) {
     if (access.status === 401) redirect('/login')

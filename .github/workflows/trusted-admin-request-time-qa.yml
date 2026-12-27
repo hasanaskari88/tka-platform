@@ -1,0 +1,44 @@
+name: Trusted admin request-time QA
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/admin/migrasi/page.tsx'
+      - 'app/api/admin/ai-usage/route.ts'
+      - '.github/workflows/trusted-admin-request-time-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trusted-admin-request-time-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Production build and prerender warning guard
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: placeholder-test-service-role-key
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee build.log
+          if grep -F 'Trusted admin runtime configuration failed' build.log; then
+            echo 'Trusted admin request-time code was invoked during prerender.'
+            exit 1
+          fi
