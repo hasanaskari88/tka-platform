@@ -129,13 +129,17 @@ export default function ProfilePage() {
     try {
       const supabase = createClient()
 
-      // A. Update Tabel Profiles di Database (Termasuk avatar_url)
       const cleanUsername = username.trim().toLowerCase().replace(/\s+/g, '')
+      if (!/^[a-z0-9._-]{2,40}$/.test(cleanUsername)) {
+        throw new Error('Username 2–40 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.')
+      }
+
+      // A. Simpan data profil biasa. Username disinkronkan melalui endpoint server
+      // agar email Auth yang dipakai login tidak tertinggal dari profiles.username.
       const { error: profileErr } = await supabase
         .from('profiles')
         .update({
           full_name: fullName.trim(),
-          username: cleanUsername,
           class_code: classCode.trim().toUpperCase(),
           avatar_url: selectedAvatar,
         })
@@ -143,6 +147,28 @@ export default function ProfilePage() {
 
       if (profileErr) {
         throw new Error(profileErr.message)
+      }
+
+      const usernameResponse = await fetch('/api/profile/username', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUsername }),
+      })
+      const usernameResult = await usernameResponse.json()
+
+      if (!usernameResponse.ok) {
+        const usernameError = usernameResult.partial
+          ? 'Profil tersimpan dan email login sudah berubah, tetapi username profil belum tersinkron. Simpan ulang username yang sama untuk menyelesaikan sinkronisasi.'
+          : 'Profil tersimpan, tetapi username/login belum berubah.'
+        throw new Error(`${usernameError} ${usernameResult.error || 'Silakan coba kembali.'}`)
+      }
+
+      // Sinkronkan data sesi browser setelah email Auth diperbarui oleh server.
+      try {
+        const { data: refreshed } = await supabase.auth.refreshSession()
+        if (refreshed.user) setUser(refreshed.user)
+      } catch (refreshError) {
+        console.warn('Session refresh after username update failed:', refreshError)
       }
 
       // B. Update Auth dan plain_password melalui endpoint server yang terikat ke sesi sendiri.
