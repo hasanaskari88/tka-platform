@@ -33,20 +33,20 @@ export default function StudentPublications(){
    }
    if(unreadResult.error){setUnread(0);setMessage(old=>old||'Jumlah dokumen belum dibaca belum dapat diperbarui.')}
    else setUnread(unreadResult.count||0)
-  }catch(e:any){
-   setMessage(e?.message||'Riwayat dokumen belum dapat dimuat. Periksa koneksi lalu coba kembali.')
+  }catch(e:unknown){
+   setMessage(e instanceof Error?e.message:'Riwayat dokumen belum dapat dimuat. Periksa koneksi lalu coba kembali.')
    setItems([]);setTotal(0)
   }finally{
    if(!pageAdjusted)setLoading(false)
   }
  },[page])
  useEffect(()=>{
-  void load()
+  const initialRefresh=window.setTimeout(()=>void load(),0)
   const onFocus=()=>void load()
   window.addEventListener('focus',onFocus)
-  return()=>window.removeEventListener('focus',onFocus)
+  return()=>{window.clearTimeout(initialRefresh);window.removeEventListener('focus',onFocus)}
  },[load])
- const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(!x.read_at){try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:any){setMessage(e?.message||'Status baca belum dapat diperbarui.')}}}
+ const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(!x.read_at){try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:unknown){setMessage(e instanceof Error?e.message:'Status baca belum dapat diperbarui.')}}}
  return <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">
   <div className="flex items-center justify-between gap-2"><div><h2 className="text-lg font-black text-slate-900">Publikasi & Riwayat Dokumen</h2><p className="text-xs text-slate-500">Dokumen yang dikirim ke akun Anda.</p></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">{unread} belum dibaca</span></div>
   {message&&<p className="mt-2 text-xs text-amber-700">{message}</p>}
