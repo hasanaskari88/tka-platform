@@ -51,7 +51,8 @@ assert.equal(FRACTION_PILOT_BLUEPRINT.length, 12)
 assert.deepEqual(Object.keys(TKA_SD_CATALOG).sort(), ['Bahasa Indonesia', 'Matematika'])
 assert.ok(getCurriculumTopics('TKA', 'Matematika').some((item) => item.title === 'Pecahan senilai'))
 assert.ok(getCurriculumTopics('TKA', 'Bahasa Indonesia').some((item) => item.title === 'Menyimpulkan informasi tersirat'))
-assert.ok(getCurriculumTopics('GRADE_6', 'IPAS').some((item) => item.title === 'Sistem organ tubuh dan kesehatan'))
+assert.ok(getCurriculumTopics('GRADE_6', 'IPAS').some((item) => item.title === 'Sistem pencernaan manusia'))
+assert.ok(getCurriculumTopics('GRADE_6', 'IPAS').some((item) => item.title === 'Organ dan proses pernapasan'))
 assert.ok(getCurriculumTopics('GRADE_6', 'Pendidikan Pancasila').some((item) => item.title === 'Sejarah kelahiran Pancasila'))
 assert.ok(getCurriculumTopics('GRADE_6', 'Matematika').some((item) => item.title === 'Bilangan cacah sampai 1.000.000'))
 assert.ok(Object.keys(GRADE_6_CATALOG).length >= 5)
@@ -213,6 +214,22 @@ for (const trackMetadata of Object.values(CURRICULUM_SUBJECT_METADATA)) {
       assert.ok(sourceIds.has(sourceId), `Missing curriculum source reference: ${sourceId}`)
     }
   }
+}
+
+
+{
+  const { blueprint, question } = baseQuestion(2, {
+    questionType: 'true_false_matrix',
+    statements: [
+      { id: '1', text: 'Jumlah seluruh bagian adalah delapan.', answer: 'Benar' },
+      { id: '2', text: 'Bagian diwarnai berjumlah tiga.', answer: 'Benar' },
+      { id: '3', text: 'Bagian tidak diwarnai berjumlah lima.', answer: 'Benar' },
+    ],
+  })
+  question.questionType = 'true_false_matrix'
+  question.statements[1].id = 'A'
+  const result = validateGeneratedAssessmentQuestion(question, blueprint)
+  assert.ok(result.issues.some((issue) => issue.code === 'STATEMENTS_INVALID'))
 }
 
 console.log('AI question contract and blueprint tests passed.')
