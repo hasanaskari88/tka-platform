@@ -13,7 +13,8 @@
     "test:grisan-question-sync": "node scripts/test-grisan-question-snapshot.cjs",
     "test:admin-navigation": "node scripts/test-admin-navigation.cjs",
     "test:homepage-pins": "node scripts/test-homepage-pins.cjs",
-    "test:report-pagination": "node --experimental-strip-types --test scripts/test-report-pagination.mjs"
+    "test:report-pagination": "node --experimental-strip-types --test scripts/test-report-pagination.mjs",
+    "test:username-sync": "node --experimental-strip-types --test scripts/test-username-sync.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
