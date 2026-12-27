@@ -1,0 +1,49 @@
+name: Report local-date regression QA
+
+on:
+  push:
+    branches:
+      - fix/report-local-issue-date
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/admin/raport/page.tsx'
+      - 'lib/reports/local-date.ts'
+      - 'scripts/test-report-local-date*'
+      - '.github/workflows/report-local-date-qa.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: report-local-date-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Local date and report pagination regressions
+        run: |
+          TZ=Asia/Jakarta node --experimental-strip-types --test scripts/test-report-local-date.mjs
+          node scripts/test-report-local-date-contract.cjs
+          node scripts/test-report-pagination-contract.cjs
+          npm run test:report-pagination
+      - run: npx tsc --noEmit
+      - run: npx eslint lib/reports/local-date.ts
+      - name: Production build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://twjdguiihtettgfwpivg.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+          TEST_SUPABASE_URL: https://wpwlnfnpxybspkobconj.supabase.co
+          TEST_SUPABASE_ANON_KEY: placeholder-test-anon-key
+          TEST_SUPABASE_SERVICE_ROLE_KEY: placeholder-test-service-role-key
+        run: npm run build

@@ -12,12 +12,13 @@ import { resolvePublicationAssets, type ResolvedPublicationAssets } from '@/lib/
 import { getPublicationAssetPlacement } from '@/lib/publications/layout'
 import ReportScoreTable from '@/components/publications/ReportScoreTable'
 import { fetchAllPages } from '@/lib/reports/fetch-all-pages'
+import { formatLocalDateInputValue } from '@/lib/reports/local-date'
 
 type Student={id:string;full_name:string|null;username:string|null;class_code:string|null}
 type ResultRow={key:string;user_id:string;exam_id:string;title:string;subtest:string;kind:'Latihan'|'Ujian';score:number;date:string;xp:number;attempt:number}
 type Signatory={id:string;full_name:string;position:'class_teacher'|'principal';class_code:string|null;nip:string}
 type Settings={schoolName:string;schoolAddress:string;issuePlace:string;issueDate:string;kkm:number;academicYear:string;learningPeriod:'Semester Ganjil'|'Semester Genap'|'Akhir Jenjang SD';reportOrientation:'portrait'|'landscape';certificateOrientation:'portrait'|'landscape'}
-const defaults:Settings={schoolName:'UPTD SPF SEKOLAH DASAR NEGERI GETASAN',schoolAddress:'JALAN P. DIPONEGORO KM 6 DESA GETASAN KEC. GETASAN 50774',issuePlace:'Getasan',issueDate:new Date().toISOString().slice(0,10),kkm:70,academicYear:'2026/2027',learningPeriod:'Semester Ganjil',reportOrientation:'portrait',certificateOrientation:'landscape'}
+const defaults:Settings={schoolName:'UPTD SPF SEKOLAH DASAR NEGERI GETASAN',schoolAddress:'JALAN P. DIPONEGORO KM 6 DESA GETASAN KEC. GETASAN 50774',issuePlace:'Getasan',issueDate:formatLocalDateInputValue(new Date()),kkm:70,academicYear:'2026/2027',learningPeriod:'Semester Ganjil',reportOrientation:'portrait',certificateOrientation:'landscape'}
 
 export default function AdminReportPage(){
  const [students,setStudents]=useState<Student[]>([])
@@ -330,7 +331,7 @@ export default function AdminReportPage(){
   detailSheet['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:detailRows.length,c:11}})}
   XLSX.utils.book_append_sheet(workbook,detailSheet,'Data Lengkap')
   const kindLabel=reportKindFilter==='exam'?'Ujian':reportKindFilter==='practice'?'Latihan':'Gabungan'
-  const safeDate=settings.issueDate||new Date().toISOString().slice(0,10)
+  const safeDate=settings.issueDate||formatLocalDateInputValue(new Date())
   XLSX.writeFile(workbook,'Matriks_Nilai_'+kindLabel.replace(/[^a-zA-Z0-9]/g,'_')+'_'+safeDate+'.xlsx')
  }
  const printNow=(mode:'current'|'auto'='current')=>{setPreviewOpen(true);if(mode==='auto'){const style=document.createElement('style');style.id='report-auto-print-style';style.textContent='@page{size:A4 '+activeOrientation+';margin:6mm}@media print{#print-area .print-student{width:100%!important;min-height:0!important;padding:5mm!important;margin:0 auto 5mm!important;box-sizing:border-box!important;break-after:page;page-break-after:always}#print-area .print-student:last-child{break-after:auto;page-break-after:auto}#print-area .print-student tr{break-inside:avoid;page-break-inside:avoid}#print-area .print-student header{gap:4mm!important;padding-bottom:2mm!important}#print-area .print-student header img{width:16mm!important;height:16mm!important}#print-area .print-student h1{font-size:15pt!important}#print-area .print-student p{line-height:1.25!important;margin-top:2mm!important;margin-bottom:2mm!important}#print-area .print-student .mt-8{margin-top:4mm!important}#print-area .print-student .h-20{height:12mm!important}#print-area .print-student .h-16{height:10mm!important}}';document.getElementById('report-auto-print-style')?.remove();document.head.appendChild(style);window.addEventListener('afterprint',()=>style.remove(),{once:true})}window.setTimeout(()=>window.print(),300)}
