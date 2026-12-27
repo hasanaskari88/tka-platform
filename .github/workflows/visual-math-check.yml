@@ -18,6 +18,13 @@ on:
       - 'scripts/test-visual-math.cjs'
       - 'scripts/test-fraction-v2.cjs'
       - '.github/workflows/visual-math-check.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/ai-question/**'
+      - 'scripts/test-ai-question-contract.cjs'
+      - '.github/workflows/visual-math-check.yml'
   workflow_dispatch:
 
 permissions:
