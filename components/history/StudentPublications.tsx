@@ -18,12 +18,12 @@ export default function StudentPublications(){
   try{
    const db=createClient()
    const {data:{user},error:authError}=await db.auth.getUser()
-   if(authError||!user){setMessage('Sesi berakhir. Silakan masuk kembali.');setItems([]);setTotal(0);setUnread(0);return}
+   if(authError||!user){setMessage('Sesi berakhir. Silakan masuk kembali.');setItems([]);setTotal(0);setUnread(0);setSelected(null);return}
    const [list,unreadResult]=await Promise.all([
     db.from('student_publications').select('*',{count:'exact'}).eq('student_id',user.id).is('withdrawn_at',null).order('published_at',{ascending:false}).range((page-1)*PAGE_SIZE,page*PAGE_SIZE-1),
     db.from('student_publications').select('id',{count:'exact',head:true}).eq('student_id',user.id).is('withdrawn_at',null).is('read_at',null),
    ])
-   if(list.error){setMessage(list.error.message);setItems([]);setTotal(0)}
+   if(list.error){setMessage(list.error.message);setItems([]);setTotal(0);setSelected(null)}
    else{
     const nextTotal=list.count||0
     const safePage=getSafePublicationPage(page,nextTotal,PAGE_SIZE)
@@ -35,7 +35,7 @@ export default function StudentPublications(){
    else setUnread(unreadResult.count||0)
   }catch(e:unknown){
    setMessage(e instanceof Error?e.message:'Riwayat dokumen belum dapat dimuat. Periksa koneksi lalu coba kembali.')
-   setItems([]);setTotal(0)
+   setItems([]);setTotal(0);setUnread(0);setSelected(null)
   }finally{
    if(!pageAdjusted)setLoading(false)
   }
