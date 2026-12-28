@@ -55,3 +55,8 @@ assert.match(studentHistory, /request===loadRequest\.current&&!pageAdjusted/)
 assert.match(notification, /const refreshRequest=useRef\(0\)/)
 assert.match(notification, /if\(request!==refreshRequest\.current\)return/)
 assert.match(notification, /if\(request===refreshRequest\.current\)setCount\(0\)/)
+
+assert.match(studentHistory, /const readRequests=useRef\(new Set<string>\(\)\)/)
+assert.match(studentHistory, /readRequests\.current\.has\(x\.id\)\)return/)
+assert.match(studentHistory, /readRequests\.current\.add\(x\.id\)/)
+assert.match(studentHistory, /finally\{readRequests\.current\.delete\(x\.id\)\}/)
