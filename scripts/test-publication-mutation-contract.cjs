@@ -43,3 +43,10 @@ assert.match(loadBlock, /catch \(error: unknown\)/)
 assert.match(loadBlock, /finally\s*\{\s*setLoading\(false\)\s*\}/)
 
 assert.match(loadBlock, /if\(pub\.error\)\{setMessage\(pub\.error\.message\);setItems\(\[\]\);setTotalCount\(0\);setSelectedDocumentIds\(\[\]\)\}/)
+
+const notification = readFileSync('components/history/PublicationNotifications.tsx', 'utf8')
+assert.match(notification, /try\{const db=createClient\(\)/)
+assert.match(notification, /if\(queryError\)\{setCount\(0\);return\}/)
+assert.match(notification, /catch\{setCount\(0\)\}/)
+assert.match(studentHistory, /if\(list\.error\)\{setMessage\(list\.error\.message\);setItems\(\[\]\);setTotal\(0\);setSelected\(null\)\}/)
+assert.match(studentHistory, /setItems\(\[\]\);setTotal\(0\);setUnread\(0\);setSelected\(null\)/)
