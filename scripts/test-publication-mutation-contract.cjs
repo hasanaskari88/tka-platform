@@ -32,3 +32,12 @@ assert.match(studentHistory, /getSafePublicationPage\(page,nextTotal,PAGE_SIZE\)
 assert.match(studentHistory, /if\(safePage!==page\)\{pageAdjusted=true;setPage\(safePage\);setItems\(\[\]\)\}/)
 assert.match(studentHistory, /window\.addEventListener\('focus',onFocus\)/)
 assert.match(studentHistory, /finally\{\s*if\(!pageAdjusted\)setLoading\(false\)/)
+
+
+const adminPage = page
+const loadStart = adminPage.indexOf('const load=useCallback(async()=>{')
+const loadEnd = adminPage.indexOf('const filtered=items', loadStart)
+assert.ok(loadStart >= 0 && loadEnd > loadStart)
+const loadBlock = adminPage.slice(loadStart, loadEnd)
+assert.match(loadBlock, /catch \(error: unknown\)/)
+assert.match(loadBlock, /finally\s*\{\s*setLoading\(false\)\s*\}/)

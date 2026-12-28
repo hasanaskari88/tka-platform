@@ -29,6 +29,8 @@ export default function KelolaDokumenPage(){
  const [editing,setEditing]=useState<StudentPublicationRecord|null>(null),[search,setSearch]=useState(''),[recipientSearch,setRecipientSearch]=useState(''),[classFilter,setClassFilter]=useState('all'),[sentClassFilter,setSentClassFilter]=useState('all'),[sentTypeFilter,setSentTypeFilter]=useState('all'),[sentStatusFilter,setSentStatusFilter]=useState('all'),[sentDestinationFilter,setSentDestinationFilter]=useState('all'),[sentSort,setSentSort]=useState('newest'),[recipientRoles,setRecipientRoles]=useState<Record<string,string>>({}),[previewOpen,setPreviewOpen]=useState(false),[previewStudentId,setPreviewStudentId]=useState('')
  const load=useCallback(async()=>{
   setLoading(true)
+  // Recover the list UI even when any supporting request throws.
+  try {
   const roleResult=await db.from('profiles').select('id,role,full_name,username').in('role',['student','teacher','admin'])
   setRecipientRoles(Object.fromEntries((roleResult.data||[]).map((x:any)=>[x.id,x.role])))
   const studentIds=(roleResult.data||[]).filter((x:any)=>x.role==='student').map((x:any)=>x.id)
@@ -54,7 +56,12 @@ export default function KelolaDokumenPage(){
   if(!signatoryResult.error)setSignatories((signatoryResult.data||[]).filter((x:any)=>x.active!==false&&x.is_active!==false))
   const settings=visual.data?.settings
   if(settings){const next:any={};for(const key of ['report','certificate','award']){const doc=settings.documents?.[key];next[key]=doc&&doc.useGlobal===false?(doc.overrides||settings.defaults||fallbackPreset):(settings.defaults||fallbackPreset)}setPresets(next)}
-  setLoading(false)
+  } catch (error: unknown) {
+   setMessage(error instanceof Error?error.message:'Daftar dokumen belum dapat dimuat. Periksa koneksi lalu coba kembali.')
+   setItems([]);setTotalCount(0)
+  } finally {
+   setLoading(false)
+  }
  },[db,page,search,sentClassFilter,sentTypeFilter,sentStatusFilter,sentDestinationFilter,sentSort])
  useEffect(()=>{void load()},[load])
  const filtered=items
