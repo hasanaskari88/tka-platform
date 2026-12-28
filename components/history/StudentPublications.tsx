@@ -13,6 +13,7 @@ export default function StudentPublications(){
  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[unread,setUnread]=useState(0),[loading,setLoading]=useState(true)
  const pageCount=Math.max(1,Math.ceil(total/PAGE_SIZE))
  const loadRequest=useRef(0)
+ const readRequests=useRef(new Set<string>())
  const load=useCallback(async()=>{
   const request=++loadRequest.current
   setLoading(true)
@@ -51,7 +52,7 @@ export default function StudentPublications(){
   window.addEventListener('focus',onFocus)
   return()=>{window.clearTimeout(initialRefresh);window.removeEventListener('focus',onFocus)}
  },[load])
- const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(!x.read_at){try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:unknown){setMessage(e instanceof Error?e.message:'Status baca belum dapat diperbarui.')}}}
+ const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(x.read_at||readRequests.current.has(x.id))return;readRequests.current.add(x.id);try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:unknown){setMessage(e instanceof Error?e.message:'Status baca belum dapat diperbarui.')}finally{readRequests.current.delete(x.id)}}
  return <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">
   <div className="flex items-center justify-between gap-2"><div><h2 className="text-lg font-black text-slate-900">Publikasi & Riwayat Dokumen</h2><p className="text-xs text-slate-500">Dokumen yang dikirim ke akun Anda.</p></div><span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">{unread} belum dibaca</span></div>
   {message&&<p className="mt-2 text-xs text-amber-700">{message}</p>}
