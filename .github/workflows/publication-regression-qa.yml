@@ -5,6 +5,7 @@ on:
     branches:
       - fix/publication-mutation-feedback-and-local-date
       - fix/document-list-load-failure-state
+      - fix/document-list-query-error-state
   pull_request:
     branches:
       - main
