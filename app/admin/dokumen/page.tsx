@@ -29,6 +29,7 @@ export default function KelolaDokumenPage(){
  const [editing,setEditing]=useState<StudentPublicationRecord|null>(null),[search,setSearch]=useState(''),[recipientSearch,setRecipientSearch]=useState(''),[classFilter,setClassFilter]=useState('all'),[sentClassFilter,setSentClassFilter]=useState('all'),[sentTypeFilter,setSentTypeFilter]=useState('all'),[sentStatusFilter,setSentStatusFilter]=useState('all'),[sentDestinationFilter,setSentDestinationFilter]=useState('all'),[sentSort,setSentSort]=useState('newest'),[recipientRoles,setRecipientRoles]=useState<Record<string,string>>({}),[previewOpen,setPreviewOpen]=useState(false),[previewStudentId,setPreviewStudentId]=useState('')
  const load=useCallback(async()=>{
   setLoading(true)
+  // Recover the list UI even when any supporting request throws.
   try {
   const roleResult=await db.from('profiles').select('id,role,full_name,username').in('role',['student','teacher','admin'])
   setRecipientRoles(Object.fromEntries((roleResult.data||[]).map((x:any)=>[x.id,x.role])))
