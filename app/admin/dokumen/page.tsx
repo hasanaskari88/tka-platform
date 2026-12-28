@@ -48,7 +48,7 @@ export default function KelolaDokumenPage(){
   if(sentDestinationFilter==='teacher')publicationQuery=publicationQuery.in('student_id',teacherIds)
   if(sentDestinationFilter==='all'&&roleResult.error)setMessage(roleResult.error.message)
   const [pub,student,schoolResult,signatoryResult,visual]=await Promise.all([publicationQuery.range((page-1)*PAGE_SIZE,page*PAGE_SIZE-1),db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name'),db.from('school_document_settings').select('*').limit(1).maybeSingle(),db.from('teacher_signatories').select('*'),db.rpc('get_school_document_visual_settings')])
-  if(pub.error)setMessage(pub.error.message);else{const nextTotal=pub.count||0;const safePage=getSafePublicationPage(page,nextTotal,PAGE_SIZE);setTotalCount(nextTotal);if(safePage!==page){setPage(safePage);setItems([])}else setItems((pub.data||[]) as StudentPublicationRecord[])}
+  if(pub.error){setMessage(pub.error.message);setItems([]);setTotalCount(0);setSelectedDocumentIds([])}else{const nextTotal=pub.count||0;const safePage=getSafePublicationPage(page,nextTotal,PAGE_SIZE);setTotalCount(nextTotal);if(safePage!==page){setPage(safePage);setItems([])}else setItems((pub.data||[]) as StudentPublicationRecord[])}
   if(!student.error)setStudents(student.data||[])
   const teacherAccountsResult=await db.from('profiles').select('id,full_name,username').in('role',['teacher','admin']).order('full_name')
   setTeacherAccounts(teacherAccountsResult.data||[])
