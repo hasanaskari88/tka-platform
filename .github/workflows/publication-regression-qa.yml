@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/publication-mutation-feedback-and-local-date
+      - fix/document-list-load-failure-state
   pull_request:
     branches:
       - main
