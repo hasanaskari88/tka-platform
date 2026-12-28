@@ -38,7 +38,7 @@ const loadEnd = adminPage.indexOf('const filtered=items', loadStart)
 assert.ok(loadStart >= 0 && loadEnd > loadStart)
 const loadBlock = adminPage.slice(loadStart, loadEnd)
 assert.match(loadBlock, /catch \(error: unknown\)/)
-assert.match(loadBlock, /finally\s*\{\s*setLoading\(false\)\s*\}/)
+assert.match(loadBlock, /finally\s*\{\s*if\(request===loadRequest\.current\)setLoading\(false\)\s*\}/)
 
 assert.match(loadBlock, /if\(pub\.error\)\{setMessage\(pub\.error\.message\);setItems\(\[\]\);setTotalCount\(0\);setSelectedDocumentIds\(\[\]\)\}/)
 
@@ -60,3 +60,9 @@ assert.match(studentHistory, /const readRequests=useRef\(new Set<string>\(\)\)/)
 assert.match(studentHistory, /readRequests\.current\.has\(x\.id\)\)return/)
 assert.match(studentHistory, /readRequests\.current\.add\(x\.id\)/)
 assert.match(studentHistory, /finally\{readRequests\.current\.delete\(x\.id\)\}/)
+
+assert.match(adminPage, /const loadRequest=useRef\(0\)/)
+assert.match(loadBlock, /const request=\+\+loadRequest\.current/)
+assert.match(loadBlock, /if\(request!==loadRequest\.current\)return/)
+assert.match(loadBlock, /if\(request===loadRequest\.current\)setLoading\(false\)/)
+assert.ok(adminPage.includes("useEffect(()=>{void load();return()=>{loadRequest.current+=1}},[load])"))

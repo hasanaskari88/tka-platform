@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback,useEffect,useMemo,useState } from 'react'
+import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { sendStudentPublications,updateStudentPublication,withdrawStudentPublication,deleteStudentPublication,withdrawStudentPublications,deleteStudentPublications } from '@/lib/publications/service'
 import { prepareStudentPublication,type PreparedStudentDocument,type StudentPublicationRecord,type StudentPublicationSnapshot } from '@/lib/publications/types'
@@ -24,14 +24,17 @@ export default function KelolaDokumenPage(){
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[message,setMessage]=useState('')
  const [activeTab,setActiveTab]=useState<'compose'|'sent'>('compose'),[page,setPage]=useState(1),[totalCount,setTotalCount]=useState(0),[selectedDocumentIds,setSelectedDocumentIds]=useState<string[]>([]),[bulkBusy,setBulkBusy]=useState(false)
  const PAGE_SIZE=10
+ const loadRequest=useRef(0)
  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[bodyOverrides,setBodyOverrides]=useState<Record<string,string>>({}),[bodyTarget,setBodyTarget]=useState('all'),[number,setNumber]=useState(''),[issueDate,setIssueDate]=useState(formatLocalDateInputValue(new Date())),[issuePlace,setIssuePlace]=useState('Getasan')
  const [design,setDesign]=useState<'report'|'certificate'|'award'>('report'),[recipientIds,setRecipientIds]=useState<string[]>([]),[signatoryIds,setSignatoryIds]=useState<string[]>([])
  const [editing,setEditing]=useState<StudentPublicationRecord|null>(null),[search,setSearch]=useState(''),[recipientSearch,setRecipientSearch]=useState(''),[classFilter,setClassFilter]=useState('all'),[sentClassFilter,setSentClassFilter]=useState('all'),[sentTypeFilter,setSentTypeFilter]=useState('all'),[sentStatusFilter,setSentStatusFilter]=useState('all'),[sentDestinationFilter,setSentDestinationFilter]=useState('all'),[sentSort,setSentSort]=useState('newest'),[recipientRoles,setRecipientRoles]=useState<Record<string,string>>({}),[previewOpen,setPreviewOpen]=useState(false),[previewStudentId,setPreviewStudentId]=useState('')
  const load=useCallback(async()=>{
+  const request=++loadRequest.current
   setLoading(true)
   // Recover the list UI even when any supporting request throws.
   try {
   const roleResult=await db.from('profiles').select('id,role,full_name,username').in('role',['student','teacher','admin'])
+  if(request!==loadRequest.current)return
   setRecipientRoles(Object.fromEntries((roleResult.data||[]).map((x:any)=>[x.id,x.role])))
   const studentIds=(roleResult.data||[]).filter((x:any)=>x.role==='student').map((x:any)=>x.id)
   const teacherIds=(roleResult.data||[]).filter((x:any)=>x.role==='teacher'||x.role==='admin').map((x:any)=>x.id)
@@ -48,22 +51,25 @@ export default function KelolaDokumenPage(){
   if(sentDestinationFilter==='teacher')publicationQuery=publicationQuery.in('student_id',teacherIds)
   if(sentDestinationFilter==='all'&&roleResult.error)setMessage(roleResult.error.message)
   const [pub,student,schoolResult,signatoryResult,visual]=await Promise.all([publicationQuery.range((page-1)*PAGE_SIZE,page*PAGE_SIZE-1),db.from('profiles').select('id,full_name,username,class_code').eq('role','student').order('full_name'),db.from('school_document_settings').select('*').limit(1).maybeSingle(),db.from('teacher_signatories').select('*'),db.rpc('get_school_document_visual_settings')])
+  if(request!==loadRequest.current)return
   if(pub.error){setMessage(pub.error.message);setItems([]);setTotalCount(0);setSelectedDocumentIds([])}else{const nextTotal=pub.count||0;const safePage=getSafePublicationPage(page,nextTotal,PAGE_SIZE);setTotalCount(nextTotal);if(safePage!==page){setPage(safePage);setItems([])}else setItems((pub.data||[]) as StudentPublicationRecord[])}
   if(!student.error)setStudents(student.data||[])
   const teacherAccountsResult=await db.from('profiles').select('id,full_name,username').in('role',['teacher','admin']).order('full_name')
+  if(request!==loadRequest.current)return
   setTeacherAccounts(teacherAccountsResult.data||[])
   if(schoolResult.data){setSchool(schoolResult.data);setIssuePlace(schoolResult.data.issue_place||'Getasan')}
   if(!signatoryResult.error)setSignatories((signatoryResult.data||[]).filter((x:any)=>x.active!==false&&x.is_active!==false))
   const settings=visual.data?.settings
   if(settings){const next:any={};for(const key of ['report','certificate','award']){const doc=settings.documents?.[key];next[key]=doc&&doc.useGlobal===false?(doc.overrides||settings.defaults||fallbackPreset):(settings.defaults||fallbackPreset)}setPresets(next)}
   } catch (error: unknown) {
+   if(request!==loadRequest.current)return
    setMessage(error instanceof Error?error.message:'Daftar dokumen belum dapat dimuat. Periksa koneksi lalu coba kembali.')
-   setItems([]);setTotalCount(0)
+   setItems([]);setTotalCount(0);setSelectedDocumentIds([])
   } finally {
-   setLoading(false)
+   if(request===loadRequest.current)setLoading(false)
   }
  },[db,page,search,sentClassFilter,sentTypeFilter,sentStatusFilter,sentDestinationFilter,sentSort])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{void load();return()=>{loadRequest.current+=1}},[load])
  const filtered=items
  const pageCount=Math.max(1,Math.ceil(totalCount/PAGE_SIZE))
  const classOptions=Array.from(new Set(students.map(s=>String(s.class_code||'').trim()).filter(Boolean))).sort()
