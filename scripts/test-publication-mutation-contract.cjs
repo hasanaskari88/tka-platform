@@ -38,7 +38,7 @@ const loadEnd = adminPage.indexOf('const filtered=items', loadStart)
 assert.ok(loadStart >= 0 && loadEnd > loadStart)
 const loadBlock = adminPage.slice(loadStart, loadEnd)
 assert.match(loadBlock, /catch \(error: unknown\)/)
-assert.match(loadBlock, /finally\s*\{\s*setLoading\(false\)\s*\}/)
+assert.match(loadBlock, /finally\s*\{\s*if\(request===loadRequest\.current\)setLoading\(false\)\s*\}/)
 
 assert.match(loadBlock, /if\(pub\.error\)\{setMessage\(pub\.error\.message\);setItems\(\[\]\);setTotalCount\(0\);setSelectedDocumentIds\(\[\]\)\}/)
 
