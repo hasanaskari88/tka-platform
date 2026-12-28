@@ -50,7 +50,7 @@ export default function StudentPublications(){
   const initialRefresh=window.setTimeout(()=>void load(),0)
   const onFocus=()=>void load()
   window.addEventListener('focus',onFocus)
-  return()=>{window.clearTimeout(initialRefresh);window.removeEventListener('focus',onFocus)}
+  return()=>{window.clearTimeout(initialRefresh);window.removeEventListener('focus',onFocus);loadRequest.current+=1}
  },[load])
  const openItem=async(x:StudentPublicationRecord)=>{setSelected(x);if(x.read_at||readRequests.current.has(x.id))return;readRequests.current.add(x.id);try{await markStudentPublicationRead(x.id);setItems(old=>old.map(v=>v.id===x.id?{...v,read_at:new Date().toISOString()}:v));setUnread(v=>Math.max(0,v-1))}catch(e:unknown){setMessage(e instanceof Error?e.message:'Status baca belum dapat diperbarui.')}finally{readRequests.current.delete(x.id)}}
  return <section className="rounded-2xl border border-indigo-100 bg-white p-4 shadow-sm">

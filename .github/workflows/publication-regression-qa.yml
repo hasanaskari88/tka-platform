@@ -10,6 +10,7 @@ on:
       - fix/publication-refresh-race-guards
       - fix/student-publication-read-click-guard
       - fix/document-list-refresh-race-guards
+      - fix/student-publication-load-cleanup-guard
   pull_request:
     branches:
       - main

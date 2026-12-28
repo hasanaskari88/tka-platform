@@ -66,3 +66,5 @@ assert.match(loadBlock, /const request=\+\+loadRequest\.current/)
 assert.match(loadBlock, /if\(request!==loadRequest\.current\)return/)
 assert.match(loadBlock, /if\(request===loadRequest\.current\)setLoading\(false\)/)
 assert.ok(adminPage.includes("useEffect(()=>{void load();return()=>{loadRequest.current+=1}},[load])"))
+
+assert.ok(studentHistory.includes("return()=>{window.clearTimeout(initialRefresh);window.removeEventListener('focus',onFocus);loadRequest.current+=1}"))
