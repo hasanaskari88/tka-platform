@@ -8,6 +8,7 @@ on:
       - fix/document-list-query-error-state
       - fix/student-publication-history-error-recovery
       - fix/publication-refresh-race-guards
+      - fix/student-publication-read-click-guard
   pull_request:
     branches:
       - main
