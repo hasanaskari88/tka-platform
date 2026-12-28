@@ -9,6 +9,7 @@ on:
       - fix/student-publication-history-error-recovery
       - fix/publication-refresh-race-guards
       - fix/student-publication-read-click-guard
+      - fix/document-list-refresh-race-guards
   pull_request:
     branches:
       - main
