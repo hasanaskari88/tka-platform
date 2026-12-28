@@ -16,7 +16,6 @@ assert.match(service, /requirePublicationMutation\(data, 'dihapus'\)/)
 assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'ditarik'\)/)
 assert.match(service, /requirePublicationBulkMutation\(data, ids\.length, 'dihapus'\)/)
 
-
 assert.ok(page.includes("catch(e:any){setSelectedDocumentIds([]);await load().catch(()=>undefined);setMessage(e?.message||'Gagal menarik dokumen terpilih.')}"))
 assert.ok(page.includes("catch(e:any){setSelectedDocumentIds([]);await load().catch(()=>undefined);setMessage(e?.message||'Gagal menghapus dokumen terpilih.')}"))
 
@@ -31,8 +30,7 @@ const studentHistory = readFileSync('components/history/StudentPublications.tsx'
 assert.match(studentHistory, /getSafePublicationPage\(page,nextTotal,PAGE_SIZE\)/)
 assert.match(studentHistory, /if\(safePage!==page\)\{pageAdjusted=true;setPage\(safePage\);setItems\(\[\]\)\}/)
 assert.match(studentHistory, /window\.addEventListener\('focus',onFocus\)/)
-assert.match(studentHistory, /finally\{\s*if\(!pageAdjusted\)setLoading\(false\)/)
-
+assert.match(studentHistory, /finally\{\s*if\(request===loadRequest\.current&&!pageAdjusted\)setLoading\(false\)/)
 
 const adminPage = page
 const loadStart = adminPage.indexOf('const load=useCallback(async()=>{')
@@ -47,6 +45,13 @@ assert.match(loadBlock, /if\(pub\.error\)\{setMessage\(pub\.error\.message\);set
 const notification = readFileSync('components/history/PublicationNotifications.tsx', 'utf8')
 assert.match(notification, /try\{const db=createClient\(\)/)
 assert.match(notification, /if\(queryError\)\{setCount\(0\);return\}/)
-assert.match(notification, /catch\{setCount\(0\)\}/)
+assert.match(notification, /catch\{if\(request===refreshRequest\.current\)setCount\(0\)\}/)
 assert.match(studentHistory, /if\(list\.error\)\{setMessage\(list\.error\.message\);setItems\(\[\]\);setTotal\(0\);setSelected\(null\)\}/)
 assert.match(studentHistory, /setItems\(\[\]\);setTotal\(0\);setUnread\(0\);setSelected\(null\)/)
+
+assert.match(studentHistory, /const loadRequest=useRef\(0\)/)
+assert.match(studentHistory, /if\(request!==loadRequest\.current\)return/)
+assert.match(studentHistory, /request===loadRequest\.current&&!pageAdjusted/)
+assert.match(notification, /const refreshRequest=useRef\(0\)/)
+assert.match(notification, /if\(request!==refreshRequest\.current\)return/)
+assert.match(notification, /if\(request===refreshRequest\.current\)setCount\(0\)/)
